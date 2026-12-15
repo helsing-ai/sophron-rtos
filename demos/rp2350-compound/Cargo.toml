@@ -1,0 +1,124 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-demo-rp2350-compound"
+description = "Sophron demonstration of two cores on the RP2350-PiZero: one compound USB device with a drive served on core 0 and a serial console whose work runs on core 1"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[package.metadata.helsing]
+layer = "demonstration"
+profile = "baseline"
+support = 1
+
+[lints]
+workspace = true
+
+[features]
+# The shell task faults at each tenth line, so that the bench recipe sees core 0 continue while the
+# warden restarts it (DEMO-RP2350-008).
+shell-fault = []
+# The kernel source of core 1 is shared with the two-core demonstration of the USB drive, which has
+# the build whose kernel of core 1 writes the memory of core 0. This system does not use it.
+core1-write = []
+
+[dependencies]
+hs-sophron-arch-armv8m = { path = "../../crates/targets/arch/armv8m" }
+hs-sophron-chip-rp2350 = { path = "../../crates/targets/chip/rp2350" }
+hs-sophron-table = { path = "../../crates/kernel/table" }
+hs-sophron-cell = { path = "../../crates/kernel/cell" }
+hs-sophron-port = { path = "../../crates/kernel/port" }
+hs-sophron-command = { path = "../../crates/lib/command" }
+embedded-io = { version = "0.7", default-features = false }
+hs-sophron-io = { path = "../../crates/lib/io" }
+hs-sophron-rtt = { path = "../../crates/lib/rtt" }
+hs-sophron-pl022-spi = { path = "../../crates/drivers/arm/pl022-spi", features = ["task"] }
+hs-sophron-sd = { path = "../../crates/lib/sd", features = ["spi-card"] }
+hs-sophron-block-device = { path = "../../crates/lib/block-device" }
+hs-sophron-rp2350-usb = { path = "../../crates/drivers/raspberrypi/rp2350-usb", features = ["task"] }
+hs-sophron-usbd-msc = { path = "../../crates/lib/usbd-msc" }
+usb-device = { path = "../../crates/lib/usb-device", package = "hs-sophron-usb-device" }
+usbd-serial = { path = "../../crates/lib/usbd-serial", package = "hs-sophron-usbd-serial" }
+embedded-hal = "1.0"
+hs-sophron-shim-core = { path = "../../crates/kernel/shim-core" }
+hs-sophron-supervisor = { path = "../../crates/kernel/supervisor" }
+hs-sophron-task = { path = "../../crates/kernel/task" }
+hs-sophron-task-rt = { path = "../../crates/kernel/task-rt" }
+
+[build-dependencies]
+hs-sophron-build = { path = "../../crates/tools/build" }
+
+# The kernel binary of each core of the board (SPH-PORT-024, SPH-MC-040). The two-core demonstration
+# of the USB drive documents the kernel sources, so these binaries are not documented again. The console, card and
+# warden tasks share their source with the two-core demonstration of the USB drive.
+[[bin]]
+name = "kernel-rp2350-pizero"
+path = "../rp2350/src/kernel.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "kernel-rp2350-pizero-core1"
+path = "../rp2350/src/kernel_core1.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "supervisor"
+path = "src/supervisor.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "console"
+path = "../rp2350/src/console.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "card"
+path = "../rp2350/src/card.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "usb"
+path = "src/usb.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "server"
+path = "src/server.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "warden"
+path = "../rp2350/src/warden.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "shell"
+path = "src/shell.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "logfmt"
+path = "src/logfmt.rs"
+test = false
+bench = false
+doc = false

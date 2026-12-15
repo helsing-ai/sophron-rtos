@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-gdb"
+description = "Sophron debug proxy: a gdb remote server that shows each task of an ARM target as a thread"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# The proxy presents the state of a target and gives no output that goes into an image
+# (SPH-DBG-040).
+[package.metadata.helsing]
+layer = "tool"
+profile = "baseline"
+area = "tool"
+role = "Debug proxy for gdb"
+
+[lints]
+workspace = true
+
+[dependencies]
+hs-sophron-table = { path = "../../kernel/table" }
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "sophron-gdb"
+path = "src/main.rs"

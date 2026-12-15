@@ -1,0 +1,1173 @@
+[DOCUMENT]
+TITLE: Sophron — STM32H7x3 chip layer
+UID: SPH-CHIP-H7-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-CHIP-H7
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: STM32H743 and STM32H753
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test, Inspection
+TITLE: Chip variants of the STM32H7x3 layer
+STATEMENT: >>>
+The chip layer for the STM32H7x3 shall serve the STM32H743 and the STM32H753 with one image, and shall
+not use the cryptographic accelerator or the hash processor.
+<<<
+RATIONALE: >>>
+The two variants have the same memory map and the same peripherals, except that the STM32H753 adds
+the cryptographic accelerator and the hash processor (SPH-PORT-058).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-058
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Controlled pins from reset on the STM32H7
+STATEMENT: >>>
+The reset handler shall enable the clock of the GPIO port of each controlled pin, write the inactive
+level of the pin through GPIOx_BSRR, set its pull in GPIOx_PUPDR, and then make it an output in
+GPIOx_MODER.
+<<<
+RATIONALE: >>>
+The level is set before the pin becomes an output, so the pin never drives the other level
+(SPH-PORT-059).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-059
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The vector table from reset on the STM32H7
+STATEMENT: >>>
+After the controlled pins are inactive, and before the reset handler reads the request of a debug
+build or sets a clock, it shall point the vector table at the vector table of the kernel image
+through the processor operations of the architecture layer (SPH-SHIM-047).
+<<<
+RATIONALE: >>>
+The ROM bootloader can start the image after a download with its own vector table in VTOR
+(SPH-PORT-060). A fault in the clock setting would then enter a handler of the ROM. The architecture
+layer sets VTOR again, and disables and clears each interrupt that earlier code left
+(SPH-ARCH-V7M-013).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-060
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Clocks of the STM32H7
+STATEMENT: >>>
+Before the first task starts, the chip layer shall first return to the internal oscillator, and then
+set the processor clock to 480 MHz through PLL1 from the HSE oscillator that the board declares
+(SPH-CHIP-H7-018, SPH-CHIP-H7-019), at voltage scale 0, with the flash wait states for that clock.
+<<<
+RATIONALE: >>>
+The ROM bootloader and other earlier code leave different clock settings, and can leave the PLL
+running (SPH-PORT-060). 480 MHz is the highest processor clock of the chip, and needs voltage
+scale 0. The frequency and the mode of the HSE input are facts of the board, not of the chip.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-060
+- TYPE: Parent
+  VALUE: SPH-SHIM-013
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-052
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Sleep clocks of the STM32H7
+STATEMENT: >>>
+Before the chip layer sets the processor clock, it shall write each sleep clock register of the
+processor with its reset value: RCC_AHB3LPENR with 0xF0015131, RCC_AHB1LPENR with 0x1E03C023,
+RCC_AHB2LPENR with 0xE0000271, RCC_AHB4LPENR with 0x312807FF, RCC_APB3LPENR with 0x00000058,
+RCC_APB1LLPENR with 0xE8FFCBFF, RCC_APB1HLPENR with 0x00000136, RCC_APB2LPENR with 0x31D73033 and
+RCC_APB4LPENR with 0x0421DEAA. After that, only a step of another requirement of the chip layer
+shall change a bit of these registers.
+<<<
+RATIONALE: >>>
+A peripheral of the STM32H7 has a clock in CSleep mode, the state after WFI, only when its bit in
+RCC_xxxENR and its bit in RCC_xxxLPENR are both set (RM0433, section 8.5.11). The reset value of each
+LPENR register gives each peripheral and each memory its clock in CSleep mode (RM0433, sections 8.7.49
+to 8.7.57). Earlier code can clear them: the ArduPilot bootloader clears RCC_APB1LLPENR, RCC_APB1HLPENR
+and RCC_APB2LPENR before it starts the image. TIM2, the time base, then stops in the idle context.
+The reset value keeps the run enable as the only switch of each peripheral clock (SPH-PORT-027), so
+the chip layer needs no list of the peripherals that run while the processor sleeps.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-060
+- TYPE: Parent
+  VALUE: SPH-SHIM-013
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Kernel clock of the serial buses of the STM32H7
+STATEMENT: >>>
+Before the first task starts, the chip layer shall give SPI1 to SPI3 and I2C1 to I2C3 a kernel clock
+of 64 MHz from the internal oscillator.
+<<<
+RATIONALE: >>>
+This clock does not depend on PLL1. The clock dividers of the SPI drivers and the timing values of
+the I2C drivers are then fixed values.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-H7-004
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Caches of the Cortex-M7
+STATEMENT: >>>
+Before the first task starts, the chip layer shall invalidate and enable the instruction cache and
+the data cache through the processor operations of the architecture layer (SPH-SHIM-047).
+<<<
+RATIONALE: >>>
+Without the caches, each fetch from the flash memory waits for the flash wait states. The memory
+protection unit makes each task region write-back (SPH-CHIP-H7-023) and each shared region not
+cached (SPH-ARCH-V7M-006), so the kernel, the tasks and the bus masters see one value.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-ARCH-V7M-006
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-007
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Time base of the STM32H7
+STATEMENT: >>>
+The chip layer shall give the monotonic time from TIM2, a 32-bit timer that counts at 1 MHz, extended
+to 64 bits in software, and shall give the alarm from compare channel 1 of TIM2. It shall declare its
+alarm latency.
+<<<
+RATIONALE: >>>
+One counter for the time and the alarm gives one time base for the kernel core (SPH-SHIM-013,
+SPH-SHIM-014). A free-running count at 1 MHz wraps after 71 minutes, and the software extension
+makes the time monotonic across the wrap.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-013
+- TYPE: Parent
+  VALUE: SPH-SHIM-014
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-008
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Peripherals that the STM32H7 safe state stops
+STATEMENT: >>>
+The safe-state operation of the chip layer shall be able to stop TIM1, FDCAN1 and FDCAN2, when the
+board names them, and only when their clock runs.
+<<<
+RATIONALE: >>>
+A peripheral with no clock generates no signal, so it needs no stop. The board chooses which of these
+peripherals the safe state stops (SPH-PORT-061).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-061
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-009
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Safe state of a debug build on the STM32H7
+STATEMENT: >>>
+In a debug build for a board that states the ROM bootloader as the end of the safe state
+(SPH-PORT-071), the safe-state operation shall do each step of SPH-PORT-061 before the stop of the
+processor. It shall then record a request in DTCM, which a reset keeps, and reset the processor. When
+the reset handler finds the request, it shall clear it and start the ROM bootloader of the chip,
+after the controlled pins are inactive (SPH-CHIP-H7-002) and before any other initialisation. For
+another board, the safe state of a debug build shall halt, and the reset handler shall not start the
+ROM bootloader.
+<<<
+RATIONALE: >>>
+Each safe state of a debug build then ends in the USB DFU device of the ROM bootloader, so that a new
+image can be loaded without access to the BOOT0 pin. The ROM bootloader needs its interrupts, so the
+reset handler starts it with interrupts enabled. A release build does not have this path
+(SPH-DBG-001). A board with a debug probe keeps the halted state for the probe to read.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-061
+- TYPE: Parent
+  VALUE: SPH-PORT-071
+- TYPE: Parent
+  VALUE: SPH-DBG-001
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-042
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The debug port of a debug build stays open in Sleep mode on the STM32H7
+STATEMENT: >>>
+In a debug build, the reset handler shall set DBGMCU_CR.DBGSLEEP_D1 before the first task starts, and
+shall keep each other bit of DBGMCU_CR. A release build shall not write DBGMCU_CR.
+<<<
+RATIONALE: >>>
+The idle context waits for an interrupt in Sleep mode. RM0433, section 60.5.8: DBGSLEEP_D1 is 0 at a
+power-on reset, and the processor clock then stops in Sleep mode, so a debugger can attach to an idle
+system only under reset. A system reset does not reset DBGMCU_CR. The idle context does not enter
+Stop or Standby mode, so DBGSTOP_D1 and DBGSTBY_D1 stay at their values. A release build adds no
+debug function (SPH-DBG-001), and a fielded unit locks the debug port (SPH-AC-030). A release build
+that starts after a debug build without a power-on reset finds the bit set; the bit only keeps the
+processor clock in Sleep mode.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DBG-001
+- TYPE: Parent
+  VALUE: SPH-AC-030
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Pins of the peripherals of the tasks on the STM32H7
+STATEMENT: >>>
+Before the first task starts, the chip layer shall give each pin that the board declaration states
+for a peripheral that a task owns (SPH-PORT-070) its alternate function, its output type and the
+pull-up. The task that owns the peripheral shall not need access to a GPIO port for its pins.
+<<<
+RATIONALE: >>>
+The memory protection unit grants a task the registers of its peripheral only. The pins of the
+peripheral are in a GPIO port that the task does not own, and that port can hold the pins of other
+tasks (SPH-PORT-027).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-027
+- TYPE: Parent
+  VALUE: SPH-PORT-070
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: External interrupt lines of the STM32H7
+STATEMENT: >>>
+Before the first task starts, the chip layer shall connect each external interrupt line that a task
+owns to its pin, with its edge, and shall enable it for the processor. When the kernel delivers the
+interrupt of such a line, and when the shim core clears the interrupts of a restarted task
+(SPH-SHIM-055), the chip layer shall clear the pending state of the lines of that interrupt only.
+<<<
+RATIONALE: >>>
+The external interrupt controller and the selection of the pin of each line serve every line from
+two register blocks, which no task owns (SPH-SHIM-027).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-027
+- TYPE: Parent
+  VALUE: SPH-PORT-029
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-012
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test, Inspection
+TITLE: No DMA isolation on the STM32H7
+STATEMENT: >>>
+The chip layer for the STM32H7x3 shall claim no DMA isolation for any bus initiator.
+<<<
+RATIONALE: >>>
+The STM32H743 and STM32H753 have no bus-level access controller (SPH-PORT-062). A task that owns a
+peripheral with a bus master can write each memory area that the bus master reaches. A system on this
+chip is not a target for a safety function.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-062
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-013
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Single-peripheral reset on the STM32H7
+STATEMENT: >>>
+The chip layer shall reset a peripheral of a task that is not a GPIO port with its own bit of the
+reset registers of the clock controller (RCC_AHB1RSTR, RCC_AHB3RSTR, RCC_APB1LRSTR and RCC_APB2RSTR),
+and with no other bit.
+<<<
+RATIONALE: >>>
+Each peripheral that a task can own has its own reset bit, in the same position as its clock enable
+bit (RM0433 section 8.7).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SUP-011
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-014
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Pin restore on a restart on the STM32H7
+STATEMENT: >>>
+Before the first task runs, the chip layer shall record the mode, the output type, the speed, the
+pull, the output level and the alternate function of each pin of each GPIO port that the manifest
+gives to a task. When the task restarts, the chip layer shall write the recorded values of the pins
+that the task holds (SPH-BLD-026), and shall not change the fields of the other pins of the port.
+<<<
+RATIONALE: >>>
+The configuration of all the pins of a port is in one register block, and the reset bit of the
+clock controller resets the whole block. A read, a change of the fields of the held pins and a write
+is safe, because no other task runs during the restart. The output level goes through GPIOx_BSRR,
+which changes only the bits that it names.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SUP-011
+- TYPE: Parent
+  VALUE: SPH-BLD-026
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-015
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: USB full-speed peripheral of the STM32H7
+STATEMENT: >>>
+The chip layer shall support the USB2 OTG peripheral for a task, and shall accept for it only the
+pins DM PA11 and DP PA12 with alternate function 10. When a task owns it, the chip layer shall,
+before the first task starts:
+
+- give it a 48 MHz clock from HSI48;
+- trim HSI48 against the USB start-of-frame with the clock recovery system;
+- keep the internal USB regulator off, and enable the supply detector of the USB transceiver;
+- disable the clock of the ULPI interface of the core in sleep mode.
+
+When the USB2 OTG peripheral has `vbus_detect = 1`, the chip layer shall reserve its VBUS sensing
+pin, PA9, for the task that owns the peripheral.
+<<<
+RATIONALE: >>>
+HSI48 does not depend on PLL1, and the clock recovery system holds it inside the USB tolerance
+without a crystal. The chip layer supports a board that supplies VDD33USB and VDD50USB from its 3.3 V
+rail. RM0433, section 6, states that the internal USB regulator must then be off. The sleep mode clock of the ULPI interface is on after reset; with
+no ULPI device and a processor that sleeps in the idle loop, the host reports a transaction error on
+each endpoint. The VBUS sensing input is an additional function of PA9, and a pin has one function
+(SPH-BLD-016).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-026
+- TYPE: Parent
+  VALUE: SPH-PORT-027
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-016
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Independent watchdog of the STM32H7
+STATEMENT: >>>
+The chip layer shall support IWDG1 as a peripheral that a task can own. A reset by IWDG1 shall start
+the system as a power-on reset does.
+<<<
+RATIONALE: >>>
+IWDG1 runs from the LSI oscillator, so a failure of the main clock does not stop it, and no software
+can stop it after it starts (RM0433, section 45). IWDG1 has no clock enable bit and no reset bit, so a
+restart resets nothing for it. The ROM bootloader is not changeable, so the chip layer makes no
+assumption about whether it services IWDG1.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-026
+- TYPE: Parent
+  VALUE: SPH-AC-011
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-017
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: SDMMC1 of the STM32H7
+STATEMENT: >>>
+The chip layer shall support SDMMC1 for a task: its clock and reset in RCC_AHB3ENR and RCC_AHB3RSTR,
+and only the pins CK PC12, CMD PD2 and D0 to D3 PC8 to PC11 with alternate function 12. It shall set
+these pins at very high speed, with the pull-up enabled on CMD and D0 to D3. The kernel clock of
+SDMMC1 shall be pll1_q_ck at 240 MHz.
+<<<
+RATIONALE: >>>
+SDMMC1 has one pin set for a 4-bit bus on these chips. The internal DMA of SDMMC1 reaches only the
+AXI SRAM (RM0433, table 3). The SD specification requires a pull-up on CMD and on each data line.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-026
+- TYPE: Parent
+  VALUE: SPH-PORT-027
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-018
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The HSE mode of the STM32H7
+STATEMENT: >>>
+After the system clock is the internal oscillator and PLL1 is off, the chip layer shall stop HSE and
+wait until HSERDY is clear. It shall then set HSEBYP in RCC_CR when the board declares an external
+clock, and clear HSEBYP when the board declares a crystal. It shall then start HSE and wait until
+HSERDY is set.
+<<<
+RATIONALE: >>>
+An external clock on OSC_IN needs the bypass mode, and a crystal needs the oscillator. HSEBYP can be
+written only while HSE is off (RM0433, section 8.7.2). Earlier code can leave HSE on in either mode:
+the factory program of the NUCLEO-H753ZI leaves HSEON and HSEBYP set. The chip layer does not depend
+on that state (SPH-PORT-060).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-H7-004
+- TYPE: Parent
+  VALUE: SPH-PORT-060
+- TYPE: Parent
+  VALUE: SPH-PORT-075
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-019
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: PLL1 from the declared HSE frequency on the STM32H7
+STATEMENT: >>>
+The chip layer shall compute the input divider DIVM1 and the multiplier DIVN1 of PLL1 from the HSE
+frequency that the board declares. DIVM1 shall be the smallest integer from 1 to 63 that gives an
+input of PLL1 with all these properties:
+
+- the HSE frequency divided by DIVM1 has no remainder;
+- the input is at least 4 MHz and less than 8 MHz;
+- 960 MHz divided by the input has no remainder.
+
+DIVN1 shall give a VCO of 960 MHz. The chip layer shall make the kernel build fail, with a message
+that states the frequency, when one of these conditions is true:
+
+- the board declares a crystal, and the frequency is not from 4 MHz to 48 MHz;
+- the board declares an external clock, and the frequency is not from 4 MHz to 50 MHz;
+- no DIVM1 from 1 to 63 gives such an input.
+<<<
+RATIONALE: >>>
+A fixed VCO of 960 MHz keeps each other clock of the chip layer: the processor clock from output P
+(SPH-CHIP-H7-004), the kernel clock of SDMMC1 from output Q (SPH-CHIP-H7-017), and TIM2 at 1 MHz
+(SPH-CHIP-H7-007). An input of 4 MHz to 8 MHz uses the input range PLL1RGE = 0b10 with the wide VCO
+(RM0433, section 8.7.12). RM0433 does not state which range holds an input of exactly 8 MHz, so the
+chip layer does not use it. The smallest DIVM1 gives the highest input, which gives the lowest PLL
+jitter. The ranges of the frequency are from DS12117, tables 31 and 33. An 8 MHz external clock gives
+DIVM1 = 2 and DIVN1 = 240. A 24 MHz crystal gives DIVM1 = 4 and DIVN1 = 160. A frequency that the
+chip layer cannot serve stops the build, not the boot.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-H7-004
+- TYPE: Parent
+  VALUE: SPH-SHIM-013
+- TYPE: Parent
+  VALUE: SPH-PORT-075
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-020
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: USART3 of the STM32H7
+STATEMENT: >>>
+The chip layer shall support USART3 for a task: its clock and reset bit 18 of RCC_APB1LENR and
+RCC_APB1LRSTR. It shall accept for TX the pins PB10, PC10 and PD8, and for RX the pins PB11, PC11 and
+PD9, each with alternate function 7. The kernel clock of USART3 shall be the kernel clock of USART2.
+<<<
+RATIONALE: >>>
+A board can connect its console to USART3. The NUCLEO-H753ZI connects PD8 and PD9 to the virtual
+COM port of its debug probe (UM2407, section 7.6.5). The pins are from DS12117, table 9.
+RCC_D2CCIP2R.USART234578SEL selects one kernel
+clock for USART2, USART3 and four other USARTs, so the driver of the console uses one clock for
+both (SPH-CHIP-H7-005). The interrupt of USART3 is 39 (RM0433, section 19).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-026
+- TYPE: Parent
+  VALUE: SPH-PORT-027
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-021
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: GPIO ports that a task can own on the STM32H7
+STATEMENT: >>>
+The chip layer shall support each GPIO port from GPIOB to GPIOK as a peripheral that a task can own.
+It shall not support GPIOA as a peripheral that a task can own.
+<<<
+RATIONALE: >>>
+A board connects its LEDs, its chip selects and its other outputs to the port that its layout
+gives, so the chip layer does not choose the ports. GPIOA holds the SWD pins PA13 and PA14. A task
+that owns GPIOA can change their mode and stop the debug port, which the bench and the debug build
+need (SPH-DBG-001). A board declaration names only the ports that its package has.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-026
+- TYPE: Parent
+  VALUE: SPH-CHIP-H7-014
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-022
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The chip layer checks the pins of the board on the STM32H7
+STATEMENT: >>>
+For each peripheral that a task can own, the chip layer shall hold each signal of the peripheral,
+with each pin and alternate function that can carry the signal (DS12117, table 9). It shall accept
+the pins that a board declaration states for the peripheral (SPH-PORT-070) only when all these
+conditions are true:
+
+- each pin carries a signal of the peripheral with the stated alternate function;
+- each signal of the peripheral has exactly one pin;
+- a GPIO port, DMA1 and IWDG1 have no pin.
+
+The chip layer shall set the output speed of the pins of a peripheral, and shall hold no pin of a
+board.
+<<<
+RATIONALE: >>>
+The board chooses the pins (SPH-PORT-070). The alternate function table is a fact of the chip, so the
+chip layer refuses a pin that cannot carry the signal, and a peripheral with a signal that has no
+pin. The output speed follows from the bus clock of the peripheral, which the chip layer sets
+(SPH-CHIP-H7-005, SPH-CHIP-H7-017).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-070
+- TYPE: Parent
+  VALUE: SPH-CHIP-H7-010
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-023
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Task memory is write-back on the STM32H7
+STATEMENT: >>>
+The kernel of each STM32H7x3 board shall program each task region that is normal memory and is not
+shared as write-back with read and write allocation (SPH-ARCH-V7M-015). It shall not program a task
+region as write-through.
+<<<
+RATIONALE: >>>
+ES0392, erratum 2.1.1 (Arm erratum 1259864), applies to each silicon revision of the STM32H743 and
+the STM32H753: a load from write-through memory can return old data after a store, a line fill to
+the same set and a second store. The workaround is write-back attributes in the memory protection
+unit. Write-back changes nothing for the bus masters, because each DMA buffer is a shared region,
+which is not cached (SPH-ARCH-V7M-006).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-ARCH-V7M-015
+- TYPE: Parent
+  VALUE: SPH-CHIP-H7-006
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-031
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Device ID of the STM32H7
+STATEMENT: >>>
+The chip layer of the STM32H7x3 shall give as the device ID the 96 bits of the unique device ID
+register at 0x1FF1_E800, with the word at offset 0x00 as bits 0 to 31, the word at offset 0x04 as
+bits 32 to 63 and the word at offset 0x08 as bits 64 to 95.
+<<<
+RATIONALE: >>>
+RM0433, section 61.1 (Unique device ID register, 96 bits), states that the ID is unique for each
+device and that the user cannot change it. Offset 0x00 holds the X and Y coordinates on the wafer,
+offset 0x04 the wafer number and bits 0 to 23 of the lot number, and offset 0x08 bits 24 to 55 of the
+lot number. The register is in the read-only system flash, and needs no clock enable.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-077
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-024
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The Ethernet MAC of the STM32H7
+STATEMENT: >>>
+The chip layer shall support `eth` as a peripheral that a task can own, with the clock enable bits
+`ETH1MACEN`, `ETH1TXEN` and `ETH1RXEN` of `RCC_AHB1ENR`.
+<<<
+RATIONALE: >>>
+RM0433, section 8.7.41, gives the MAC, its transmit path and its receive path one clock enable bit
+each, at bits 15, 16 and 17 of `RCC_AHB1ENR`. The MAC needs the three bits to move frames.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-026
+- TYPE: Parent
+  VALUE: SPH-PORT-027
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-025
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The signals of the Ethernet MAC
+STATEMENT: >>>
+The chip layer shall hold the RMII signals of `eth` (`REF_CLK`, `MDIO`, `MDC`, `CRS_DV`, `RXD0`,
+`RXD1`, `TX_EN`, `TXD0`, `TXD1`), each with the pins that carry it on AF11 (DS12117, table 9).
+<<<
+RATIONALE: >>>
+The board chooses one pin for each signal (SPH-PORT-070), and the chip layer refuses a pin that cannot
+carry the signal (SPH-CHIP-H7-022).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-070
+- TYPE: Parent
+  VALUE: SPH-CHIP-H7-022
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-026
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The reset of the Ethernet MAC
+STATEMENT: >>>
+The chip layer shall reset `eth` with `ETH1MACRST` of `RCC_AHB1RSTR`, and with no other bit.
+<<<
+RATIONALE: >>>
+RM0433, section 8.7.29, gives `ETH1MACRST` at bit 15 and no reset bit for the transmit and receive
+clocks: bits 16 and 17 of `RCC_AHB1RSTR` are reserved. The rule that a reset bit is at the position
+of each clock bit (SPH-CHIP-H7-013) does not hold for `eth`.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-H7-013
+- TYPE: Parent
+  VALUE: SPH-SUP-011
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-027
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: RMII selection
+STATEMENT: >>>
+When a task owns `eth`, the chip layer shall write `SYSCFG_PMCR.EPIS` = 0b100 before it enables the
+clocks of `eth`.
+<<<
+RATIONALE: >>>
+RM0433, section 12.3.1, selects the RMII interface of the MAC with `EPIS`, and gives no rule for the
+time of the write. The order follows ST practice. A reset of the MAC does not reset `SYSCFG_PMCR`,
+so a restart of the owner keeps the selection. The task does not own SYSCFG, so the chip layer
+writes it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-027
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-028
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The pin speed of the Ethernet MAC
+STATEMENT: >>>
+The chip layer shall set the pins of `eth` to high speed, `OSPEEDR` = 0b10.
+<<<
+RATIONALE: >>>
+DS12117, section 7.3.32, states the Ethernet timing for the high speed setting with the I/O
+compensation cell enabled.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-H7-022
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-029
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The I/O compensation cell
+STATEMENT: >>>
+When a task owns `eth`, the chip layer shall enable the I/O compensation cell before the first task
+starts.
+<<<
+RATIONALE: >>>
+DS12117, section 7.3.32, states the Ethernet timing with the cell enabled. The cell needs the CSI
+oscillator (RM0433, section 12.3.7).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-027
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-030
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The bus clock for a driver
+STATEMENT: >>>
+The chip layer shall give the frequency of `rcc_hclk1` as a constant.
+<<<
+RATIONALE: >>>
+A driver of a peripheral on the AHB bus computes a divider from it, for example the MDC divider of
+the Ethernet MAC, and holds no clock fact of the chip.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-H7-004
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-032
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The link of the Ethernet MAC of the STM32H7
+STATEMENT: >>>
+The chip layer shall accept for `eth` a link of 100 Mbit/s with full or half duplex, and shall
+refuse at build time a link of 10 Mbit/s, an `eth` with no link, and a link on another peripheral.
+<<<
+RATIONALE: >>>
+ES0392, erratum 2.26.20: at 10 Mbit/s on RMII, false dribble and CRC errors make the MAC drop
+frames. The PHY gives the RMII clock for each speed, so the chip layer sets no clock for the link.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-084
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-040
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The FDCAN block of the STM32H7
+STATEMENT: >>>
+The chip layer shall support `fdcan` as one peripheral that a task can own, with the clock enable
+bit FDCANEN of RCC_APB1HENR and the reset bit FDCANRST of RCC_APB1HRSTR. It shall give `fdcan` no
+signal, and shall support no peripheral `fdcan1` or `fdcan2` for a task.
+<<<
+RATIONALE: >>>
+RM0433, sections 8.7.34 and 8.7.46: one bit clocks, and one bit resets, both controllers, the clock
+calibration unit and the message RAM. Each controller is a bus master into the shared message RAM,
+which the memory protection unit cannot split. One task therefore owns the whole block, and a
+restart of that task resets only what it owns. The pins of a transceiver come with the board that
+connects one.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-026
+- TYPE: Parent
+  VALUE: SPH-PORT-027
+- TYPE: Parent
+  VALUE: SPH-CHIP-H7-013
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-041
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The FDCAN kernel clock of the STM32H7
+STATEMENT: >>>
+The chip layer shall select hse_ck as the FDCAN kernel clock with RCC_D2CCIP1R.FDCANSEL = 00, and
+shall give the FDCAN kernel clock frequency as the HSE frequency of the board.
+<<<
+RATIONALE: >>>
+RM0433, section 8.7.20: FDCAN takes its kernel clock from HSE, PLL1Q or PLL2Q, not from HSI. HSE is
+the crystal of the board, so the CAN bit rate has the accuracy of the crystal. Earlier code can
+leave another selection, so the chip layer writes it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-H7-004
+- TYPE: Parent
+  VALUE: SPH-CHIP-H7-019
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-043
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: RAMECC of the STM32H7
+STATEMENT: >>>
+The chip layer shall enable the double-error interrupt of each monitor of RAMECC1, RAMECC2 and
+RAMECC3, and shall command the safe state on it. It shall give the count of single-error events to a
+self-test step.
+<<<
+RATIONALE: >>>
+RM0433, section 3: the RAMECC monitors report the ECC errors of each RAM. UM2331 lists the
+monitoring of the RAM ECC as a safety mechanism of the part.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-087
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-044
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Flash ECC of the STM32H7
+STATEMENT: >>>
+The chip layer shall enable `DBECCERRIE` and `SNECCERRIE` of each flash bank, shall command the safe
+state on a double error, and shall count the single errors for a self-test step.
+<<<
+RATIONALE: >>>
+RM0433, section 4: the flash interface corrects a single error and detects a double error in each
+256-bit flash word. UM2331 lists the flash ECC as a safety mechanism of the part.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-087
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-045
+STATUS: Draft
+PRIORITY: Should
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: CRC-32C with the CRC unit of the STM32H7
+STATEMENT: >>>
+The chip layer should give the CRC operation of SPH-PORT-101 with the general CRC calculation unit,
+set to the polynomial 0x1EDC6F41 through CRC_POL, a polynomial size of 32 bits, the initial value
+0xFFFFFFFF, a reflected input and a reflected output. The operation shall XOR the result with
+0xFFFFFFFF.
+<<<
+RATIONALE: >>>
+RM0433, chapter 21: the general CRC unit takes a programmable polynomial, so it computes CRC-32C.
+The CRC unit of the flash interface has the fixed polynomial of IEEE 802.3 (RM0433, section 4), so
+it does not serve. The unit has no final XOR, so the operation applies it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-101
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-046
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Clock security of the STM32H7
+STATEMENT: >>>
+When the board declares an HSE, the chip layer shall set `HSECSSON`, and shall command the safe
+state on the non-maskable interrupt of the clock security system.
+<<<
+RATIONALE: >>>
+RM0433, section 8.5.3: the clock security system detects a failure of the HSE and switches the
+processor to HSI. The time base and the bit rates then change without a fault, so the safe state is
+the reaction.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-054
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-047
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Identity check of the STM32H7
+STATEMENT: >>>
+Before the first trap, the chip layer shall set DBGMCU_CR.D1DBGCKEN and DBGMCU_CR.D3DBGCKEN, read
+CPUID and DBGMCU_IDC, and command the safe state unless CPUID names a Cortex-M7 and DBGMCU_IDC.DEV_ID
+is 0x450.
+<<<
+RATIONALE: >>>
+RM0433, section 60.5.8, gives DEV_ID 0x450 for the STM32H742, the STM32H743/753 and the STM32H750,
+so DEV_ID does not tell these apart. The check refuses an image on another chip line (SPH-PORT-099).
+The image still serves only the STM32H743 and the STM32H753 (SPH-CHIP-H7-001). An answer of ST in the
+ST community states that DBGMCU_IDC reads zero while the debug clock is gated with no debugger
+attached, so the chip layer sets the clock enables first; RM0433 does not state this. With the clock
+enables set and no debugger attached, DBGMCU_IDC reads DEV_ID 0x450. A debug session can also
+leave DBGMCU_IDC reading zero from the core until a power-on reset, so the image then commands the
+safe state at each reset. This is the intended result: the check refuses a chip that it cannot
+identify.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-099
+- TYPE: Parent
+  VALUE: SPH-CHIP-H7-001
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-048
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: UART7 of the STM32H7
+STATEMENT: >>>
+The chip layer shall support UART7 for a task: its registers at 0x40007800 with a size of 1 KiB, and
+its clock and reset bit 30 of RCC_APB1LENR and RCC_APB1LRSTR. It shall accept for TX the pins PA15
+and PB4 with alternate function 11, and PE8 and PF7 with alternate function 7. It shall accept for
+RX the pins PA8 and PB3 with alternate function 11, and PE7 and PF6 with alternate function 7. The
+kernel clock of UART7 shall be the kernel clock of USART2.
+<<<
+RATIONALE: >>>
+A board can connect a serial port to UART7. The pins are from DS12117, table 9, and the register
+boundary and the clock bits are from RM0433, table 8 and section 8.7. RCC_D2CCIP2R.USART234578SEL
+selects one kernel clock for USART2, USART3, UART4, UART5, UART7 and UART8, so the driver of a port
+uses one clock for each of them (SPH-CHIP-H7-005). The interrupt of UART7 is 82 (RM0433, section 19).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-026
+- TYPE: Parent
+  VALUE: SPH-PORT-027
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-049
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The DTCM of the STM32H7 is enabled before the first stack use
+STATEMENT: >>>
+The memory preparation of the chip layer (SPH-PORT-095) shall write CM7_DTCMCR with EN and RMW set
+and RETEN clear, the value that a reset gives, before the first access to the DTCM. The system shall
+start when earlier code starts the image with the DTCM disabled.
+<<<
+RATIONALE: >>>
+CM7_DTCMCR is at 0xE000EF94. EN (bit 0) enables the DTCM, RMW (bit 1) enables the read-modify-write
+of a narrow write, and RETEN (bit 2) enables the retry after an error. SZ (bits 6 to 3) is read-only
+(Arm Cortex-M7 Devices Generic User Guide, section 4.9.1). On the STM32H743 a reset gives 0x43: EN and
+RMW set, RETEN clear, and SZ 128 KiB. Earlier code that starts the image with no reset can leave EN
+clear: a PX4 bootloader built with no DTCM does. The stack of the reset handler, the kernel data and
+the request word are in the DTCM, so the first stack access then gives a BusFault, and the processor
+halts in the HardFault handler with no output. The register is not RAM, so the preparation still
+reads no RAM.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-095
+- TYPE: Parent
+  VALUE: SPH-PORT-065
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-050
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: SPI3 of the STM32H7
+STATEMENT: >>>
+The chip layer shall support SPI3 for a task: its registers at 0x40003C00 with a size of 1 KiB, and
+its clock and reset bit 15 of RCC_APB1LENR and RCC_APB1LRSTR. It shall accept for SCK the pins PB3 and
+PC10 with alternate function 6. It shall accept for MISO the pins PB4 and PC11 with alternate
+function 6. It shall accept for MOSI the pin PD6 with alternate function 5, the pin PC12 with
+alternate function 6, and the pins PB2 and PB5 with alternate function 7. The kernel clock of SPI3
+shall be the kernel clock of SPI1 and SPI2.
+<<<
+RATIONALE: >>>
+A board can connect a sensor to SPI3. The register boundary is from RM0433, table 8, and the clock
+and reset bits are from RM0433, sections 8.7.33 and 8.7.45. The pins and their alternate functions
+are from DS12117, table 9. RCC_D2CCIP1R.SPI123SEL selects one kernel clock for SPI1, SPI2 and SPI3
+(SPH-CHIP-H7-005). The interrupt of SPI3 is 51 (RM0433, section 19).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-026
+- TYPE: Parent
+  VALUE: SPH-PORT-027
+
+[REQUIREMENT]
+UID: SPH-CHIP-H7-051
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: I2C4 of the STM32H7
+STATEMENT: >>>
+The chip layer shall support I2C4 for a task: its registers at 0x58001C00 with a size of 1 KiB, and
+its clock and reset bit 7 of RCC_APB4ENR and RCC_APB4RSTR. It shall accept for SCL the pins PD12, PF14
+and PH11 with alternate function 4, and PB6 and PB8 with alternate function 6. It shall accept for SDA
+the pins PD13, PF15 and PH12 with alternate function 4, and PB7 and PB9 with alternate function 6.
+Before the first task starts, the chip layer shall give I2C4 the kernel clock of I2C1 to I2C3: 64 MHz
+from the internal oscillator, with RCC_D3CCIPR.I2C4SEL = 0b10.
+<<<
+RATIONALE: >>>
+A board can connect a sensor to I2C4. I2C4 is in domain D3, so its clock and reset bits are in the
+APB4 registers and its kernel clock has its own selection (RM0433, sections 8.7.22, 8.7.36 and
+8.7.48). The reset value of I2C4SEL selects the APB4 clock, which depends on PLL1. One kernel clock
+for each I2C instance lets one timing value of the I2C driver serve each of them (SPH-CHIP-H7-005).
+The register boundary is from RM0433, table 8, and the pins are from DS12117, table 9. The interrupts
+of I2C4 are 95 for events and 96 for errors (RM0433, section 19).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-026
+- TYPE: Parent
+  VALUE: SPH-PORT-027
+- TYPE: Parent
+  VALUE: SPH-CHIP-H7-005
+
+[[/SECTION]]

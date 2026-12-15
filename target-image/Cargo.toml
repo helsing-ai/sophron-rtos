@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-target-image"
+description = "Sophron target check image: a thumbv7em ELF linked with the generated linker script"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[package.metadata.helsing]
+layer = "demonstration"
+profile = "baseline"
+fixture = true
+
+[lints]
+workspace = true
+
+[dependencies]
+hs-sophron-cell = { path = "../crates/kernel/cell" }
+hs-sophron-task = { path = "../crates/kernel/task" }
+
+[build-dependencies]
+hs-sophron-build = { path = "../crates/tools/build" }
+
+[[bin]]
+name = "sophron-target-image"
+path = "src/main.rs"
+test = false
+bench = false

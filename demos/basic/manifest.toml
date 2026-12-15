@@ -1,0 +1,94 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# The demonstration system for the host port.
+#
+# Safety band: the supervisor, a 1 ms sensor loop that also serves requests, and a 5 ms monitor
+# that reads the sensor cell. QM band: a client that reads the cell and sends requests to the
+# sensor, and a task that overruns its budget on every fourth activation.
+#
+# The safety budgets are larger than on a target. The host port charges wall-clock time, and a
+# desktop operating system can deschedule a selected task thread for more than 15 ms
+# (SPH-HOST-004). A budget below that jitter gives a false overrun, which halts the system.
+supervisor = "supervisor"
+fault_bit = 31
+family = "host"
+boards = ["posix"]
+
+# On the host port, each task except a task that overruns on purpose has a budget and a period
+# budget of its whole period. The host port charges wall-clock time (SPH-HOST-004), and a shared CI
+# runner can stop a task thread for tens of milliseconds. A host run checks behaviour, not timing.
+
+[[task]]
+name = "supervisor"
+entry = "tasks::Supervisor"
+band = "safety"
+priority = 0
+budget_us = 200000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 8192
+
+[[task]]
+name = "sensor"
+entry = "tasks::Sensor"
+band = "safety"
+priority = 1
+budget_us = 200000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 8192
+
+[[task]]
+name = "monitor"
+entry = "tasks::Monitor"
+band = "safety"
+priority = 2
+budget_us = 200000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 8192
+
+[[task]]
+name = "client"
+entry = "tasks::Client"
+band = "qm"
+priority = 3
+budget_us = 20000
+period_us = 20000
+period_budget_us = 20000
+stack_bytes = 8192
+restart_times = 3
+restart_within = "forever"
+sends_to = ["sensor"]
+
+[[task]]
+name = "hog"
+entry = "tasks::Hog"
+band = "qm"
+priority = 4
+budget_us = 10000
+period_us = 40000
+period_budget_us = 40000
+stack_bytes = 8192
+restart_times = 3
+restart_within = "forever"
+
+[[cell]]
+name = "reading"
+value_type = "u64"
+words = 2
+writer = "sensor"
+readers = ["monitor", "client"]
+
+[[cell]]
+name = "samples"
+value_type = "u32"
+words = 1
+slots = 64
+writer = "sensor"
+readers = ["client"]
+
+[[irq]]
+irq = 5
+owner = "client"
+bit = 1

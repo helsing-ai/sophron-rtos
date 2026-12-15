@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# The cargo-nextest profile of scripts/test_record.py: it writes the result of each test as JUnit XML.
+[profile.record]
+fail-fast = false
+
+[profile.record.junit]
+path = "junit.xml"
+
+# nextest runs each test in its own process, so a lock in a test file does not keep two tests apart.
+# A test that runs tasks in real time on the host port, or that needs a second thread to make
+# progress, fails when other tests take the processor. Each such test runs alone: the group keeps
+# two of them apart, and the thread count keeps every other test out (SPH-PROC-065). A unit test of
+# a binary, such as a demonstration, runs the host port too. The other profiles apply the overrides
+# of the default profile.
+[test-groups]
+real-time = { max-threads = 1 }
+
+[[profile.default.overrides]]
+filter = "(rdeps(hs-sophron-host) & (kind(test) | kind(bin))) | (package(hs-sophron-cell) & binary(ring))"
+test-group = "real-time"
+threads-required = "num-test-threads"

@@ -1,0 +1,79 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# The ST NUCLEO-L433RC-P, board MB1319, with an STM32L433RCT6P in the LQFP64 package with the pins of
+# the external SMPS: Cortex-M4F, ARMv7-M, 8 MPU regions (BOARD-NUCLEO-L4-001). The STM32L433 has the
+# DEV_ID 0x435 and each pin of the STM32L431CC, so the chip layer serves it (SPH-CHIP-L4-001).
+#
+# The on-board ST-LINK/V2-1 connects over SWD; `probe-rs` names the chip `STM32L433RC`
+# (BOARD-NUCLEO-L4-007).
+family = "nucleo-l4"
+architecture = "armv7m-hf"
+chip = "stm32l4"
+# The support level of the board (SPH-PROC-040): it ran on its hardware.
+support = 1
+support_target = 1
+mpu_regions = 8
+
+# The board states no oscillator: X2 is not fitted, and the MCO output of the ST-LINK does not
+# connect to PH0. The chip layer runs the PLL from the HSI16 (BOARD-NUCLEO-L4-002).
+
+# 0x08000000 to 0x0803FFFF: the 256 KB of flash.
+[[memory]]
+name = "flash"
+base = 0x08000000
+size = 0x00040000
+
+# 0x20000100 to 0x2000FFFF: the SRAM above the bootloader records.
+[[memory]]
+name = "sram"
+base = 0x20000100
+size = 0x0000FF00
+
+[kernel_code]
+base = 0x08000000
+size = 0x00010000
+
+# 0x20000100 to 0x20005FFF: the kernel statics, the idle stack and the kernel stack.
+[kernel_data]
+base = 0x20000100
+size = 0x00005F00
+
+# USART2 on PA2 (TX) and PA3 (RX), which SB66 and SB75 connect to the virtual COM port of the
+# ST-LINK (BOARD-NUCLEO-L4-003).
+[[peripheral]]
+name = "usart2"
+base = 0x40004400
+size = 0x400
+irq = 38
+
+[[peripheral_pin]]
+peripheral = "usart2"
+port = "gpioa"
+pin = 2
+function = 7
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "usart2"
+port = "gpioa"
+pin = 3
+function = 7
+output = "push-pull"
+
+# GPIOC: pin 13 reads the blue user button B1, high while B1 is pressed (BOARD-NUCLEO-L4-005).
+[[peripheral]]
+name = "gpioc"
+base = 0x48000800
+size = 0x400
+
+# No task owns GPIOA: PA4 (SMPS_EN) and PA7 (SMPS_SW) keep their reset state, so the switch keeps the
+# 1.1 V SMPS off VDD12 in voltage range 1 (BOARD-NUCLEO-L4-006). No task owns GPIOB, the port of the
+# controlled pin (BOARD-NUCLEO-L4-004).
+
+# PB13 drives the green LED LD4, which is off when PB13 is low (BOARD-NUCLEO-L4-004).
+[[controlled_pin]]
+name = "ld4"
+port = "gpiob"
+pin = 13
+level = "low"
+pull = "down"

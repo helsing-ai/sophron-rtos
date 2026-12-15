@@ -1,0 +1,158 @@
+[DOCUMENT]
+TITLE: Sophron libraries — USB mass storage class
+UID: SPH-LIB-MSC-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-LIB-MSC
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Transport
+
+[REQUIREMENT]
+UID: SPH-LIB-MSC-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: USB-MSC
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Bulk-only mass storage class
+STATEMENT: >>>
+A class crate for `usb-device` 0.3 shall present one logical unit of a block device as a USB mass
+storage interface with the SCSI transparent command set and the Bulk-Only Transport (USB Mass
+Storage Class Bulk-Only Transport 1.0): interface class 0x08, subclass 0x06, protocol 0x50, one bulk
+IN endpoint and one bulk OUT endpoint. It shall answer the class requests Get Max LUN with zero and
+Bulk-Only Mass Storage Reset.
+<<<
+RATIONALE: >>>
+macOS, Linux and Windows mount such an interface with no driver, so a host reads and writes the
+medium as a drive.
+<<<
+
+[REQUIREMENT]
+UID: SPH-LIB-MSC-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: USB-MSC
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An invalid command block wrapper stalls the transport
+STATEMENT: >>>
+When the class receives a command block wrapper that is not 31 bytes long or whose signature is not
+0x43425355, it shall stall both bulk endpoints, and keep them stalled until a Bulk-Only Mass Storage
+Reset (Bulk-Only Transport 1.0, section 6.6.1).
+<<<
+RATIONALE: >>>
+The host then knows that the device lost the command phase, and recovers with a reset.
+<<<
+
+[REQUIREMENT]
+UID: SPH-LIB-MSC-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: USB-MSC
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Data residue and a short data stage
+STATEMENT: >>>
+The command status wrapper shall give as its residue the difference between the length that the
+host expects and the bytes of the data stage. When the class has less data for the host than the
+host expects, it shall send its data and then stall the bulk IN endpoint before the status
+(Bulk-Only Transport 1.0, section 6.7.2, case 5). When the direction of the command differs from the
+direction of the wrapper, the class shall answer with phase error.
+<<<
+RATIONALE: >>>
+The host reads the status after it clears the stall, and the residue tells it how much data the
+command moved.
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Commands
+
+[REQUIREMENT]
+UID: SPH-LIB-MSC-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: USB-MSC
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: SCSI commands
+STATEMENT: >>>
+The class shall answer these SCSI commands: INQUIRY, TEST UNIT READY, READ CAPACITY (10),
+READ FORMAT CAPACITIES, READ (10), WRITE (10), REQUEST SENSE, MODE SENSE (6), PREVENT ALLOW MEDIUM
+REMOVAL, START STOP UNIT and VERIFY (10). For each other command it shall answer with command failed,
+and with the sense key ILLEGAL REQUEST and the additional sense code INVALID COMMAND OPERATION CODE.
+<<<
+RATIONALE: >>>
+These are the commands that the host operating systems send to mount, read, write and eject a
+drive.
+<<<
+
+[REQUIREMENT]
+UID: SPH-LIB-MSC-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: USB-MSC
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A block outside the medium is refused
+STATEMENT: >>>
+The class shall answer a READ (10), a WRITE (10) or a VERIFY (10) whose blocks are not all inside the
+medium with command failed, with the sense key ILLEGAL REQUEST and the additional sense code LOGICAL
+BLOCK ADDRESS OUT OF RANGE, and shall move no block.
+<<<
+RATIONALE: >>>
+The capacity that the class reports bounds each access of the host.
+<<<
+
+[REQUIREMENT]
+UID: SPH-LIB-MSC-012
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: USB-MSC
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The class asks for each block and does not wait
+STATEMENT: >>>
+The class shall not access the medium. For each block of a READ (10) or a WRITE (10) it shall ask its
+caller to read or to write the block, and shall continue when the caller gives the result. A block
+operation that fails shall end the command with command failed, with the sense key MEDIUM ERROR.
+<<<
+RATIONALE: >>>
+The task that owns the class decides how it reaches the medium: through a block driver task, or
+through a device that it owns. The class holds one block, and the USB stack answers the host with
+NAK while a block operation runs.
+<<<
+
+[REQUIREMENT]
+UID: SPH-LIB-MSC-013
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: USB-MSC
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The class does not allocate and does not panic
+STATEMENT: >>>
+The class crate shall not reference the allocator, and its implementation source shall contain no
+panic, assertion, `unwrap` or `expect`. A recipe that the full check runs shall show both properties.
+<<<
+RATIONALE: >>>
+Each byte that the class reads comes from the host, so no input of the host shall stop the task.
+<<<
+
+[[/SECTION]]

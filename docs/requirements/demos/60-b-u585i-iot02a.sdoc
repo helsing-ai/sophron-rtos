@@ -1,0 +1,292 @@
+[DOCUMENT]
+TITLE: Sophron demonstrations — B-U585I-IOT02A
+UID: DEMO-U5-IOT-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: DEMO-U5-IOT
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: B-U585I-IOT02A
+
+[REQUIREMENT]
+UID: DEMO-U5-IOT-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-U5-IOT
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The B-U585I-IOT02A in the check recipe
+STATEMENT: >>>
+The repository shall declare the B-U585I-IOT02A and its family, and shall hold a demonstration system
+for the board. A recipe shall build the system in the release and the debug profile, and write
+each flash image to a file. The check recipe shall run that recipe. The
+demonstration system shall hold these tasks:
+
+- a supervisor;
+- a health task (SPH-SUP-030);
+- a console task that owns USART1, writes the console lines of the other tasks, and writes the values
+  of the cells of the safety tasks and of the health record;
+- a safety LED task that owns GPIOE, toggles LD2 at a period that the manifest states, and writes the
+  count of its periods to a cell;
+- a safety sensor task (DEMO-U5-IOT-007);
+- a faults task that commits one fault in each start, which the supervisor restarts;
+- a floating-point task (DEMO-U5-IOT-005).
+
+The recipe shall also build the system with a supervisor that faults at its start.
+<<<
+RATIONALE: >>>
+This is DEMO-NUCLEO-H7-001 for this board, with a task that uses the hard-float variant. GPIOE holds
+LD2 on PE13 and the data-ready line of the IMU on PE11. The chip layer isolates only whole ports
+(SPH-CHIP-U5-015), so the LED task and the sensor task must be in one band (SPH-BLD-027). A safety
+task cannot send to a QM task of lower priority, so the safety tasks give their values to the console
+through cells.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+
+[REQUIREMENT]
+UID: DEMO-U5-IOT-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-U5-IOT
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Bench evidence through the debug probe of the B-U585I-IOT02A
+STATEMENT: >>>
+A bench recipe shall read FLASH_OPTR and fail when TZEN is 0 or RDP is not 0xAA. It shall then write
+the flash image through the on-board debug probe with `probe-rs`, reset the board, and read the
+console on the virtual COM port of the probe for a time that the recipe states. The recipe shall
+select the probe and the serial port by the serial number that the user gives. It shall fail when the
+console does not show the start line of each task and one restart of the faults task.
+<<<
+RATIONALE: >>>
+A board with TZEN = 0 cannot run the kernel (SPH-CHIP-U5-002). A check before the flash write gives a
+clear message instead of a halted board.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-010
+- TYPE: Parent
+  VALUE: DEMO-U5-IOT-001
+
+[REQUIREMENT]
+UID: DEMO-U5-IOT-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-U5-IOT
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The controlled pin on the B-U585I-IOT02A bench
+STATEMENT: >>>
+The bench recipe shall read GPIOH_MODER, GPIOH_PUPDR and GPIOH_ODR over SWD in two states: after the
+reset handler ran and before the first task runs, and after a fault of a safety task in the build
+that commits one. Each read shall show PH6 as an output at its inactive level, with its pull.
+<<<
+RATIONALE: >>>
+This is the hardware evidence for SPH-PORT-059 and SPH-PORT-061 on this board.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-059
+- TYPE: Parent
+  VALUE: SPH-PORT-061
+- TYPE: Parent
+  VALUE: DEMO-U5-IOT-002
+
+[REQUIREMENT]
+UID: DEMO-U5-IOT-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-U5-IOT
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The clock on the B-U585I-IOT02A bench
+STATEMENT: >>>
+After the first task runs, the bench recipe shall read RCC_CR, RCC_CFGR1, RCC_PLL1CFGR, RCC_PLL1DIVR,
+PWR_VOSR and FLASH_ACR over SWD, and shall show the values of SPH-CHIP-U5-006. It shall read the TIM2
+counter two times, and shall fail when the count against the host clock differs from 1 MHz by more
+than 1 %.
+<<<
+RATIONALE: >>>
+HSI16 has a factory trim of 1 % at 25 °C (RM0456, section 11.4.2). A wrong clock gives a wrong time
+base with no fault. The 1 % limit holds the delay of the debug probe between the two reads.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-U5-006
+- TYPE: Parent
+  VALUE: DEMO-U5-IOT-002
+
+[REQUIREMENT]
+UID: DEMO-U5-IOT-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-U5-IOT
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The floating-point context on the B-U585I-IOT02A
+STATEMENT: >>>
+The floating-point task shall write known values to s0 to s31, give the processor to the other tasks,
+and then compare each register with its value. The console shall show one line for each comparison,
+and the bench recipe shall fail on a line that reports a difference.
+<<<
+RATIONALE: >>>
+The other tasks run between the write and the comparison, so the comparison shows that the trap
+entry saves and restores the floating-point state of a task (SPH-ARCH-V8M-016, SPH-ARCH-V8M-017).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-ARCH-V8M-016
+- TYPE: Parent
+  VALUE: DEMO-U5-IOT-002
+
+[REQUIREMENT]
+UID: DEMO-U5-IOT-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-U5-IOT
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The Secure configuration on the B-U585I-IOT02A bench
+STATEMENT: >>>
+After the first task runs, the bench recipe shall read SAU_CTRL, NVIC_ITNS0 to NVIC_ITNS3,
+SYSCFG_CSLCKR, GTZC1_TZSC_CR and the configuration lock registers of MPCBB1 to MPCBB3 through their
+Secure aliases. It shall show SAU_CTRL and each NVIC_ITNS register zero, LOCKSAU and LOCKSVTAIRCR set,
+the TZSC locked, and each configured super-block locked.
+<<<
+RATIONALE: >>>
+This is the hardware evidence for SPH-ARCH-V8M-020, SPH-CHIP-U5-008, SPH-CHIP-U5-009 and
+SPH-CHIP-U5-010.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-U5-010
+- TYPE: Parent
+  VALUE: DEMO-U5-IOT-002
+
+[REQUIREMENT]
+UID: DEMO-U5-IOT-007
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-U5-IOT
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The sensor task of the B-U585I-IOT02A
+STATEMENT: >>>
+The sensor task shall be a safety task that owns I2C2 and the interrupt lines `imu_ready`,
+`magnetometer_ready` and `barometer_ready`. It shall run I2C2 in Fast mode, at 400 kHz. It shall
+configure the ISM330DHCX, the IIS2MDC, the
+LPS22HH and the HTS221 with the drivers of SPH-LIB-DEV-049 to SPH-LIB-DEV-054, and run the self-test of
+the ISM330DHCX and of the IIS2MDC before its first sample (SPH-LIB-DEV-059). It shall read each of
+the first three parts on an edge of its data-ready line, and also on its timer when the line gave no
+edge for two sample periods of the part. It shall read the HTS221 on its timer, two times in each
+sample period of the part. It shall write the
+latest sample of each part, and the count of saturated samples of each part (SPH-LIB-DEV-062), to
+cells that the console task reads. The task shall have the health policy `fault`. It shall report its health one time each second, after it called the `health`
+function of each driver. The health word shall be zero when each part passed, and otherwise a code
+that names the first part that failed and the kind of failure: configuration, self-test, health
+check, bus error or a sample outside the range of the part. A saturated sample shall not be a failure.
+<<<
+RATIONALE: >>>
+The task shows a safety task that interrupts drive, the flow of values from the safety band to the
+QM band through cells, and the health task on a target. A data-ready output that holds its level
+until a read gives no further edge after a missed read (SPH-LIB-DEV-055), so the timer read starts
+the line again. The health task makes a failure of a safety task a fault, which commands the safe
+state (SPH-SUP-032). A saturation shows an input above the full scale of a part that works, such as
+a tap on the board, so it is a count and not a fault. The code of the health word is an enumeration,
+so it holds no data that the task received (SPH-SUP-031). The drivers are QM crates, so the
+demonstration claims no safety function of the values.
+
+The I2C driver waits for each byte with a bounded poll of the status, so the task holds the processor
+for the time of each transfer. Fast mode makes that time a quarter of the time in Standard mode. The
+ISM330DHCX and the IIS2MDC accept Fast-mode Plus, at 1 MHz (DS13012 table 6; DocID030986 table 8),
+but the LPS22HH and the HTS221 accept at most 400 kHz (DocID030890 table 7; DocID026333 table 6), so
+the bus runs at 400 kHz. The kernel clock of 16 MHz is above the 10 MHz that ES0499 section 2.20.1
+needs for Fast mode.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: DEMO-U5-IOT-001
+- TYPE: Parent
+  VALUE: BOARD-U5-IOT-008
+- TYPE: Parent
+  VALUE: BOARD-U5-IOT-009
+
+[REQUIREMENT]
+UID: DEMO-U5-IOT-008
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-U5-IOT
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The sensors on the B-U585I-IOT02A bench
+STATEMENT: >>>
+The bench recipe shall fail when:
+
+- the console does not show a sample of each of the four parts of DEMO-U5-IOT-007;
+- a sample is outside the measuring range of its part (SPH-LIB-DEV-049 to SPH-LIB-DEV-053);
+- the health record does not show a pass of the sensor task, which includes the self-tests;
+- the sample count of a part with a data-ready line grows by less than 80 % of the data rate of
+  the part between two reports, one second apart.
+<<<
+RATIONALE: >>>
+The ranges and the self-test limits of the parts are the limits that their data sheets give, so the
+bench adds no limit of its own to a value. The self-test shows the response of each sensing element
+of the IMU and of the magnetometer to a known internal force. A data-ready line that gives no edge
+leaves the part to the reads on the timer, at half its rate, and each sample stays in range; only
+the count shows the dead line. The share of 80 % leaves room for the tolerance of the oscillator of
+each part and for the time of the reports.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: DEMO-U5-IOT-007
+- TYPE: Parent
+  VALUE: DEMO-U5-IOT-002
+
+[REQUIREMENT]
+UID: DEMO-U5-IOT-009
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-U5-IOT
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The I2C bring-up system of the B-U585I-IOT02A
+STATEMENT: >>>
+The repository shall hold a bring-up system for the board, with a supervisor, the console task and a
+QM scan task that owns I2C2. At its start, the scan task shall scan I2C2 one time (SPH-LIB-DEV-056),
+and write one console line for each address that acknowledged, and one line for each difference from
+the I2C devices of the board declaration (SPH-LIB-DEV-057). The check recipe shall build the system.
+A bench recipe shall write it to the board, and shall fail when a device of the board declaration did
+not acknowledge.
+<<<
+RATIONALE: >>>
+A scan shows a wrong address or a dead part before a driver runs. Only one task can own a bus, so the
+scan is a system of its own, and no product system holds it. A pin controls some devices of the bus:
+PF11 enables the STSAFE-A110 (UM2839, section 7.9.7), PH1 is the LPn input of the VL53L5CX and PB5 is
+the EN input of the TCPP03. The board declaration does not name them as devices, so the bench reports
+them and does not fail on them.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: BOARD-U5-IOT-008
+- TYPE: Parent
+  VALUE: SPH-PROC-010
+
+[[/SECTION]]

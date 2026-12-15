@@ -1,0 +1,51 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-kernel"
+description = "Sophron kernel core: a deterministic state machine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.helsing]
+layer = "kernel"
+profile = "safety"
+area = "kernel"
+role = "Kernel core state machine"
+mcdc = true
+metrics = true
+arithmetic = "total"
+
+[lints]
+workspace = true
+
+[dependencies]
+hs-sophron-table = { path = "../table" }
+hs-sophron-task = { path = "../task" }
+
+[features]
+# Read access to the fault record for the system monitor of a debug build (SPH-DBG-001,
+# SPH-DBG-060). It adds no decision, and the qualified build does not enable it.
+monitor = []
+# Keeps the fault handler of the kernel core out of line, so that the instruction-count recipe can
+# mark a fault entry by its address (SPH-PERF-001). It adds no decision, and only the scenario system
+# of that recipe enables it.
+perf = []
+
+# The hax frontend sets `cfg(hax)` when it extracts the crate to F* (SPH-PROC-050). The crate
+# depends on hax-lib only then, so a normal build has no third-party dependency (HA-QUALIFIED-DEPS).
+[target.'cfg(hax)'.dependencies]
+hax-lib = { version = "=0.3.7", default-features = false, features = ["macros"] }
+
+[build-dependencies]
+hs-ha-lint = { path = "../../tools/ha-lint" }
+
+# The proofs replace each kernel phase by its verified contract (SPH-PROC-014).
+# - CBMC sizes the write-set tables of a contract by 2^object-bits. The Kani default of 16 bits
+#   exhausts the memory; the harnesses use fewer than 1024 objects.
+# - Each contract has its own proof, so a harness does not check the contract of a callee again
+#   at each call. That check evaluates the invariant once more for each call.
+[package.metadata.kani]
+flags = { no-assert-contracts = true, cbmc-args = ["--object-bits", "10"] }
+unstable = { function-contracts = true, stubbing = true, unstable-options = true }

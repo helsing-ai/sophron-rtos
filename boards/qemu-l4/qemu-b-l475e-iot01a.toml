@@ -1,0 +1,168 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# The QEMU machine `b-l475e-iot01a`, an STM32L475 (Cortex-M4F), with the memory of an STM32L431. The
+# kernel image of this board selects the emulated variant of the chip layer (SPH-CHIP-L4-001). The
+# emulator models RCC, GPIO, EXTI, SYSCFG and USART; TIM2, CAN1, I2C1, IWDG, FLASH, PWR, RTC, the ADC
+# and DMA read 0. Each pin is a pin of the STM32L431 package, so that the chip layer accepts it
+# (SPH-CHIP-L4-023).
+family = "qemu-l4"
+architecture = "armv7m-hf"
+chip = "stm32l4"
+# The support level of the board (SPH-PROC-040).
+support = 0
+support_target = 1
+mpu_regions = 8
+# The safe state resets CAN1 through RCC, after which CANTX is recessive (SPH-CHIP-L4-030).
+safe_state_stops = ["can1"]
+
+# The HSE that the emulator gives with `-global stm32l4x5-rcc.hse_frequency=24000000`, the one
+# oscillator that the chip layer serves (SPH-CHIP-L4-010).
+[oscillator]
+frequency_hz = 24000000
+mode = "crystal"
+
+# 0x08000000 to 0x0803FFFF: the 256 KB of flash of an STM32L431.
+[[memory]]
+name = "flash"
+base = 0x08000000
+size = 0x00040000
+
+# 0x20000100 to 0x2000FFFF: the SRAM of an STM32L431 above the bootloader records.
+[[memory]]
+name = "sram"
+base = 0x20000100
+size = 0x0000FF00
+
+[kernel_code]
+base = 0x08000000
+size = 0x00010000
+
+# 0x20000100 to 0x20005FFF: the kernel statics, the idle stack and the kernel stack.
+[kernel_data]
+base = 0x20000100
+size = 0x00005F00
+
+[[peripheral]]
+name = "gpioa"
+base = 0x48000000
+size = 0x400
+
+[[peripheral]]
+name = "gpiob"
+base = 0x48000400
+size = 0x400
+
+# USART1 on PB6 (TX) and PB7 (RX). The emulator writes the output of USART1 to its character device.
+[[peripheral]]
+name = "usart1"
+base = 0x40013800
+size = 0x400
+irq = 37
+
+[[peripheral_pin]]
+peripheral = "usart1"
+port = "gpiob"
+pin = 6
+function = 7
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "usart1"
+port = "gpiob"
+pin = 7
+function = 7
+output = "push-pull"
+
+# I2C1 on PB8 (SCL) and PB9 (SDA), open-drain.
+[[peripheral]]
+name = "i2c1"
+base = 0x40005400
+size = 0x400
+irq = 31
+
+[[peripheral_pin]]
+peripheral = "i2c1"
+port = "gpiob"
+pin = 8
+function = 4
+output = "open-drain"
+
+[[peripheral_pin]]
+peripheral = "i2c1"
+port = "gpiob"
+pin = 9
+function = 4
+output = "open-drain"
+
+# CAN1 on PA11 (RX) and PA12 (TX). Interrupt 20 is CAN1_RX0.
+[[peripheral]]
+name = "can1"
+base = 0x40006400
+size = 0x400
+irq = 20
+
+[[peripheral_pin]]
+peripheral = "can1"
+port = "gpioa"
+pin = 11
+function = 9
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "can1"
+port = "gpioa"
+pin = 12
+function = 9
+output = "push-pull"
+
+[[peripheral]]
+name = "iwdg"
+base = 0x40003000
+size = 0x400
+
+# The ADC with the analog input PA0 (ADC1_IN5). The function 0 marks an analog pin (SPH-CHIP-L4-026).
+[[peripheral]]
+name = "adc"
+base = 0x50040000
+size = 0x400
+irq = 18
+
+[[peripheral_pin]]
+peripheral = "adc"
+port = "gpioa"
+pin = 0
+function = 0
+output = "push-pull"
+
+# The RTC block and the flash interface, each for a safety task only (SPH-CHIP-L4-032,
+# SPH-CHIP-L4-033).
+[[peripheral]]
+name = "rtc"
+base = 0x40002800
+size = 0x400
+
+[[peripheral]]
+name = "flash_interface"
+base = 0x40022000
+size = 0x400
+
+# The factory data of system memory, which the owner reads and does not write (SPH-CHIP-L4-034).
+[[peripheral]]
+name = "calibration"
+base = 0x1FFF7500
+size = 0x100
+read_only = 1
+
+# The bootloader records, for the task that writes a request (SPH-CHIP-L4-004).
+[[peripheral]]
+name = "boot_records"
+base = 0x20000000
+size = 0x100
+
+# PA5 drives the green LED LD1, which is off when PA5 is low.
+[[controlled_pin]]
+name = "led1"
+port = "gpioa"
+pin = 5
+level = "low"
+pull = "none"

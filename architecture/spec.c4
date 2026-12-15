@@ -1,0 +1,41 @@
+// SPDX-FileCopyrightText: 2026 Helsing GmbH
+// SPDX-License-Identifier: Apache-2.0
+// Vocabulary for the Sophron architecture model.
+specification {
+  element system {
+    style { color primary }
+  }
+  element container
+  element component
+  element store {
+    style { shape storage }
+  }
+  element artefact {
+    style { shape document; color muted }
+  }
+  element ext {
+    style { color muted }
+  }
+  element actor {
+    style { shape person; color muted }
+  }
+
+  // Scope of the element: code of the Safety profile (safety), code of a QM
+  // task, a host port or a demonstration (qm), or a tool whose output or verdict
+  // feeds the executable (tool).
+  tag safety
+  tag qm
+  tag tool
+  // A part that an open question blocks. The blockedBy metadata names the question.
+  tag undecided
+  // The support level that a target component meets (SPH-PROC-040): experimental, unmaintained,
+  // maintained or assured. The support matrix gives the target level.
+  tag level0
+  tag level1
+  tag level2
+  tag level3
+
+  relationship builds
+  relationship checks
+  relationship calls
+}

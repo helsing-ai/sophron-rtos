@@ -1,0 +1,53 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# The QEMU machine mps3-an524: Cortex-M33, ARMv8-M Mainline, 8 MPU regions in each security state.
+# The system runs in Secure state: the core boots from the Secure alias of the block RAM, and each
+# address below is a Secure alias.
+family = "mps3-sse200"
+architecture = "armv8m"
+chip = "qemu-an524"
+# The support level of the board (SPH-PROC-040).
+support = 2
+support_target = 2
+mpu_regions = 8
+
+[[memory]]
+name = "bram"
+base = 0x10000000
+size = 0x00080000
+
+[[memory]]
+name = "sram"
+base = 0x30000000
+size = 0x00020000
+
+# The QSPI flash, which the emulator models as 8 MB of ROM at 0x28000000 with its Secure alias at
+# 0x38000000.
+[[memory]]
+name = "qspi"
+base = 0x38000000
+size = 0x00800000
+
+[kernel_code]
+base = 0x10000000
+size = 0x00040000
+
+[kernel_data]
+base = 0x30000000
+size = 0x00010000
+
+[[peripheral]]
+name = "uart0"
+base = 0x51303000
+size = 0x1000
+irq = 33
+
+# The read-only task memory area of the product: the first 256 bytes of the QSPI flash, as a record
+# that a flash tool writes and a task reads (SPH-PORT-111). The demonstration system gives it to its
+# task `record` (DEMO-QEMU-007).
+[[task_area]]
+name = "product_record"
+base = 0x38000000
+size = 0x100
+safety = 0
+read_only = 1

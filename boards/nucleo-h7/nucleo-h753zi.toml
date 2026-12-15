@@ -1,0 +1,182 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# The ST NUCLEO-H753ZI, board MB1364, with an STM32H753ZIT6 in the LQFP144 package: Cortex-M7, ARMv7-M,
+# 16 MPU regions, support level 2 (BOARD-NUCLEO-H7-001). The kernel code starts at the base of flash
+# bank 1, where BOOT_ADD0 points. DTCM below 0x20010000 holds the request word of the safe state of a
+# debug build. The package has no port I, J or K, so the board declares no SPI2 and no SDMMC1, and it
+# has no CAN transceiver, so FDCAN has no pin (BOARD-NUCLEO-H7-007, BOARD-NUCLEO-H7-012).
+#
+# The on-board ST-LINK/V3 connects over SWD; `probe-rs` names the chip `STM32H753ZI`
+# (BOARD-NUCLEO-H7-006). The Ethernet MAC connects to the LAN8742A PHY at MDIO address 0 through
+# RMII; the PHY gives the 50 MHz reference clock to PA1 (BOARD-NUCLEO-H7-009, BOARD-NUCLEO-H7-010).
+family = "nucleo-h7"
+architecture = "armv7m-hf"
+chip = "stm32h7x3"
+# The support level of the board (SPH-PROC-040).
+support = 2
+mpu_regions = 16
+
+# The ST-LINK gives its 8 MHz MCO output to PH0-OSC_IN through SB45; no crystal is fitted
+# (BOARD-NUCLEO-H7-002).
+[oscillator]
+frequency_hz = 8000000
+mode = "external"
+
+[[memory]]
+name = "flash"
+base = 0x08000000
+size = 0x00200000
+
+[[memory]]
+name = "dtcm"
+base = 0x20000000
+size = 0x00020000
+
+[[memory]]
+name = "axi-sram"
+base = 0x24000000
+size = 0x00080000
+
+[kernel_code]
+base = 0x08000000
+size = 0x00020000
+
+[kernel_data]
+base = 0x20010000
+size = 0x00010000
+
+# GPIOB: the green LED LD1 on pin 0 and the red LED LD3 on pin 14, each on when its pin is high
+# (BOARD-NUCLEO-H7-004).
+[[peripheral]]
+name = "gpiob"
+base = 0x58020400
+size = 0x400
+
+# GPIOC: the blue button B1 drives PC13 (BOARD-NUCLEO-H7-008).
+[[peripheral]]
+name = "gpioc"
+base = 0x58020800
+size = 0x400
+
+# USART3, the virtual COM port of the ST-LINK through SB12 and SB19 (BOARD-NUCLEO-H7-003).
+[[peripheral]]
+name = "usart3"
+base = 0x40004800
+size = 0x400
+irq = 39
+
+[[peripheral_pin]]
+peripheral = "usart3"
+port = "gpiod"
+pin = 8
+function = 7
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "usart3"
+port = "gpiod"
+pin = 9
+function = 7
+output = "push-pull"
+
+# The Ethernet MAC with its own DMA. The register block has 0x1400 bytes (RM0433, table 8); a region of
+# the memory protection unit is a power of two on its own alignment, so the declaration gives 0x2000
+# bytes (BOARD-NUCLEO-H7-009). The link is 100BASE-TX full duplex (BOARD-NUCLEO-H7-011).
+[[peripheral]]
+name = "eth"
+base = 0x40028000
+size = 0x2000
+irq = 61
+bus_master = "own"
+link_speed_mbps = 100
+link_duplex = "full"
+
+[[peripheral_pin]]
+peripheral = "eth"
+port = "gpioa"
+pin = 1
+function = 11
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "eth"
+port = "gpioa"
+pin = 2
+function = 11
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "eth"
+port = "gpioc"
+pin = 1
+function = 11
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "eth"
+port = "gpioa"
+pin = 7
+function = 11
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "eth"
+port = "gpioc"
+pin = 4
+function = 11
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "eth"
+port = "gpioc"
+pin = 5
+function = 11
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "eth"
+port = "gpiog"
+pin = 11
+function = 11
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "eth"
+port = "gpiog"
+pin = 13
+function = 11
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "eth"
+port = "gpiob"
+pin = 13
+function = 11
+output = "push-pull"
+
+# The FDCAN block: the registers of FDCAN1 and FDCAN2, the clock calibration unit and the first 1 KiB
+# of the message RAM, in one region (RM0433, table 8). The board has no CAN transceiver, so the block
+# has no pin, and only the internal loopback runs (BOARD-NUCLEO-H7-012).
+[[peripheral]]
+name = "fdcan"
+base = 0x4000A000
+size = 0x1000
+
+# The button B1 as an interrupt line, on both edges. EXTI lines 10 to 15 share interrupt 40
+# (BOARD-NUCLEO-H7-008).
+[[interrupt_line]]
+name = "button"
+controller = "exti"
+port = "gpioc"
+pin = 13
+edge = "both"
+irq = 40
+
+# The controlled pin: the yellow LED LD2 on PE1, inactive low with the pull-down. The board carries no
+# actuator; the LED shows the reset state and the safe state (BOARD-NUCLEO-H7-005).
+[[controlled_pin]]
+name = "ld2"
+port = "gpioe"
+pin = 1
+level = "low"
+pull = "down"

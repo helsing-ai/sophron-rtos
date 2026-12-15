@@ -1,0 +1,165 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# The demonstration system on the QEMU MPS2 machines mps2-an386 and mps2-an500.
+#
+# The board family gives the task areas; each board gives its kernel areas. Each task is its own
+# executable (SPH-BLD-010). The console task owns UART0 and serves writes to the other tasks, which
+# hold no address of the board (SPH-PORT-031). The faults task commits one fault in each start, and
+# reads in the restarts cell, which the supervisor writes, which fault comes next.
+supervisor = "supervisor"
+fault_bit = 31
+family = "mps-cmsdk"
+boards = ["qemu-an386", "qemu-an500"]
+
+# The identity of the image, for the image metadata record of each kernel image (SPH-BLD-009).
+# The revision names the source of a release build; a development build carries zeros.
+[image]
+name = "demo-qemu"
+version = "0.1.0"
+revision = "0000000000000000000000000000000000000000"
+security_version = 0
+
+[[task]]
+name = "supervisor"
+entry = "crate::image::Supervisor"
+band = "safety"
+priority = 0
+budget_us = 50000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 8192
+data_bytes = 1024
+
+[[task]]
+name = "console"
+entry = "crate::image::Console"
+band = "qm"
+restart_times = 3
+restart_within_s = 10
+priority = 1
+budget_us = 50000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 2048
+data_bytes = 1024
+
+[[task]]
+name = "hello"
+entry = "crate::image::Hello"
+band = "qm"
+restart_times = 2
+restart_within = "forever"
+priority = 2
+budget_us = 50000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 2048
+data_bytes = 1024
+sends_to = ["console"]
+
+[[task]]
+name = "faults"
+entry = "crate::image::Faults"
+band = "qm"
+restart_times = 4
+restart_within = "forever"
+priority = 3
+budget_us = 20000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 1024
+data_bytes = 1024
+sends_to = ["console"]
+
+[[cell]]
+name = "restarts"
+value_type = "u32"
+words = 1
+writer = "supervisor"
+readers = ["faults"]
+
+[[peripheral]]
+name = "uart0"
+owner = "console"
+
+# The disk task owns a RAM disk of 8 blocks and serves it to two block clients, each on its own
+# range (SPH-PORT-036). The writer shares a block buffer with the disk task and moves blocks
+# through it; the reader moves each block in chunks (SPH-PORT-053).
+[[task]]
+name = "disk"
+entry = "crate::image::Disk"
+band = "qm"
+restart_times = 2
+restart_within = "forever"
+priority = 4
+budget_us = 50000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 8192
+data_bytes = 8192
+
+[[task]]
+name = "writer"
+entry = "crate::image::Writer"
+band = "qm"
+restart_times = 2
+restart_within = "forever"
+priority = 5
+budget_us = 50000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 4096
+data_bytes = 2048
+sends_to = ["console", "disk"]
+
+[[task]]
+name = "reader"
+entry = "crate::image::Reader"
+band = "qm"
+restart_times = 2
+restart_within = "forever"
+priority = 6
+budget_us = 50000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 4096
+data_bytes = 512
+sends_to = ["console", "disk"]
+
+[[block_client]]
+driver = "disk"
+client = "writer"
+first_block = 0
+blocks = 4
+
+[[block_client]]
+driver = "disk"
+client = "reader"
+first_block = 4
+blocks = 4
+
+[[block_buffer]]
+name = "writer_blocks"
+driver = "disk"
+client = "writer"
+blocks = 2
+
+# The task `record` owns the read-only task memory area `product_record` of the board. It reads the
+# area, then writes it, and the memory protection unit refuses the write (DEMO-QEMU-007). It has no
+# restart, so it runs one time.
+[[task]]
+name = "record"
+entry = "crate::image::Record"
+band = "qm"
+restart_times = 0
+priority = 7
+budget_us = 20000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 1024
+data_bytes = 512
+sends_to = ["console"]
+
+[[peripheral]]
+name = "product_record"
+owner = "record"

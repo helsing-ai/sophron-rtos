@@ -1,0 +1,106 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-demo-qemu-v8"
+description = "Sophron demonstration system on the QEMU MPS3 AN524 machine (ARMv8-M, Secure state): the tasks of the MPS2 demonstration, built for thumbv8m.main"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[package.metadata.helsing]
+layer = "demonstration"
+profile = "baseline"
+support = 2
+
+[lints]
+workspace = true
+
+[features]
+# The supervisor faults at its start, so that the check recipe sees the safe state of the target.
+safety-fault = []
+
+[dependencies]
+hs-sophron-arch-armv8m = { path = "../../crates/targets/arch/armv8m" }
+hs-sophron-chip-qemu-an524 = { path = "../../crates/targets/chip/qemu-an524" }
+hs-sophron-table = { path = "../../crates/kernel/table" }
+hs-sophron-cell = { path = "../../crates/kernel/cell" }
+hs-sophron-cmsdk-uart = { path = "../../crates/drivers/arm/cmsdk-uart", features = ["task"] }
+embedded-io = { version = "0.7", default-features = false }
+hs-sophron-block-device = { path = "../../crates/lib/block-device" }
+hs-sophron-io = { path = "../../crates/lib/io" }
+hs-sophron-shim-core = { path = "../../crates/kernel/shim-core" }
+hs-sophron-supervisor = { path = "../../crates/kernel/supervisor" }
+hs-sophron-task = { path = "../../crates/kernel/task" }
+hs-sophron-task-rt = { path = "../../crates/kernel/task-rt" }
+
+[build-dependencies]
+hs-sophron-build = { path = "../../crates/tools/build" }
+
+[dev-dependencies]
+hs-sophron-build = { path = "../../crates/tools/build" }
+
+# One kernel binary for each board; each names its chip layer (SPH-PORT-024). The task binaries
+# share their source and their names with the MPS2 demonstration, because the build tool names a
+# task by the file name of its executable. The documentation of that source is in `demo-qemu`.
+[[bin]]
+name = "kernel-qemu-an524"
+path = "src/kernel_an524.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "supervisor"
+path = "../qemu/src/supervisor.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "console"
+path = "../qemu/src/console.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "hello"
+path = "../qemu/src/hello.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "faults"
+path = "../qemu/src/faults.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "disk"
+path = "../qemu/src/disk.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "writer"
+path = "../qemu/src/writer.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "reader"
+path = "../qemu/src/reader.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "record"
+path = "../qemu/src/record.rs"
+test = false
+bench = false
+doc = false

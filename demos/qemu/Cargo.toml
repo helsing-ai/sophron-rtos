@@ -1,0 +1,102 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-demo-qemu"
+description = "Sophron demonstration system on the QEMU MPS2 machines: one kernel image for each board and one image for each task"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[package.metadata.helsing]
+layer = "demonstration"
+profile = "baseline"
+support = 2
+
+[lints]
+workspace = true
+
+[features]
+# The supervisor faults at its start, so that the check recipe sees the safe state of the target.
+safety-fault = []
+
+[dependencies]
+hs-sophron-arch-armv7m = { path = "../../crates/targets/arch/armv7m" }
+hs-sophron-chip-qemu-mps2 = { path = "../../crates/targets/chip/qemu-mps2" }
+hs-sophron-cell = { path = "../../crates/kernel/cell" }
+hs-sophron-cmsdk-uart = { path = "../../crates/drivers/arm/cmsdk-uart", features = ["task"] }
+embedded-io = { version = "0.7", default-features = false }
+hs-sophron-block-device = { path = "../../crates/lib/block-device" }
+hs-sophron-io = { path = "../../crates/lib/io" }
+hs-sophron-shim-core = { path = "../../crates/kernel/shim-core" }
+hs-sophron-supervisor = { path = "../../crates/kernel/supervisor" }
+hs-sophron-task = { path = "../../crates/kernel/task" }
+hs-sophron-task-rt = { path = "../../crates/kernel/task-rt" }
+
+[build-dependencies]
+hs-sophron-build = { path = "../../crates/tools/build" }
+
+[dev-dependencies]
+hs-sophron-build = { path = "../../crates/tools/build" }
+hs-sophron-table = { path = "../../crates/kernel/table" }
+
+# One kernel binary for each board; each names its chip layer (SPH-PORT-024).
+[[bin]]
+name = "kernel-qemu-an386"
+path = "src/kernel_an386.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "kernel-qemu-an500"
+path = "src/kernel_an500.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "supervisor"
+path = "src/supervisor.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "console"
+path = "src/console.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "hello"
+path = "src/hello.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "faults"
+path = "src/faults.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "disk"
+path = "src/disk.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "writer"
+path = "src/writer.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "reader"
+path = "src/reader.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "record"
+path = "src/record.rs"
+test = false
+bench = false

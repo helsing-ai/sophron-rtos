@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-stm32h7-sdmmc"
+description = "Sophron driver of the STM32H7 SDMMC peripheral for an SD card, behind the blocking block device interface, for any base address (QM)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.helsing]
+layer = "driver"
+profile = "qm"
+support = 2
+area = "storage"
+role = "SDMMC driver of the STM32H7"
+
+[lints]
+workspace = true
+
+[dependencies]
+hs-sophron-block-device = { path = "../../../lib/block-device" }
+hs-sophron-sd = { path = "../../../lib/sd" }
+hs-sophron-task-rt = { path = "../../../kernel/task-rt", optional = true }
+
+[features]
+# The register access and the DMA buffer through the handles that the start code gives a task
+# (SPH-PORT-042, SPH-BLD-018).
+task = ["dep:hs-sophron-task-rt"]
+# The access of a test to its model of the peripheral while the driver holds it.
+model = []
+
+[dev-dependencies]
+hs-sophron-stm32h7-sdmmc = { path = ".", features = ["model"] }

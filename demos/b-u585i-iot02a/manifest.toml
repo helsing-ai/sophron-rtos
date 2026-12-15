@@ -1,0 +1,203 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# The demonstration system on the ST B-U585I-IOT02A (DEMO-U5-IOT-001).
+#
+# The board family gives the task areas; the board gives the kernel areas. The supervisor and faults
+# tasks are those of the QEMU demonstration.
+#
+# The safety band holds the supervisor, the health task, the sensor task and the blink task. GPIOE
+# holds LD2 on PE13 and the data-ready line of the IMU on PE11; the chip layer isolates only whole
+# ports, so the owner of GPIOE and the owner of that line are in one band (SPH-BLD-027). A safety task
+# cannot send to a QM task of lower priority, so the sensor task and the blink task write cells, and
+# the console task reads them (DEMO-U5-IOT-001).
+#
+# The sensor task owns I2C2 and the data-ready lines of the IMU, the magnetometer and the barometer,
+# writes the latest sample of each part, and reports its health one time each second
+# (DEMO-U5-IOT-007). The health task makes a failure of the sensor task a fault, which commands the
+# safe state. The console task owns USART1, the virtual COM port of the STLINK-V3E, serves writes of
+# the QM tasks, and writes the values of the cells one time each second. The float task writes known
+# values to s0 to s31, waits while the other tasks run, and compares each register. The faults task
+# commits one fault in each start, and reads in the restarts cell which fault comes next.
+supervisor = "supervisor"
+health = "health"
+fault_bit = 31
+family = "disco-u5"
+boards = ["b-u585i-iot02a"]
+
+[image]
+name = "demo-b-u585i-iot02a"
+version = "0.1.0"
+revision = "0000000000000000000000000000000000000000"
+security_version = 0
+
+[[task]]
+name = "supervisor"
+entry = "crate::image::Supervisor"
+band = "safety"
+priority = 0
+budget_us = 50000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 8192
+data_bytes = 1024
+
+# The health task takes the health report of the sensor task (SPH-SUP-030).
+[[task]]
+name = "health"
+entry = "crate::image::HealthTask"
+band = "safety"
+priority = 1
+budget_us = 5000
+period_us = 1000000
+period_budget_us = 20000
+stack_bytes = 8192
+data_bytes = 1024
+grants = ["fault_report"]
+
+# The sensor task reads the four parts of I2C2, at 400 kHz with the polled waits of the I2C driver
+# (DEMO-U5-IOT-007). One activation reads at most each part one time and checks the health of each:
+# about 120 bytes on the bus, 3 ms. The self-tests at its start wait in the kernel between their
+# reads, so each activation of a self-test is short.
+[[task]]
+name = "sensors"
+entry = "crate::image::Sensors"
+band = "safety"
+priority = 2
+budget_us = 5000
+period_us = 20000
+period_budget_us = 10000
+stack_bytes = 8192
+data_bytes = 2048
+code_bytes = 65536
+health = "fault"
+sends_to = ["health"]
+
+# The blink task toggles LD2 on PE13 each 250 ms, and writes the count of its periods to a cell
+# (DEMO-U5-IOT-001).
+[[task]]
+name = "blink"
+entry = "crate::image::Blink"
+band = "safety"
+priority = 3
+budget_us = 2000
+period_us = 500000
+period_budget_us = 10000
+stack_bytes = 2048
+data_bytes = 1024
+
+[[task]]
+name = "console"
+entry = "crate::image::Console"
+band = "qm"
+restart_times = 3
+restart_within_s = 10
+priority = 4
+budget_us = 50000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 6144
+data_bytes = 1024
+code_bytes = 32768
+
+[[task]]
+name = "faults"
+entry = "crate::image::Faults"
+band = "qm"
+restart_times = 4
+restart_within = "forever"
+priority = 5
+budget_us = 20000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 1024
+data_bytes = 1024
+sends_to = ["console"]
+
+# The float task writes s0 to s31, waits 50 ms while the other tasks run, and compares them, ten
+# times (DEMO-U5-IOT-005).
+[[task]]
+name = "float"
+entry = "crate::image::Float"
+band = "qm"
+restart_times = 2
+restart_within = "forever"
+priority = 6
+budget_us = 20000
+period_us = 100000
+period_budget_us = 50000
+stack_bytes = 2048
+data_bytes = 1024
+sends_to = ["console"]
+
+[[cell]]
+name = "restarts"
+value_type = "u32"
+words = 1
+writer = "supervisor"
+readers = ["faults"]
+
+[[peripheral]]
+name = "usart1"
+owner = "console"
+
+# The health record, which the console prints (SPH-SUP-033). Its size is that of the default task
+# capacity of 32 tasks.
+[[cell]]
+name = "health_record"
+value_type = "hs_sophron_health::HealthRecord"
+words = 160
+writer = "health"
+readers = ["console"]
+
+# The latest sample of each part of the sensor bus, and the counts of each part (DEMO-U5-IOT-007).
+[[cell]]
+name = "readings"
+value_type = "hs_sophron_demo_b_u585i_iot02a::samples::Readings"
+words = 21
+writer = "sensors"
+readers = ["console"]
+
+[[cell]]
+name = "blinks"
+value_type = "u32"
+words = 1
+writer = "blink"
+readers = ["console"]
+
+[[peripheral]]
+name = "gpioe"
+owner = "blink"
+
+[[peripheral]]
+name = "i2c2"
+owner = "sensors"
+
+[[irq]]
+irq = 22
+owner = "sensors"
+bit = 1
+
+[[irq]]
+irq = 21
+owner = "sensors"
+bit = 2
+
+[[irq]]
+irq = 13
+owner = "sensors"
+bit = 3
+
+[[interrupt_line]]
+name = "imu_ready"
+owner = "sensors"
+bit = 1
+
+[[interrupt_line]]
+name = "magnetometer_ready"
+owner = "sensors"
+bit = 2
+
+[[interrupt_line]]
+name = "barometer_ready"
+owner = "sensors"
+bit = 3

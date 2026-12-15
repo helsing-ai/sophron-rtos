@@ -1,0 +1,101 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-demo-nucleo-h753zi"
+description = "Sophron demonstration system on the ST NUCLEO-H753ZI: the tasks of the QEMU demonstration, a console on the virtual COM port of the ST-LINK, an LED task, a button task and a network task"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[package.metadata.helsing]
+layer = "demonstration"
+profile = "baseline"
+support = 2
+
+[lints]
+workspace = true
+
+[features]
+# The supervisor faults at its start, so that the bench recipe sees the safe state of the target
+# (DEMO-NUCLEO-H7-003).
+safety-fault = []
+
+[dependencies]
+hs-sophron-arch-armv7m = { path = "../../crates/targets/arch/armv7m" }
+hs-sophron-chip-stm32h7x3 = { path = "../../crates/targets/chip/stm32h7x3" }
+hs-sophron-cell = { path = "../../crates/kernel/cell" }
+hs-sophron-device-cores = { path = "../../crates/lib/device-cores", features = ["phy"] }
+hs-sophron-dwc-eqos = { path = "../../crates/drivers/synopsys/dwc-eqos", features = ["task"] }
+hs-sophron-net = { path = "../../crates/lib/net", features = ["smoltcp"] }
+embedded-io = { version = "0.7", default-features = false }
+hs-sophron-io = { path = "../../crates/lib/io" }
+hs-sophron-shim-core = { path = "../../crates/kernel/shim-core" }
+hs-sophron-supervisor = { path = "../../crates/kernel/supervisor" }
+hs-sophron-task = { path = "../../crates/kernel/task" }
+hs-sophron-task-rt = { path = "../../crates/kernel/task-rt" }
+
+[build-dependencies]
+hs-sophron-build = { path = "../../crates/tools/build" }
+
+[dev-dependencies]
+hs-sophron-table = { path = "../../crates/kernel/table" }
+hs-sophron-build = { path = "../../crates/tools/build" }
+
+# One kernel binary for the board, which names its chip layer (SPH-PORT-024, SPH-BLD-034). The task
+# binaries share their source and their names with the QEMU demonstration, because the build tool
+# names a task by the file name of its executable.
+[[bin]]
+name = "kernel-nucleo-h753zi"
+path = "src/kernel.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "supervisor"
+path = "../qemu/src/supervisor.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "console"
+path = "src/console.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "hello"
+path = "../qemu/src/hello.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "faults"
+path = "../qemu/src/faults.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "blink"
+path = "src/blink.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "button"
+path = "src/button.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "net"
+path = "src/net.rs"
+test = false
+bench = false
+doc = false

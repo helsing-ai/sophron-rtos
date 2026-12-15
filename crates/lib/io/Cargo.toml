@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-io"
+description = "Sophron QM byte streams between tasks: an embedded-io writer over requests to a driver task, and the serving loop of the driver task"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.helsing]
+layer = "library"
+profile = "qm"
+area = "storage"
+role = "Byte streams and driver-task serving loops"
+
+[lints]
+workspace = true
+
+[dependencies]
+embedded-hal = "1.0"
+embedded-io = { version = "0.7", default-features = false }
+embedded-nal = "0.9"
+hs-sophron-block-device = { path = "../block-device" }
+hs-sophron-task = { path = "../../kernel/task" }
+
+[dev-dependencies]
+hs-sophron-host = { path = "../../host" }
+hs-sophron-table = { path = "../../kernel/table" }
+hs-sophron-supervisor = { path = "../../kernel/supervisor" }

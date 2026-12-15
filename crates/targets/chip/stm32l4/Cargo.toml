@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-chip-stm32l4"
+description = "Sophron chip layer for the STM32L431 and STM32L433 (QM): clock tree from a 24 MHz crystal or the HSI16, TIM2 time base and alarm, task peripherals, controlled pins, safe state"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.helsing]
+layer = "chip"
+profile = "qm"
+support = 1
+support_target = 1
+area = "layer"
+role = "Chip layer of the STM32L431 and the STM32L433"
+
+[lints]
+workspace = true
+
+[dependencies]
+hs-sophron-register = { path = "../../../kernel/register" }
+hs-sophron-shim-core = { path = "../../../kernel/shim-core" }
+hs-sophron-table = { path = "../../../kernel/table" }
+hs-sophron-task = { path = "../../../kernel/task" }
+
+[dev-dependencies]
+hs-sophron-build = { path = "../../../tools/build" }

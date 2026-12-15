@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# The board of the target check image: it holds no kernel shim, so it is never run.
+family = "test-v7m"
+architecture = "armv7m-hf"
+chip = "test"
+# The board is a check fixture, not a target, so it states no support level (SPH-PROC-040).
+fixture = true
+mpu_regions = 8
+
+[[memory]]
+name = "flash"
+base = 0x08000000
+size = 0x00200000
+
+[[memory]]
+name = "ram"
+base = 0x20000000
+size = 0x00100000
+
+[kernel_code]
+base = 0x08100000
+size = 0x00010000
+
+[kernel_data]
+base = 0x20080000
+size = 0x00010000
+
+[[peripheral]]
+name = "spi1"
+base = 0x40013000
+size = 1024
+irq = 35
+
+[[peripheral]]
+name = "spi2"
+base = 0x40013400
+size = 1024
+irq = 36

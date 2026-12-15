@@ -1,0 +1,148 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# The Waveshare RP2350-PiZero: an RP2350B with 16 MiB of QSPI flash at the XIP window 0x10000000,
+# 520 KiB of SRAM and a 12 MHz crystal (BOARD-PIZERO-001, BOARD-PIZERO-003). Core 0 is a Cortex-M33
+# with 8 MPU regions in each security state. The system runs in Secure state, and the boot ROM enters
+# the kernel image through the IMAGE_DEF block in the first 4 KiB (SPH-CHIP-RP2350-002). The PSRAM
+# on GPIO47 is not used.
+family = "rp2350-arm"
+architecture = "armv8m"
+chip = "rp2350"
+# The support level of the board (SPH-PROC-040).
+support = 1
+mpu_regions = 8
+boot_area = 0x1000
+# The doorbell interrupt of each core: SIO_IRQ_BELL_NS (SPH-CHIP-RP2350-015).
+doorbell_irq = 28
+
+# The 12 MHz crystal of the board (BOARD-PIZERO-003, SPH-PORT-075).
+[oscillator]
+frequency_hz = 12000000
+mode = "crystal"
+
+[[memory]]
+name = "flash"
+base = 0x10000000
+size = 0x01000000
+
+[[memory]]
+name = "sram"
+base = 0x20000000
+size = 0x00082000
+
+[kernel_code]
+base = 0x10000000
+size = 0x00040000
+
+[kernel_data]
+base = 0x20000000
+size = 0x00010000
+
+# The kernel of core 1: its code after the task code, its data at the start of SRAM4
+# (SPH-CHIP-RP2350-012).
+[[core]]
+index = 1
+kernel_code_base = 0x10080000
+kernel_code_size = 0x00020000
+kernel_data_base = 0x20040000
+kernel_data_size = 0x00010000
+
+# The Non-secure doorbell registers that a task of core 0 writes to interrupt core 1, through the
+# mirror of the Non-secure bank of the SIO (SPH-CHIP-RP2350-015).
+[[peripheral]]
+name = "bell_to_core1"
+base = 0xd0020180
+size = 0x20
+rings_core = 1
+
+# The Non-secure doorbell registers that a task of core 1 writes to interrupt core 0: core 1 reaches
+# the Non-secure bank at the address of the SIO under FORCE_CORE_NS.
+[[peripheral]]
+name = "bell_to_core0"
+base = 0xd0000180
+size = 0x20
+rings_core = 0
+
+# SPI1 (PL022) for the TF card in SPI mode: SCK GPIO30, TX GPIO31, RX GPIO40 (BOARD-PIZERO-002).
+[[peripheral]]
+name = "spi1"
+base = 0x40088000
+size = 0x1000
+irq = 32
+
+# The control registers of GPIO40 to GPIO43 in IO_BANK0, one 32-byte window: the owner drives the
+# chip select of the card, GPIO43, through the output override of its control register.
+[[peripheral]]
+name = "gpio40_43"
+base = 0x40028140
+size = 0x20
+
+# The USB controller on connector J2: the dual-port RAM at 0x50100000 and the registers at 0x50110000,
+# in one window. VBUS of J2 reaches no GPIO, so the driver forces the VBUS detect (BOARD-PIZERO-005).
+[[peripheral]]
+name = "usbctrl"
+base = 0x50100000
+size = 0x20000
+irq = 14
+vbus_detect = 0
+
+# A controlled pin for the bench evidence of the reset state and the safe state (DEMO-RP2350-003).
+# The board carries no actuator; GPIO22, pin 15 of the 40-pin header, drives nothing on the board, so
+# a probe or a load on the header shows its level. It is inactive low with the pull-down.
+[[controlled_pin]]
+name = "bench"
+port = "gpio"
+pin = 22
+level = "low"
+pull = "down"
+
+# The eight bits of the Non-secure doorbell of each core, as sources of line 28: bit n is source
+# 64 + n, so each receiving task of a core owns its own bit (SPH-CHIP-RP2350-015, SPH-PORT-066).
+
+[[interrupt_source]]
+name = "bell0"
+line = 28
+bit = 0
+irq = 64
+
+[[interrupt_source]]
+name = "bell1"
+line = 28
+bit = 1
+irq = 65
+
+[[interrupt_source]]
+name = "bell2"
+line = 28
+bit = 2
+irq = 66
+
+[[interrupt_source]]
+name = "bell3"
+line = 28
+bit = 3
+irq = 67
+
+[[interrupt_source]]
+name = "bell4"
+line = 28
+bit = 4
+irq = 68
+
+[[interrupt_source]]
+name = "bell5"
+line = 28
+bit = 5
+irq = 69
+
+[[interrupt_source]]
+name = "bell6"
+line = 28
+bit = 6
+irq = 70
+
+[[interrupt_source]]
+name = "bell7"
+line = 28
+bit = 7
+irq = 71

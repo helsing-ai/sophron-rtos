@@ -1,0 +1,1311 @@
+[DOCUMENT]
+TITLE: Sophron — Application Conditions
+UID: SPH-APPLICATION-CONDITIONS
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-AC
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Platform
+
+[REQUIREMENT]
+UID: SPH-AC-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: HW
+VERIFICATION: Inspection
+TITLE: Memory protection unit
+STATEMENT: >>>
+The integrator shall run Sophron on a processor with a memory protection unit of the kind that a
+supported target layer programs, with at least as many regions as each task of the system needs.
+<<<
+RATIONALE: >>>
+Spatial isolation relies on the memory protection unit. The build tool refuses a system whose tasks
+need more regions than the target declares, but it cannot check that the declared target is the
+processor on the board.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-010
+
+[REQUIREMENT]
+UID: SPH-AC-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: HW
+VERIFICATION: Inspection
+TITLE: Time base
+STATEMENT: >>>
+The integrator shall supply a monotonic time base and an alarm of the accuracy that the timing
+claims of the system need, through a supported chip layer.
+<<<
+RATIONALE: >>>
+Budget enforcement and every deadline of a task use the time base of the chip layer. Sophron
+cannot detect a time base that runs at the wrong rate.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-020
+
+[REQUIREMENT]
+UID: SPH-AC-091
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: SW
+VERIFICATION: Inspection, Test
+TITLE: The build profile of the Safety crates
+STATEMENT: >>>
+When the integrator builds the Safety crates of Sophron with a release profile other than the
+profile of the Sophron workspace, the integrator shall run the tests on the target and the proofs
+of panic freedom (HA-PANIC-EVIDENCE) again with that profile, and shall re-verify the stack bounds
+of each executable.
+<<<
+RATIONALE: >>>
+The compiler options change the machine code, the stack use and the inlining, which directly affect
+task and kernel stack bounds. The target runs and the records of Sophron are of the profile of its
+workspace, and are not evidence for another profile. A part with little SRAM can need a profile
+that optimises for size.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Safe state
+
+[REQUIREMENT]
+UID: SPH-AC-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: HW+SW
+VERIFICATION: Inspection, Test
+TITLE: Safe-state output path
+STATEMENT: >>>
+The integrator shall supply an output path that the safe-state operation of the chip layer puts in
+the safe state of the system, and shall show that the outputs reach that state with no further
+software action.
+<<<
+RATIONALE: >>>
+Sophron commands the safe state, but the meaning of a safe output belongs to the system. After the
+safe state no task runs, so the output must hold its safe level without software.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-022
+
+[REQUIREMENT]
+UID: SPH-AC-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: HW
+VERIFICATION: Inspection, Test
+TITLE: External watchdog
+STATEMENT: >>>
+The integrator shall supply a watchdog that the processor cannot disable after it starts, and that
+puts the outputs in the safe state when the system stops serving it.
+<<<
+RATIONALE: >>>
+A fault that stops the processor before the safe-state operation runs gives no software path to the
+safe state. A clock failure is one such fault. A synchronous fault in the trap of the non-maskable
+interrupt is another: it puts the processor in the lockup state (SPH-ARCH-V7M-020,
+SPH-ARCH-V8M-026). An access to a peripheral whose clock or supply does not run is a third: on the
+STM32H7 it stalls the bus and stops the processor, and a QM task that owns the peripheral can make
+it. The memory protection unit does not prevent it, so the temporal
+isolation of the safety tasks then depends on this watchdog. Only a watchdog outside the control of
+the software covers these faults.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-022
+
+[REQUIREMENT]
+UID: SPH-AC-094
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: HW
+VERIFICATION: Inspection, Test
+TITLE: The reaction to EOUT of an S32K3 chip
+STATEMENT: >>>
+The integrator of a system with an S32K3 chip shall connect its EOUT pads to an element that puts the
+outputs in the safe state, without the processor, when EOUT shows the faulty levels.
+<<<
+RATIONALE: >>>
+EOUT signals each fault of an enabled FCCU channel, and each safe state after the configuration of
+the FCCU, within the time that the chip layer states, also when the processor does not run the
+safe-state operation (SPH-CHIP-S32K3-039, SPH-CHIP-S32K3-043). Only an element outside the chip can
+act on that signal, for example a system basis chip with inputs for the FCCU. A safe state before
+that configuration does not reach EOUT (SPH-CHIP-S32K3-043), and the external watchdog covers it
+(SPH-AC-011).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-024
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Bus initiators
+
+[REQUIREMENT]
+UID: SPH-AC-020
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: HW+SW
+VERIFICATION: Inspection
+TITLE: Configuration of each DMA initiator
+STATEMENT: >>>
+For each bus initiator other than the processor, the integrator shall either use a target layer that
+claims DMA isolation for that initiator, or show that no QM task can program it. The integrator
+shall give no unclaimed task a region over the registers of a bus initiator other than the
+processor.
+<<<
+RATIONALE: >>>
+The memory protection unit stops only the processor. A DMA engine that a QM task programs can write
+memory outside the grants of that task.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-011
+
+[REQUIREMENT]
+UID: SPH-AC-080
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: HW+SW
+VERIFICATION: Inspection
+TITLE: The bus masters of one bus domain serve one band
+STATEMENT: >>>
+The integrator shall give the DMA buffers and the block buffers of each bus domain of the target
+only to tasks of one band, and shall give a DMA engine to a task of the highest band of the clients
+of that engine.
+<<<
+RATIONALE: >>>
+A bus-level access controller confines a bus domain, not a task. On the S32K358 the Ethernet MAC
+and the SD host controller share one domain, and each channel of the eDMA has the domain of the
+engine. A defect of a QM owner of one bus master of such a domain can then make it write a buffer of
+a safety task in the same domain. A DMA engine whose owner is in a lower band than a client can
+also write the buffer of that client on a wrong request.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-057
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Security
+
+[REQUIREMENT]
+UID: SPH-AC-030
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: HW
+VERIFICATION: Inspection
+TITLE: The debug port of a fielded unit is locked
+STATEMENT: >>>
+The integrator shall lock the debug port of the processor of each fielded unit, and shall disable or
+protect each ROM bootloader path that can load an image without an authenticity check.
+<<<
+RATIONALE: >>>
+A debug port reads and writes each address, past the memory protection unit. A ROM
+bootloader can replace the image. Sophron gives no code that locks the port, because the lock is
+specific to the chip and to the production process (IEC 62443-4-2 EDR 2.13, EDR 3.14).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-050
+
+[REQUIREMENT]
+UID: SPH-AC-060
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: SW
+VERIFICATION: Inspection
+TITLE: Input from a network or a maintenance interface enters through a task of a lower band
+STATEMENT: >>>
+The integrator shall give each peripheral that connects the unit to a network, to a maintenance
+interface or to a removable medium to a QM task or to an unclaimed task. A safety task shall get the
+data of such a peripheral only as a fixed-layout value in a request, and shall check each field of
+that value.
+<<<
+RATIONALE: >>>
+The code that decodes outside input is the code that an attacker reaches first. In a QM task or an
+unclaimed task, a defect in that code stops that task only, and the attacker gets only the grants
+of that task. A fixed-layout value with a check of each field keeps a decoder out of the safety
+band. A sensor bus that the safety function needs is not a network in this sense, when the protocol
+of the system protects each of its messages.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-050
+
+[REQUIREMENT]
+UID: SPH-AC-061
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: SW
+VERIFICATION: Inspection, Test
+TITLE: A peer that changes the unit is authenticated
+STATEMENT: >>>
+The integrator shall authenticate each peer that can install an image, change a configuration,
+read a recording or delete a recording, or shall show that only an authenticated peer can reach the
+interface of that function.
+<<<
+RATIONALE: >>>
+The NATS client of Sophron sends no credential and checks no peer. When a system gives these
+functions over the network, a host on the network can then read or delete data, and can start an
+update, which takes the unit from its function while the update path runs (IEC 62443-4-2 CR 1.2,
+CR 3.1; CC FIA_UAU.2, FTP_ITC.1).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-056
+
+[REQUIREMENT]
+UID: SPH-AC-064
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: PROC
+VERIFICATION: Inspection
+TITLE: The private key that signs images is protected
+STATEMENT: >>>
+The integrator shall keep each private key that signs an image or a bootloader in a store that
+gives the key to no person and to no build machine, that performs each signature itself, and that
+records each signature that it performs.
+<<<
+RATIONALE: >>>
+Each check of authenticity in the boot path and in the update path trusts the holder of the key.
+A person who copies the key can sign an image with any policy, and each unit starts it (IEC
+62443-4-1 SM-8; CC ALC_DVS.1).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-056
+
+[REQUIREMENT]
+UID: SPH-AC-065
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: SW
+VERIFICATION: Inspection
+TITLE: A secret is held only in a secret data region
+STATEMENT: >>>
+The integrator shall mark as `secret` in the manifest the data region of each task that holds a key
+or another secret, and shall not put a secret in a cell, a ring, a shared block buffer, a DMA buffer,
+a request or a reply.
+<<<
+RATIONALE: >>>
+The safe state sets only the regions that the manifest marks `secret` to zero, and only a data
+region of a task can carry the mark. A cell or a ring is readable by each of its readers, and keeps
+its value when its writer restarts. A request or a reply goes to another task, which then holds a
+copy (CC FDP_RIP.1, FCS_CKM.6).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-050
+
+[REQUIREMENT]
+UID: SPH-AC-066
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: HW+SW
+VERIFICATION: Inspection
+TITLE: Keys and random values come from the integrator
+STATEMENT: >>>
+The integrator shall supply each key, each public key of an authenticity check and each random value
+that a system needs, from a source that the integrator states, and shall state how the source keeps
+each private key and each secret key from a task that has no use for it.
+<<<
+RATIONALE: >>>
+Sophron generates no key, stores no key and has no random bit generator. Each cryptographic
+library of Sophron takes its key from the caller. A key in the source code of an image is in each
+copy of the image, so it is not secret (CC FCS_CKM.1, FCS_RBG; IEC 62443-4-2 EDR 3.12, EDR 3.13).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-050
+
+[REQUIREMENT]
+UID: SPH-AC-068
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: PROC
+VERIFICATION: Inspection
+TITLE: A fielded unit runs only a release build
+STATEMENT: >>>
+The integrator shall install on a fielded unit only a kernel and task images of a release build,
+and shall refuse an image whose image table marks a debug image in the installation process and in
+the boot path.
+<<<
+RATIONALE: >>>
+A debug build can grant the fault report to a QM task, can record the kernel state in a status block
+that a task reads, and can end its safe state in the ROM bootloader of the chip. Each of these is a
+path past a claim of the release build, and the evidence covers only the release build.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-050
+
+[REQUIREMENT]
+UID: SPH-AC-069
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: HW+SW
+VERIFICATION: Analysis, Test
+TITLE: The budgets of the safety tasks hold under the load of each bus master
+STATEMENT: >>>
+The integrator shall show that the budget and the deadline of each safety task hold while each bus
+master that a QM task or an unclaimed task can program makes the most use of the bus and of the
+memory that it can.
+<<<
+RATIONALE: >>>
+The budgets and the bands limit the processor time that a task of a lower band takes. They do not
+limit the bus time that a bus master of that task takes, and a busy bus master adds wait states to
+each access of a safety task. A hostile task can program its bus master for the largest delay (CC
+FRU_RSA.1; IEC 62443-4-2 CR 7.1).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-012
+
+[REQUIREMENT]
+UID: SPH-AC-070
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: PROC
+VERIFICATION: Review
+TITLE: Two security domains share a processor only after a decision on the timing channels
+STATEMENT: >>>
+When the tasks of one processor belong to more than one security domain, the integrator shall
+decide for each timing channel of the security threat analysis whether the system accepts it, and
+shall record the decision and its reason. A security domain is a set of tasks that the system
+trusts with the same information.
+<<<
+RATIONALE: >>>
+Sophron bounds the delay that one task causes to another, but a task can observe that delay. The
+processor time, the budgets, the kernel entries, the shared driver tasks, the faults and the shared
+hardware of the chip each carry information between tasks outside the manifest. Sophron does not
+remove these channels, and the threat analysis states no bandwidth for a channel that nobody
+measured. Only the integrator knows the value of the information and the attacker, so the integrator
+decides (CC FDP_IFF.3).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-051
+
+[REQUIREMENT]
+UID: SPH-AC-071
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: SW
+VERIFICATION: Review, Analysis
+TITLE: The timing of a task that holds a secret does not depend on the secret
+STATEMENT: >>>
+The integrator shall make the processor time, the sequence and the time of the system calls, and the
+memory addresses that a task uses independent of each secret that the task holds, when a task of
+another security domain runs on the same processor.
+<<<
+RATIONALE: >>>
+A task of lower priority sees each preemption by the task that holds the secret, and each task sees
+the kernel entries that it causes. A key that changes the execution time of a cipher therefore
+reaches the other domain through the timing channels, with no defect in the kernel. The kernel
+cannot make the code of a task constant-time.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-051
+
+[REQUIREMENT]
+UID: SPH-AC-072
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: SW
+VERIFICATION: Review
+TITLE: A shared driver task serves one security domain
+STATEMENT: >>>
+The integrator shall not give one driver task, one shared block buffer or one task that owns a bus
+master to clients of more than one security domain, unless the record of SPH-AC-070 accepts the
+channel through it.
+<<<
+RATIONALE: >>>
+A driver task serves its requests one at a time, and it holds state, such as a pool of sockets, that
+each client sees. The latency and the state of the driver task therefore carry information between
+its clients in both directions. A task that owns a bus master changes the bus latency of each other
+task without processor time, so its period budget does not limit the channel. The behaviour of the
+driver task is application code, so Sophron gives no bound for it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-051
+
+[REQUIREMENT]
+UID: SPH-AC-073
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: HW
+VERIFICATION: Inspection
+TITLE: Secure self-hosted debug stays permitted on an ARMv8-M part
+STATEMENT: >>>
+On a processor with the ARMv8-M architecture layer, the integrator shall not configure the part so
+that Secure self-hosted debug is not permitted. On the RP2350, the OTP flag CRIT1.SECURE_DEBUG_DISABLE
+and a valid debug key 5 each give that configuration.
+<<<
+RATIONALE: >>>
+The ARMv8-M layer runs each task in Secure state (SPH-ARCH-V8M-001). A breakpoint instruction of a
+task with no debugger attached is a fault of that task only when the DebugMonitor is a Secure
+exception, which DEMCR.SDME shows (SPH-SHIM-070). When Secure self-hosted debug is not permitted,
+DEMCR.SDME reads 0, and a breakpoint of a task escalates to HardFault, which halts (SPH-ARCH-V8M-010).
+A QM task or an unclaimed task can then command the safe state. Self-hosted debug lets no debug probe
+in, so the lock of the debug port (SPH-AC-030) does not need this setting.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-070
+- TYPE: Parent
+  VALUE: SPH-STK-021
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Freedom from interference
+
+[REQUIREMENT]
+UID: SPH-AC-081
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: SW
+VERIFICATION: Review
+TITLE: A safety task checks each value from a lower band
+STATEMENT: >>>
+For each request, reply or notification that a safety task receives from a QM task or an unclaimed
+task, the integrator shall make the safety task detect each of these faults of the content before
+it acts on the content: a corrupt value, a value out of range, a value that is too old, a value that
+repeats, and a value out of sequence.
+<<<
+RATIONALE: >>>
+The kernel copies each request and reply complete, and names the sender of each request with its
+task index and generation, so a masquerade, a partial copy and a reply to an earlier instance cannot
+occur. The kernel does not know the meaning of the content. A defective QM task can send a request
+that has a correct form and a wrong value, send a value that it computed earlier, or send requests
+in a wrong order.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-031
+
+[REQUIREMENT]
+UID: SPH-AC-082
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: SW
+VERIFICATION: Analysis
+TITLE: A server of a lower band has budget for its clients of a higher band
+STATEMENT: >>>
+For each task that serves requests from a task of a higher priority, the integrator shall set the
+activation budget and the period budget of the server so that it can complete one request of each
+such client in each period of that client, after the time that requests of other clients take.
+<<<
+RATIONALE: >>>
+A sender waits for the reply of its receiver. The receiver has a higher priority than the sender
+(SPH-KRN-004), but its budget can run out while it serves a request. A budget overrun faults the
+server and releases the client with an error (SPH-KRN-042), and a period budget makes the client
+wait for the next period of the server (SPH-KRN-053). Each of these is a delay of the client that
+the budgets of the server decide.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-012
+
+[REQUIREMENT]
+UID: SPH-AC-085
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: SW
+VERIFICATION: Analysis, Test
+TITLE: A safety server bounds the requests of a lower band
+STATEMENT: >>>
+For each safety task that serves requests from a QM task or an unclaimed task, and also serves a
+safety task, the integrator shall make the server serve at most a stated number of requests from
+the lower bands in each of its periods, and shall include that number in the budgets of the server.
+<<<
+RATIONALE: >>>
+A client has one request open at a time, but it can send the next request as soon as it gets the
+reply. The server runs each request at the priority of the safety band, so the requests of a lower
+band can use the period budget of the server. The server then waits for its next period
+(SPH-KRN-053), and a safety client of the server waits with it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-013
+
+[REQUIREMENT]
+UID: SPH-AC-086
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: SW
+VERIFICATION: Analysis, Test
+TITLE: A reader of a lower-priority writer detects a stale value
+STATEMENT: >>>
+When a task reads a cell that a task of lower priority writes, the integrator shall state the
+longest time for which the reader accepts one publish count, and the reader shall treat a value
+whose publish count did not change in that time as data that is not fresh.
+<<<
+RATIONALE: >>>
+In one band, a task of higher priority can read a cell of a task of lower priority, for example a
+stage of a pipeline. The writer then runs only when each task above it waits, so its publish can
+come late or stop. The read does not block (SPH-CELL-002), so the reader gets the last value with
+no error. The publish count (SPH-CELL-010) shows that the value did not change, and only the
+integrator knows how old a value can be before it is wrong.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-CELL-010
+
+[REQUIREMENT]
+UID: SPH-AC-083
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: SW
+VERIFICATION: Analysis
+TITLE: The response time of each safety task includes the kernel time
+STATEMENT: >>>
+For each safety task, the integrator shall show that its worst-case response time is shorter than
+its deadline. The analysis shall include the execution time of each kernel entry that an interrupt,
+an alarm or a system call of any task can cause while the safety task is runnable, and the time of
+each restart of a QM task or an unclaimed task.
+<<<
+RATIONALE: >>>
+A kernel entry runs at one priority, above each task (SPH-SHIM-040). An interrupt that a QM task
+owns, and the alarm of the budget of a QM task, therefore delay a running safety task for the
+execution time of the entry, and Sophron charges that time to the task that ran. A restart sets
+memory to zero, so its time grows with the regions of the restarted task.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-012
+
+[REQUIREMENT]
+UID: SPH-AC-084
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: HW+SW
+VERIFICATION: Inspection
+TITLE: A peripheral that the chip layer does not reset is not shared between bands
+STATEMENT: >>>
+The integrator shall give each peripheral whose state the chip layer cannot reset, and each
+peripheral that can stop the processor or a bus, only to a task of the band of each task whose
+function it can affect.
+<<<
+RATIONALE: >>>
+The memory protection unit stops an access to a peripheral that a task does not own, but not the
+effect of a peripheral that its owner programs. A flash controller that erases the code of another
+task, a clock or power controller, and a peripheral that holds a bus all affect each band through
+the hardware, outside the grants of the manifest.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-014
+
+[REQUIREMENT]
+UID: SPH-AC-092
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: SW
+VERIFICATION: Inspection, Test
+TITLE: Data in flash that a task writes has a check value
+STATEMENT: >>>
+The integrator shall give each record that a task writes into the flash a check value. The system
+shall refuse a record whose check value does not agree, before a task uses the record. A task shall
+copy a record from the flash into its RAM, and check it there, before it names the record in a
+system call.
+<<<
+RATIONALE: >>>
+After a double error of the flash ECC in a region of the running task, the task continues
+(SPH-SHIM-081). The chip can give the read the data with the error, so only the check value of the
+record detects it. The copy of a system call reads the buffer of the task in handler mode, where
+the non-maskable interrupt halts (SPH-ARCH-V7M-020, SPH-ARCH-V8M-026). A buffer in the flash would
+then let a corrupt record stop each function of the system. A reset or a power loss during a program leaves such an error. On the STM32L431
+it can also corrupt FLASH_ECCR at the next read of that word, and the erratum sheet requires an erase
+of the page (ES0318, section 2.2.11).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-SHIM-081
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Boot path
+
+[REQUIREMENT]
+UID: SPH-AC-049
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: HW+SW
+VERIFICATION: Inspection, Test
+TITLE: The authenticity of an image is verified
+STATEMENT: >>>
+The integrator shall show that no image starts whose authenticity was not verified, by one of these
+means or a combination of them:
+
+- the bootloader verifies the signature before it selects an image (SPH-BOOT-042, SPH-BOOT-050), and
+  a write protection keeps each other writer from the slots;
+- the bootloader verifies the signature before each start (SPH-BOOT-030);
+- a secure boot of the chip verifies the bootloader, or the image, before it runs.
+
+The integrator shall state which code it trusts as the root of the check, and how the chip keeps an
+attacker from a write to that code.
+<<<
+RATIONALE: >>>
+The image CRC of SPH-SHIM-058 detects a random fault only; an attacker who writes the flash also
+writes a matching CRC. Code that an attacker can replace cannot check its own authenticity, so only
+code that runs before the kernel, from memory that the attacker cannot write, can check the key
+holder (IEC 62443-4-2 EDR 3.14 RE1; CC FPT_INI.1.1). Which means suffices depends on the threats to
+the system and on the chip: a check at install costs nothing at a reset, and a check at each start
+also finds a write after the install. A bootloader that an application can replace (SPH-BOOT-051) is
+not a root of trust unless a secure boot of the chip verifies it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-050
+
+[REQUIREMENT]
+UID: SPH-AC-050
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: HW
+VERIFICATION: Inspection, Test
+TITLE: The board holds the controlled outputs inactive from power-up
+STATEMENT: >>>
+The integrator shall design the board so that each controlled pin (SPH-PORT-054) holds its inactive
+state from power-up until the reset handler of the kernel sets it, and while the chip holds the pin at
+high impedance, with no code that runs.
+<<<
+RATIONALE: >>>
+The reset handler sets the controlled pins as its first step (SPH-PORT-059), but code runs before
+it: the boot ROM of the chip and the boot path of the integrator. Only the hardware, for example a
+pull resistor at the pin or at the input of the actuator, holds an output in that window. The S32K3
+also holds the controlled pins at high impedance in the FAULT state of its FCCU, which follows each
+safe state (SPH-CHIP-S32K3-043).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-022
+
+[REQUIREMENT]
+UID: SPH-AC-051
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: SW
+VERIFICATION: Inspection
+TITLE: The boot path drives no controlled output
+STATEMENT: >>>
+The boot path shall not configure a controlled pin or a peripheral that can drive a controlled pin,
+and shall leave no bus master enabled when the kernel starts. An integrator who uses boot code other
+than the Sophron bootloader shall show that the code meets this condition.
+<<<
+RATIONALE: >>>
+The boot path then cannot move an actuator, so it carries no safety function for the outputs. A bus
+master that the boot path left running could write memory after the kernel starts. The kernel does
+not depend on the other state that the boot path leaves (SPH-PORT-060). The Sophron bootloader meets
+the condition (SPH-BOOT-023, SPH-BOOT-044, SPH-BOOT-046).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-022
+
+[REQUIREMENT]
+UID: SPH-AC-052
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: SW
+VERIFICATION: Inspection, Test
+TITLE: The boot path changes nothing on a reset that the image did not request
+STATEMENT: >>>
+After a reset that the running image did not request, the boot path shall start the image that was
+selected before the reset, or apply the reaction that the integrator chose when that image fails its
+start check (SPH-AC-058). It shall not write the flash. An integrator who uses boot code other than
+the Sophron bootloader shall show that the code meets this condition.
+<<<
+RATIONALE: >>>
+A watchdog reset or a power fault can occur while the system is in operation. On that path, the
+boot path is part of the recovery of the system, so it must be short and must not change the
+image. The image requests the update path or a trial start with a record in RAM that a reset keeps,
+and the boot path clears it before it starts anything. The flash writes then run only in a state
+that the application or a person requested. The Sophron bootloader meets the condition
+(SPH-BOOT-014, SPH-BOOT-022, SPH-BOOT-024).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-022
+
+[REQUIREMENT]
+UID: SPH-AC-053
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: HW+SW
+VERIFICATION: Analysis, Test
+TITLE: The boot time is part of the recovery time
+STATEMENT: >>>
+The integrator shall measure the time from a reset to the first task, with the boot path and the
+start-up tests of Sophron (SPH-STK-054), and shall show that the system meets its recovery time with
+it.
+<<<
+RATIONALE: >>>
+The RAM test and the image CRCs take time that grows with the RAM and the images, and is longer on a
+chip with no CRC unit (SPH-SHIM-058). A signature check at each start (SPH-BOOT-030) and the settle
+time of a pin trigger (SPH-BOOT-021) add to it. After a reset in operation, that time is part of the
+time that the system is without its function.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-054
+
+[REQUIREMENT]
+UID: SPH-AC-055
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: PROC
+VERIFICATION: Inspection, Test
+TITLE: An image is installed only on its board
+STATEMENT: >>>
+The integrator shall install an image only on a board that the image metadata record of the image
+names, and shall refuse an image for another board in the installation process and in the boot
+path.
+<<<
+RATIONALE: >>>
+The chip layer finds an image for another chip (SPH-PORT-099), but two boards with the same chip
+look the same to it. The board field of the image metadata record names the board (SPH-LIB-IMG-004),
+and the signature of the image covers it (SPH-LIB-IMG-005).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-054
+
+[REQUIREMENT]
+UID: SPH-AC-056
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: HW+SW
+VERIFICATION: Analysis, Inspection
+TITLE: The update path runs only in a state that the integrator accepts
+STATEMENT: >>>
+When the board declaration states an update trigger (SPH-BOOT-020), the integrator shall state the
+states of the system in which the update path may run, and shall show that a trigger occurs only in
+those states. The integrator shall show that the system is safe while the update path runs, with no
+controlled output active and no task that runs.
+<<<
+RATIONALE: >>>
+In the update path, no task of the application runs, so the system has none of its functions. That
+is acceptable in a maintenance or manufacture state of one system, and is not acceptable in
+operation of another. A pin trigger can also occur by a fault of its line, so the integrator chooses
+the pin, its level and its pull with that fault in mind.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-056
+
+[REQUIREMENT]
+UID: SPH-AC-057
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: PROC
+VERIFICATION: Analysis, Inspection
+TITLE: The replacement of the bootloader
+STATEMENT: >>>
+When the board declaration lets an application replace the bootloader (SPH-BOOT-052), the integrator
+shall state the states of the system in which a replacement may occur, the power supply during it,
+and the method that recovers a unit after a replacement that did not complete. When it does not let
+an application replace the bootloader, the integrator shall set, in production, the write protection
+that the board declaration states.
+<<<
+RATIONALE: >>>
+A power fault during the replacement of the bootloader can leave a unit that does not start, and
+only a debug probe or a ROM bootloader of the chip then recovers it. Whether that risk is acceptable
+depends on the system: the energy that a unit holds, the access to the unit, and the cost of a unit
+that does not start. When the bootloader is not replaceable, only a protection that a task cannot
+remove keeps a defective task from a write to it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-056
+
+[REQUIREMENT]
+UID: SPH-AC-058
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: PROC
+VERIFICATION: Analysis
+TITLE: The reaction to a slot that fails its check
+STATEMENT: >>>
+The integrator shall choose the reaction of the start path to a slot that fails its start check
+(SPH-BOOT-028), and shall show that the system is safe with it. When the reaction starts the other
+slot, the integrator shall show that each image that can be in the other slot is safe to run.
+<<<
+RATIONALE: >>>
+The other slot holds the image before the last update, or an image that an update did not complete
+and so fails its check. An older image can have a defect that the update corrected, or can expect
+another configuration of the system.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-056
+
+[REQUIREMENT]
+UID: SPH-AC-059
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: PROC
+VERIFICATION: Analysis, Test
+TITLE: The confirmation of a trial image
+STATEMENT: >>>
+The integrator shall state the condition under which an application confirms a trial image
+(SPH-BOOT-025), and shall show that the condition finds each fault of the new image that the system
+cannot accept. The integrator shall state the state of the system during the trial start.
+<<<
+RATIONALE: >>>
+The bootloader cannot know whether a new image does its function. The application knows it, for
+example from a self-test, a health record or a contact with another unit, and confirms with a write
+of the selection record. An image that is never confirmed starts again only from the slot of the
+selection record, after the next reset.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-056
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Foreign code in a task
+
+[REQUIREMENT]
+UID: SPH-AC-040
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: SW
+VERIFICATION: Inspection, Test
+TITLE: Foreign code in a task has no recursion
+STATEMENT: >>>
+The integrator shall use no recursion in C or C++ code that a safety task or a QM task links.
+<<<
+RATIONALE: >>>
+A cycle in the call graph of a task image has no static stack bound. Code that a model generator
+writes has no recursion; hand-written code must keep the rule.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+
+[REQUIREMENT]
+UID: SPH-AC-041
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: SW
+VERIFICATION: Inspection, Test
+TITLE: Foreign code in a task names no library
+STATEMENT: >>>
+The integrator shall compile C or C++ code for a task as freestanding code that names no function of
+a C or C++ library, and shall supply in the task each function that the code names.
+<<<
+RATIONALE: >>>
+A task image links no C library, so a name that no object defines is an undefined symbol at link
+time. A small function of the library, such as `fmax`, comes from the integration.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+
+[REQUIREMENT]
+UID: SPH-AC-042
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: SW
+VERIFICATION: Inspection, Test
+TITLE: Foreign code in a task has no static constructor
+STATEMENT: >>>
+The integrator shall construct each object of C++ code in a safety task or a QM task from the task
+code, and shall use no constructor that runs before the entry function of the task.
+<<<
+RATIONALE: >>>
+The start code of a task image runs no `.init_array` and no `.ctors`. An object that a static
+constructor sets would keep its zero bytes.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+
+[REQUIREMENT]
+UID: SPH-AC-043
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: SW
+VERIFICATION: Inspection, Test
+TITLE: Foreign code in a task has no exceptions
+STATEMENT: >>>
+The integrator shall compile C++ code for a safety task or a QM task with no exceptions, no run-time
+type information and no unwind tables.
+<<<
+RATIONALE: >>>
+A task image holds no unwinder, and the linker script discards the index of the unwind tables. A
+throw would end in a call that no object defines.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+
+[REQUIREMENT]
+UID: SPH-AC-044
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: SW
+VERIFICATION: Inspection, Test
+TITLE: Foreign code in a task has the float ABI of the family
+STATEMENT: >>>
+The integrator shall compile C or C++ code for a task with the floating-point ABI of the board family.
+<<<
+RATIONALE: >>>
+A task executable with a mismatched floating-point ABI corrupts registers across context switches.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+
+[REQUIREMENT]
+UID: SPH-AC-045
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: SW
+VERIFICATION: Inspection, Test
+TITLE: Foreign code in a task makes no system call
+STATEMENT: >>>
+The integrator shall keep each system call of a task in its Rust code, and shall give C or C++ code
+a C interface of plain values that makes no system call.
+<<<
+RATIONALE: >>>
+The task runtime holds the system call interface (SPH-TGT-010). Generated code that only computes
+can be replaced by a new generation of the model with no change to the task.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-TGT-010
+
+[REQUIREMENT]
+UID: SPH-AC-046
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: HW
+VERIFICATION: Inspection
+TITLE: Hardware fault detection of the safety core
+STATEMENT: >>>
+The integrator shall select a processor, or on a part with more than one core a safety core, whose
+hardware fault detection, with the self-test steps of its target layer (SPH-PORT-091), reaches the
+diagnostic coverage that the safety integrity level of the safety function needs, and shall state
+the means, for example lockstep comparison or a processor self-test library.
+<<<
+RATIONALE: >>>
+Sophron does not detect a fault of the processor hardware, for example a wrong result of an
+instruction. The self-test steps of a target cover the memories and the memory protection unit, not
+the arithmetic of the processor. The diagnostic coverage that a safety integrity level needs
+(IEC 61508-2, Annex C) is a property of the product. A part such as the RP2350 has no lockstep core,
+so it serves development and the safety integrity levels that need no such coverage.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-MC-003
+- TYPE: Parent
+  VALUE: SPH-STK-045
+
+[REQUIREMENT]
+UID: SPH-AC-047
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: SW
+VERIFICATION: Inspection
+TITLE: The chip select of a safety SPI path
+STATEMENT: >>>
+When an SPI device of a safety function has its chip select on a GPIO driver task, the integrator
+shall put that driver task in the safety band, at a higher priority than each task that sends to it,
+and shall give it a budget for one request of each of those tasks in its activation. The integrator
+shall put the chip select on a port that no QM task and no unclaimed task owns.
+<<<
+RATIONALE: >>>
+A safety task sends only to a safety task of a higher priority (SPH-KRN-004). A QM task that owns
+the port of the chip select can change its configuration, because the STM32H7 chip layer isolates
+only whole ports.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-081
+
+[REQUIREMENT]
+UID: SPH-AC-048
+STATUS: Draft
+PRIORITY: Should
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: SW
+VERIFICATION: Review
+TITLE: The safety argument takes nothing from an unclaimed task
+STATEMENT: >>>
+The integrator shall not use the output of an unclaimed task in a safety function unless a safety
+task checks it, and shall not use it in a QM function unless a QM task or a safety task checks it.
+<<<
+RATIONALE: >>>
+Sophron isolates an unclaimed task, but claims nothing about what it computes. A value from it
+enters a higher band only through a request that the server checks (SPH-STK-031), and the check is
+a part of the function of the integrator.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-052
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Built-in test
+
+[REQUIREMENT]
+UID: SPH-AC-054
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: HW+SW
+VERIFICATION: Analysis
+TITLE: Diagnostic test interval
+STATEMENT: >>>
+The integrator shall set the period of each task that runs a self-test or reports a health word so
+that the time to run each test of the cycle, plus the time to reach the safe state, is less than the
+process safety time of the safety function.
+<<<
+RATIONALE: >>>
+At a hardware fault tolerance of 0 in high demand or continuous mode, a diagnostic gets credit only
+under this condition (IEC 61508-2 7.4.4.1.4 and 7.4.5.3).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-055
+
+[REQUIREMENT]
+UID: SPH-AC-093
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: HW+SW
+VERIFICATION: Analysis
+TITLE: The interval of the start-up tests
+STATEMENT: >>>
+The integrator shall start each system again, with a reset that runs the start-up tests of its chip
+layer, at an interval that is not longer than the time for which the safety analysis of the system
+lets a fault of a hardware safety mechanism stay undetected.
+<<<
+RATIONALE: >>>
+The chip layer tests its hardware safety mechanisms only at start-up (SPH-PORT-113). A fault of a
+mechanism that occurs while the system runs stays undetected until the next start, and a second
+fault in that time can give a dangerous failure with no report. A test while the tasks run would
+inject faults into the fault reaction of the running system, so Sophron gives no such test.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-PORT-113
+
+[REQUIREMENT]
+UID: SPH-AC-090
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: INTEGRATOR
+ALLOCATION: PROC
+VERIFICATION: Analysis, Review
+TITLE: The integrator decides the security event record
+STATEMENT: >>>
+The integrator shall state which security events the system records, where the record survives a
+reset, and how the system protects the record. The integrator shall state when no record is
+necessary, and why.
+<<<
+RATIONALE: >>>
+Sophron gives each fault to the fault policy and to the fault query (SPH-KRN-064), but it holds the
+record in RAM only. A store that survives a reset, and the choice of the events, depend on the
+system, so the kernel has no place for them (CC FAU_GEN.1, FAU_STG.1; IEC 62443-4-2 CR 2.8).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-022
+
+[[/SECTION]]

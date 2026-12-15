@@ -1,0 +1,77 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# A demonstration system on the QEMU machine mps2-an386 in which one task runs a control model in
+# C++ with the class shape of Simulink Embedded Coder output (DEMO-QEMU-003).
+#
+# The plant task holds the clock. At 100 Hz it sends the sensed airspeed to the controller task,
+# which runs one step of the C++ model and replies with the thrust command. The plant
+# integrates a point-mass model of the airspeed with that thrust.
+supervisor = "supervisor"
+fault_bit = 31
+family = "mps-cmsdk"
+boards = ["qemu-an386"]
+
+[image]
+name = "demo-model-task"
+version = "0.1.0"
+revision = "0000000000000000000000000000000000000000"
+security_version = 0
+
+[[task]]
+name = "supervisor"
+entry = "crate::image::Supervisor"
+band = "safety"
+priority = 0
+budget_us = 50000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 8192
+data_bytes = 1024
+
+[[task]]
+name = "console"
+entry = "crate::image::Console"
+band = "qm"
+restart_times = 3
+restart_within_s = 10
+priority = 1
+budget_us = 50000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 2048
+data_bytes = 1024
+
+# The C++ model and its Rust shell. One model step is far below the budget of 10 ms; a
+# step that does not end overruns the budget and faults the task.
+[[task]]
+name = "controller"
+entry = "crate::image::Controller"
+band = "qm"
+restart_times = 3
+restart_within = "forever"
+priority = 2
+budget_us = 10000
+period_us = 100000
+period_budget_us = 50000
+stack_bytes = 4096
+data_bytes = 2048
+code_bytes = 32768
+sends_to = ["console"]
+
+[[task]]
+name = "plant"
+entry = "crate::image::Plant"
+band = "qm"
+restart_times = 1
+restart_within = "forever"
+priority = 3
+budget_us = 20000
+period_us = 100000
+period_budget_us = 100000
+stack_bytes = 4096
+data_bytes = 1024
+sends_to = ["console", "controller"]
+
+[[peripheral]]
+name = "uart0"
+owner = "console"

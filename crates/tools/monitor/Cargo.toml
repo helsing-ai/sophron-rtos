@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-monitor"
+description = "Sophron system monitor: the status block that the shim records for a debug build"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# A debug aid (SPH-DBG-001): no qualified build holds it.
+[package.metadata.helsing]
+layer = "tool"
+profile = "qm"
+area = "tool"
+role = "Status block of a debug build"
+
+[lints]
+workspace = true
+
+[dependencies]
+hs-sophron-kernel = { path = "../../kernel/kernel", features = ["monitor"] }
+hs-sophron-task = { path = "../../kernel/task" }

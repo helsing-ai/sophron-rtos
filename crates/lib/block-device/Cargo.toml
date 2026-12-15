@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-block-device"
+description = "Blocking block device interface for the storage crates"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.helsing]
+layer = "library"
+profile = "qm"
+area = "storage"
+role = "Blocking block device interface"
+
+[lints]
+workspace = true
+
+[dependencies]
+aligned = { version = "0.4.2", default-features = false }

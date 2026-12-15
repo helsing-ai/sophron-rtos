@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# The POSIX host port: each task is a thread of one process.
+family = "host"
+architecture = "host"
+chip = "host"
+# The support level of the board (SPH-PROC-040).
+support = 2
+mpu_regions = 0
+
+[[memory]]
+name = "task_code"
+base = 0x08000000
+size = 0x00100000
+
+[[memory]]
+name = "task_data"
+base = 0x20000000
+size = 0x00100000
+
+[kernel_code]
+base = 0x00000000
+size = 0x00000000
+
+[kernel_data]
+base = 0x00000000
+size = 0x00000000

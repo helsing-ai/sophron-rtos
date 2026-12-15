@@ -1,0 +1,193 @@
+[DOCUMENT]
+TITLE: Sophron — Performance Measurement
+UID: SPH-PERFORMANCE
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-PERF
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Instruction counts on an emulated machine
+
+[REQUIREMENT]
+UID: SPH-PERF-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: PERFORMANCE
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: The instruction count of each kernel path is reported
+STATEMENT: >>>
+A recipe shall report, for each emulated machine of the check, the number of instructions that the
+processor executes in each kernel entry. A kernel entry starts at the first instruction of an
+exception handler of the kernel and ends at the exception return. The report shall name the kernel
+path of each entry. These are the kernel paths:
+
+- a system call of each kind that returns to the calling task;
+- a system call of each kind that switches to another task;
+- an alarm;
+- an interrupt that wakes a task;
+- a task fault, of each kind of fault;
+- a system call of the supervisor that restarts a task.
+<<<
+RATIONALE: >>>
+The preemption latency of SPH-STK-012 and the kernel share of each task budget depend on the
+kernel paths. An emulator does not give cycles, but it gives the number of instructions on each
+path, and that number changes when the code of the path changes. The count lets a reviewer see the
+cost of a change before a board measures its time. The hardware exception entry and return execute
+no instruction in the emulator, so the count does not hold them.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-012
+- TYPE: Parent
+  VALUE: SPH-STK-045
+
+[REQUIREMENT]
+UID: SPH-PERF-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: PERFORMANCE
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: Two runs give the same counts
+STATEMENT: >>>
+The recipe of SPH-PERF-001 shall run each emulated system two times, and shall fail when the two
+reports are not equal.
+<<<
+RATIONALE: >>>
+An emulator that derives its clock from the executed instructions runs the same instruction stream
+in each run. A difference then shows a fault of the method, for example a count that depends on
+the host. A threshold on a count is only useful when the count has no noise.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PERF-001
+
+[REQUIREMENT]
+UID: SPH-PERF-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: PERFORMANCE
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: The largest count of each kernel path is reported
+STATEMENT: >>>
+For each kernel path and each emulated machine, the report of SPH-PERF-001 shall give the largest
+count of the run, and the task and the instruction address that started the entry with that count.
+The recipe shall fail when the run holds no entry of a kernel path.
+<<<
+RATIONALE: >>>
+One path has a different count for each input, for example the number of regions of the next
+task. The largest count of the run is the figure that a reviewer compares. A path that the run does
+not drive has no figure, and a report that omits it hides the gap.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PERF-001
+
+[REQUIREMENT]
+UID: SPH-PERF-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: PERFORMANCE
+ALLOCATION: PROC
+VERIFICATION: Inspection, Test
+TITLE: An emulated figure is a count, not a time
+STATEMENT: >>>
+Each report, each record and each document that gives a figure from an emulated machine shall
+label it as a number of instructions on the named emulated machine. It shall not give the figure
+as a time or as a number of cycles.
+<<<
+RATIONALE: >>>
+An emulator does not model the pipeline, the caches, the wait states of the flash, the bus or the
+interrupt latency of a processor. A count converted to a time looks like a measurement of a target
+and is not one. The time on a target comes from a measurement on a board.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PERF-001
+
+[REQUIREMENT]
+UID: SPH-PERF-007
+STATUS: Draft
+PRIORITY: Should
+SCOPE: QM
+COMPONENT: PERFORMANCE
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: The count of the largest entry is given for each function
+STATEMENT: >>>
+For the entry with the largest count of each kernel path, the recipe of SPH-PERF-001 should report
+the number of instructions that each function of the kernel executes in that entry.
+<<<
+RATIONALE: >>>
+A total tells that a path is expensive, not where. The share of each function shows the part to
+change, for example a copy of a large structure or a division of 64-bit values on a processor
+that has no instruction for it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PERF-001
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Stack and size
+
+[REQUIREMENT]
+UID: SPH-PERF-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: PERFORMANCE
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: The largest stack use of the run is reported
+STATEMENT: >>>
+For each emulated machine, the recipe of SPH-PERF-001 shall report the largest use of the kernel
+stack and of the stack of each task in the run, in bytes.
+<<<
+RATIONALE: >>>
+The largest use in a run is a lower bound of the stack that each executable needs. A reader compares
+it with the stack size that the manifest gives each task.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PERF-001
+- TYPE: Parent
+  VALUE: SPH-STK-045
+
+[REQUIREMENT]
+UID: SPH-PERF-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: PERFORMANCE
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: The size of each executable is reported
+STATEMENT: >>>
+A recipe shall report, for each kernel executable and each task executable of each demonstration
+system that the check builds, the size in bytes of each section that the executable loads or
+reserves, and the size of the code and the read-only data that each crate gives to the executable.
+<<<
+RATIONALE: >>>
+The flash and the RAM of a microcontroller are small and fixed. The share of each crate shows which
+crate a change made larger.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+
+[[/SECTION]]

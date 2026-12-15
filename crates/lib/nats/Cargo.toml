@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-nats"
+description = "Sans-IO NATS client for Sophron QM tasks: no allocation, no async"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.helsing]
+layer = "library"
+profile = "qm"
+area = "messaging"
+role = "Sans-IO NATS client"
+metrics = true
+
+[lints]
+workspace = true
+
+[dependencies]

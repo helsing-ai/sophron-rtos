@@ -1,0 +1,822 @@
+[DOCUMENT]
+TITLE: Sophron — Bootloader
+UID: SPH-BOOTLOADER
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-BOOT
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Structure
+
+[REQUIREMENT]
+UID: SPH-BOOT-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Inspection, Test
+TITLE: One bootloader with a start path and an update path
+STATEMENT: >>>
+The bootloader shall be one executable that the chip starts after each reset. It shall hold a start
+path and an update path. The update path shall run only when the start path finds an update trigger
+(SPH-BOOT-020).
+<<<
+RATIONALE: >>>
+Most resets need only a short, fixed sequence: find the image and start it. The receive of an image
+over a communication interface needs drivers and protocol code, which are larger and change more
+often. When the large code runs only on a request, a defect in it cannot affect a reset in operation.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-056
+
+[REQUIREMENT]
+UID: SPH-BOOT-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The start path is code of the Safety profile
+STATEMENT: >>>
+The code that the start path runs shall be in crates of the Safety profile (SPH-PROC-005). The code
+that only the update path runs may be in crates of the QM profile.
+<<<
+RATIONALE: >>>
+An integrator can then use the start path in a safety argument with the evidence of each other Safety
+crate: the coding standard, structural coverage and the model checker. The update path holds
+drivers and protocol code, and its integrity needs depend on the integrator (SPH-AC-056).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-005
+
+[REQUIREMENT]
+UID: SPH-BOOT-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test, Analysis
+TITLE: The start decision is verifiable on a host
+STATEMENT: >>>
+The start path shall make its decision, the slot to start or the update path, in a function that
+does no input or output, and that builds and runs on a host. The model checker shall be able to
+prove the decision for each value of its inputs.
+<<<
+RATIONALE: >>>
+The decision is the part of the start path that can start a wrong image or no image. A proof for each
+input covers a combination of records and triggers that a test does not reach.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-041
+
+[REQUIREMENT]
+UID: SPH-BOOT-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The bootloader builds for each chip of a chip layer
+STATEMENT: >>>
+The bootloader shall build for each chip that a chip layer of support level 1 or higher states
+(SPH-PROC-040).
+<<<
+RATIONALE: >>>
+A board of each supported chip can then be updated in the field. The hardware of a chip decides
+which safety and security claims the integrator can make for it, not whether the bootloader exists
+for it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-056
+
+[REQUIREMENT]
+UID: SPH-BOOT-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Each choice of the integrator is stated
+STATEMENT: >>>
+The build of a bootloader shall fail when the board declaration does not state each choice that a
+requirement of this document gives to the board declaration. The build shall use no default value
+for such a choice.
+<<<
+RATIONALE: >>>
+Each choice changes what the integrator must show for safety or for security. A default makes that
+choice for the integrator, with no record that anyone took it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Slots and records
+
+[REQUIREMENT]
+UID: SPH-BOOT-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Two application slots
+STATEMENT: >>>
+The bootloader shall start an application from one of two slots, A and B, that the board
+declaration places in flash. Each slot shall hold one system image: a kernel image with its image
+table, and its task images.
+<<<
+RATIONALE: >>>
+With two slots, a new image goes into the slot that does not run, and the image that runs stays
+whole until the new image is complete and checked.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-056
+
+[REQUIREMENT]
+UID: SPH-BOOT-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test, Inspection
+TITLE: An image runs in its slot
+STATEMENT: >>>
+The bootloader shall start a system image in its slot, and shall not copy or exchange an image
+between slots.
+<<<
+RATIONALE: >>>
+A copy or an exchange of images takes a long time and writes the flash during a reset. A power fault
+during it can leave no complete image, and a defect in it can damage the unit. A system image that is
+linked for its slot needs no copy.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-056
+
+[REQUIREMENT]
+UID: SPH-BOOT-012
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test, Analysis
+TITLE: The selection record survives a power fault
+STATEMENT: >>>
+The bootloader shall keep, in flash, a selection record that names the slot to start. After a power
+fault at any point of a write of the record, a read of the record shall give the slot before the
+write or the slot after the write.
+<<<
+RATIONALE: >>>
+The selection record decides each start. A record that a power fault leaves half written must not
+name a slot that nobody selected, and must not make the unit fail to start.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-056
+
+[REQUIREMENT]
+UID: SPH-BOOT-013
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The request record
+STATEMENT: >>>
+The bootloader shall define a request record in RAM that a reset which the running image requests
+keeps (SPH-PORT-102). The record shall hold a request to start the update path, or a request for a
+single trial start of a slot (SPH-BOOT-025), and a check value over its fields. The start path shall
+accept the record only when its marker, its fields and its check value are valid.
+<<<
+RATIONALE: >>>
+RAM holds random content after power-up. A record that the start path accepts by error would start
+the update path or the wrong slot. The check value makes a random match improbable.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-056
+
+[REQUIREMENT]
+UID: SPH-BOOT-014
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A request applies to one start
+STATEMENT: >>>
+The start path shall clear the request record before it starts an image or the update path.
+<<<
+RATIONALE: >>>
+A request then applies to one reset only. A reset that follows, by a watchdog or a fault, does not
+repeat the request.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-BOOT-013
+
+[REQUIREMENT]
+UID: SPH-BOOT-015
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The start report
+STATEMENT: >>>
+Before it starts an image, the start path shall write a start report into RAM that a task can read:
+the slot that it started, whether the start is a single trial start, and the update triggers that it
+found.
+<<<
+RATIONALE: >>>
+The application decides from the report whether to confirm a trial image (SPH-BOOT-025). The start
+path clears the request record, so the application cannot read the request from it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-056
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Start path
+
+[REQUIREMENT]
+UID: SPH-BOOT-020
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Update triggers
+STATEMENT: >>>
+The board declaration shall state the update triggers of the bootloader, from this list. It may state
+none of them.
+
+- A valid request record that asks for the update path.
+- A level of an input pin, which the board declaration names, with the level and the pull.
+
+The start path shall start the update path when it finds a trigger that the board declaration states,
+and only then.
+<<<
+RATIONALE: >>>
+The application requests the update path through the record. A pin serves a unit that has no
+application that runs, for example in manufacture. An integrator who updates only from the
+application states no trigger, and the update path then never runs.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-056
+
+[REQUIREMENT]
+UID: SPH-BOOT-021
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The read of a pin trigger
+STATEMENT: >>>
+To read a pin trigger, the start path shall configure that pin as an input with the pull that the
+board declaration states, and shall read its level after the settle time that the board declaration
+states.
+<<<
+RATIONALE: >>>
+A pin that floats, or that the start path reads before the pull charges its line, gives a random
+level. A random level starts the update path on a reset in operation.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-BOOT-020
+
+[REQUIREMENT]
+UID: SPH-BOOT-022
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test, Inspection
+TITLE: The start path does not write the flash
+STATEMENT: >>>
+The start path shall not program or erase the flash, and shall not change an option byte, a fuse or
+a one-time-programmable cell.
+<<<
+RATIONALE: >>>
+A reset can occur at any time in operation, for example by a watchdog or a power fault. A write on
+that path can corrupt an image or a configuration of the chip, and a power fault during the write
+makes the result unknown. With no write, the result of each start depends only on the content of the
+flash before the reset.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-AC-052
+
+[REQUIREMENT]
+UID: SPH-BOOT-023
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test, Inspection
+TITLE: The start path configures only what it needs
+STATEMENT: >>>
+The start path shall configure no peripheral other than these:
+
+- the input pin of a pin trigger;
+- the clock settings that the board declaration states for the bootloader;
+- the CRC unit and the cryptographic unit that the start check uses;
+- the hardware watchdog, when the board declaration asks for it (SPH-BOOT-027).
+
+It shall configure no controlled pin (SPH-PORT-054) and no bus master.
+<<<
+RATIONALE: >>>
+The start path then cannot move an actuator, and leaves no bus master that writes memory after the
+kernel starts (SPH-AC-051). The kernel sets each clock, interrupt and timer that it uses
+(SPH-PORT-060), so the clock settings of the bootloader do not reach the kernel.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-AC-051
+
+[REQUIREMENT]
+UID: SPH-BOOT-024
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The start path starts the selected slot
+STATEMENT: >>>
+When the start path finds no update trigger and no single trial start, it shall start the slot that
+the selection record names.
+<<<
+RATIONALE: >>>
+The selection changes only by a write that a writer of SPH-BOOT-050 makes after it checks the image.
+A reset, of any cause, then starts the image that was selected before the reset.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-AC-052
+
+[REQUIREMENT]
+UID: SPH-BOOT-025
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A single trial start of a slot
+STATEMENT: >>>
+When a valid request record asks for a single trial start of a slot, the start path shall start that
+slot for this start only. The start path shall not change the selection record for it.
+<<<
+RATIONALE: >>>
+A new image runs once before anything depends on it. The start path clears the request record
+(SPH-BOOT-014), so a reset during the trial, by a watchdog, a fault or a power loss, starts the slot
+of the selection record again with no write to the flash. The application confirms the new image
+when it writes the selection record (SPH-BOOT-050).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-AC-052
+
+[REQUIREMENT]
+UID: SPH-BOOT-026
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The start check of a slot
+STATEMENT: >>>
+Before it starts a slot, the start path shall refuse the slot when its image metadata record is
+absent or malformed (SPH-LIB-IMG-008), when the record names another board (SPH-AC-055), or when the
+load address of the record is not the base of the slot (SPH-LIB-IMG-011).
+<<<
+RATIONALE: >>>
+The checks are short, and find an empty slot, an image for another board and an image for the other
+slot. The kernel checks the CRC of each image after the start (SPH-SHIM-058), so the start path does
+not repeat it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-AC-055
+
+[REQUIREMENT]
+UID: SPH-BOOT-030
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A signature check at each start
+STATEMENT: >>>
+The board declaration shall state whether the start path verifies the signature of the image
+(SPH-LIB-IMG-003) before each start. When it states the check, the start path shall start no slot
+whose signature does not verify.
+<<<
+RATIONALE: >>>
+A signature check at each start finds an image that an attacker wrote after its install, but it
+adds time to each reset (SPH-AC-053). Whether that time is acceptable, and whether a write protection
+makes the check unnecessary, depends on the system (SPH-AC-049).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-AC-049
+
+[REQUIREMENT]
+UID: SPH-BOOT-027
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The start path can start the hardware watchdog
+STATEMENT: >>>
+When the board declaration asks for it, the start path shall start the hardware watchdog of the chip,
+with the timeout that the board declaration states, before it starts an image.
+<<<
+RATIONALE: >>>
+An image that stops before the kernel serves the watchdog then ends in a reset. With a single trial
+start, that reset starts the selected slot again (SPH-AC-059).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-047
+
+[REQUIREMENT]
+UID: SPH-BOOT-028
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The reaction to a slot that fails its check
+STATEMENT: >>>
+The board declaration shall state the reaction of the start path to a slot that fails its start
+check, from this list:
+
+- start the other slot when it passes its start check, and else halt;
+- start the update path;
+- halt.
+<<<
+RATIONALE: >>>
+Each reaction has a cost that depends on the system. The other slot can hold an older image with a
+known defect. The update path starts communication peripherals. A halt leaves the unit with no
+function until a person acts. SPH-AC-058 states what the integrator shows for each reaction.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-056
+
+[REQUIREMENT]
+UID: SPH-BOOT-029
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOOTLOADER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The start of an image
+STATEMENT: >>>
+The start path shall start an image through the reset entry of its kernel image, with the stack
+pointer and the entry address that the kernel image gives, with each interrupt disabled and with
+the vector table at the base of the slot.
+<<<
+RATIONALE: >>>
+The reset handler of the kernel then runs as it runs after a reset with no bootloader. The kernel
+does not depend on other state that earlier code leaves (SPH-PORT-060).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-060
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Update path
+
+[REQUIREMENT]
+UID: SPH-BOOT-040
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The transport interface
+STATEMENT: >>>
+The update path shall receive an image through a transport interface: a transport gives a part of an
+image with its offset in the image, and the update path gives the transport the result of each part
+and of the image. The update path shall depend on no transfer protocol. The board declaration shall
+state the transports of the update path.
+<<<
+RATIONALE: >>>
+The protocol on a bus belongs to the system: a CAN network, a USB host or a serial link of the
+integrator. With one interface, a transport for a protocol is added with no change to the update
+path.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-056
+
+[REQUIREMENT]
+UID: SPH-BOOT-041
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The update path writes only the other slot
+STATEMENT: >>>
+The update path shall program and erase only the slot that the selection record does not name, and
+the selection record.
+<<<
+RATIONALE: >>>
+The selected image stays whole during the update, so a failed or interrupted update leaves a unit
+that starts (SPH-BOOT-045). The update path runs from the bootloader region, so it does not replace
+the bootloader; an application does that (SPH-BOOT-051).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-056
+
+[REQUIREMENT]
+UID: SPH-BOOT-042
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An image is checked before it is selected
+STATEMENT: >>>
+Before it changes the selection record to name a slot, the update path shall verify the signature of
+the image in the slot (SPH-LIB-IMG-003), and shall refuse the image when its board, its load address
+or its security version fails SPH-BOOT-026 or SPH-BOOT-043. It shall not change the selection record
+when a check fails.
+<<<
+RATIONALE: >>>
+The check uses the bytes in the flash after the write, so it also finds a write that failed. An
+image that fails never becomes the selected image.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-AC-049
+- TYPE: Parent
+  VALUE: SPH-AC-055
+
+[REQUIREMENT]
+UID: SPH-BOOT-043
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The minimum security version
+STATEMENT: >>>
+The update path shall refuse an image whose security version is lower than the minimum security
+version that the board declaration of the bootloader states (SPH-LIB-IMG-009).
+<<<
+RATIONALE: >>>
+Without a minimum, an attacker can install an older signed image with a known vulnerability. The
+integrator raises the minimum with a new bootloader (SPH-BOOT-051).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-IMG-009
+
+[REQUIREMENT]
+UID: SPH-BOOT-044
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The update path ends with a reset
+STATEMENT: >>>
+The update path shall end with a system reset, and shall not start an image directly.
+<<<
+RATIONALE: >>>
+The update path configures communication peripherals, and some of them are bus masters. A system
+reset returns each of them to its reset state before the kernel starts (SPH-AC-051). After the
+reset, the start path decides from the selection record as after each other reset.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-AC-051
+
+[REQUIREMENT]
+UID: SPH-BOOT-047
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The update path ends after a time with no transfer
+STATEMENT: >>>
+The board declaration shall state a time with no transfer after which the update path ends, or that
+the update path does not end on such a time.
+<<<
+RATIONALE: >>>
+A trigger by a fault of a pin line, or a request with no transfer that follows, otherwise holds the
+unit in the update path with no function until a person acts. A unit on a bench needs the update
+path to wait.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-AC-056
+
+[REQUIREMENT]
+UID: SPH-BOOT-045
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An interrupted update leaves a unit that starts
+STATEMENT: >>>
+After a power fault or a reset at any point of the update path, the start path shall find the
+selection record and the selected slot as they were before the update path started, or the selected
+slot that a completed update named.
+<<<
+RATIONALE: >>>
+This is the property that the update path exists to keep: no point of an update makes the unit fail
+to start. A fault injection test at each point of the write shows it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-056
+
+[REQUIREMENT]
+UID: SPH-BOOT-046
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test, Inspection
+TITLE: The update path configures no controlled pin
+STATEMENT: >>>
+The update path shall configure no controlled pin (SPH-PORT-054), and no peripheral that can drive
+a controlled pin.
+<<<
+RATIONALE: >>>
+The update path then cannot move an actuator. The board holds each controlled output inactive while
+no software sets it (SPH-AC-050).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-AC-051
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Writes from an application
+
+[REQUIREMENT]
+UID: SPH-BOOT-050
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A task can install an image and select it
+STATEMENT: >>>
+Sophron shall supply library functions with which a task that owns the flash controller writes an
+image into the slot that the selection record does not name, requests a single trial start of that
+slot, and writes the selection record. The function that writes the selection record shall make the
+checks of SPH-BOOT-042 on the image of the slot that it names, and shall not write the record when a
+check fails.
+<<<
+RATIONALE: >>>
+A system that runs can then receive its next image through its own interfaces, in the background,
+and change to it with one reset. Each writer of the selection record makes the same checks, so the
+start path can trust each selection.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-056
+
+[REQUIREMENT]
+UID: SPH-BOOT-051
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A task can replace the bootloader
+STATEMENT: >>>
+Sophron shall supply a library function with which a task that owns the flash controller replaces
+the bootloader. Before the first erase of the bootloader region, the function shall verify the
+signature of the new bootloader image (SPH-LIB-IMG-003), and shall refuse it when its image metadata
+record names another board or a load address that is not the base of the bootloader region. After the
+write, it shall compare each written byte with the verified image, and shall report a difference.
+<<<
+RATIONALE: >>>
+A defect of a fielded bootloader can damage a unit at each update or reset, so the bootloader itself
+must be replaceable in the field. The replacement is dangerous, because a power fault during it can
+leave a unit that does not start. The function makes each check that is possible before the first
+erase, and the integrator decides whether and when to use it (SPH-AC-057).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-056
+
+[REQUIREMENT]
+UID: SPH-BOOT-052
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOOTLOADER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The board declaration states whether the bootloader is replaceable
+STATEMENT: >>>
+The board declaration shall state whether an application may replace the bootloader. When it states
+that an application may not, it shall state the means that keeps a task from a write to the
+bootloader region, from this list:
+
+- the lock of SPH-PORT-103, which the start path sets on the bootloader region before it starts an
+  image;
+- a persistent write protection that the production process sets (SPH-AC-057).
+
+The build shall fail when the board declaration states the lock and the chip layer gives none.
+<<<
+RATIONALE: >>>
+An integrator who does not need a field replacement removes its risk. The lock of SPH-PORT-103
+keeps each task from a write to the bootloader region, also a defective task that owns the flash
+controller. The lock is a register write, not a flash write, so SPH-BOOT-022 still holds. A chip
+that has no such lock has a persistent protection in its option bytes or its security firmware.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-056
+
+[REQUIREMENT]
+UID: SPH-BOOT-053
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOOTLOADER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: One flash driver for each chip
+STATEMENT: >>>
+The update path and the library functions of SPH-BOOT-050 and SPH-BOOT-051 shall program the flash
+through one flash driver for each chip. The driver shall read back each programmed unit of the flash
+and shall report a difference and each error that the flash controller reports.
+<<<
+RATIONALE: >>>
+The write sequence of a flash controller is specific to the chip, and an error in it can damage the
+flash. One driver gives one place to verify that sequence. A read-back finds a write that the
+controller reported as done but that did not complete.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-056
+
+[[/SECTION]]

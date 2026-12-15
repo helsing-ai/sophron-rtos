@@ -1,0 +1,279 @@
+[DOCUMENT]
+TITLE: Sophron demonstrations — RP2350-PiZero
+UID: DEMO-RP2350-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: DEMO-RP2350
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: RP2350-PiZero
+
+[REQUIREMENT]
+UID: DEMO-RP2350-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The RP2350 board in the check recipe
+STATEMENT: >>>
+The repository shall declare the RP2350-PiZero and its family, and shall build a demonstration
+system for it in the check recipe.
+<<<
+RATIONALE: >>>
+The check recipe has no board, so it shows that the image builds and links cleanly.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+
+[REQUIREMENT]
+UID: DEMO-RP2350-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Bench evidence over the debug port
+STATEMENT: >>>
+A bench recipe shall flash the demonstration system of the RP2350-PiZero through the SWD port, run it
+for a time that the recipe states, and read over SWD: the console buffer of the console task, the
+regions of the memory protection unit of a running task, the fault status after each fault of the
+faults task, and the safe-state word.
+<<<
+RATIONALE: >>>
+The debug port reads each register with no other instrument, so the bench evidence of the contract
+rules comes from one recipe.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-010
+- TYPE: Parent
+  VALUE: DEMO-RP2350-001
+
+[REQUIREMENT]
+UID: DEMO-RP2350-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Controlled pins on the RP2350 bench
+STATEMENT: >>>
+The bench recipe shall read the SIO output, the output enable and the pad register of each controlled
+pin of the board over SWD: once before the first task runs, and once after a fault of a safety task.
+Each read shall show the inactive level and the declared pull.
+<<<
+RATIONALE: >>>
+This is the hardware evidence for SPH-PORT-059 and SPH-PORT-061.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-059
+- TYPE: Parent
+  VALUE: SPH-PORT-061
+- TYPE: Parent
+  VALUE: DEMO-RP2350-002
+
+[REQUIREMENT]
+UID: DEMO-RP2350-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: A card on the RP2350 bench
+STATEMENT: >>>
+The demonstration system shall hold a block driver task for the TF card on SPI1, and the bench recipe
+shall show over SWD that it read block 0 of the card.
+<<<
+RATIONALE: >>>
+This is the hardware evidence for SPH-LIB-SD-004 and SPH-DRV-PL022-001.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-SD-004
+- TYPE: Parent
+  VALUE: SPH-DRV-PL022-001
+- TYPE: Parent
+  VALUE: DEMO-RP2350-002
+
+[REQUIREMENT]
+UID: DEMO-RP2350-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The TF card as a USB drive
+STATEMENT: >>>
+The demonstration system shall present the TF card to a USB host as a mass storage device on the
+USB connector J2, with the vendor 0x1209 and the product 0x0002. A USB task shall own the USB
+controller and the mass storage class. The card task shall own SPI1 and serve the blocks of the card
+to the USB task as a block driver task. The USB task shall not own SPI1, and the card task shall not
+own the USB controller.
+<<<
+RATIONALE: >>>
+This is the hardware evidence for the mass storage class, the RP2350 USB driver and the block
+transfer in SPI mode. Two tasks keep the USB stack, which a host reaches, apart from the card
+driver. The product 0x0002 of the vendor 0x1209 is a test product of pid.codes: it is not unique, and
+no device outside a test bench may use it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-MSC-001
+- TYPE: Parent
+  VALUE: SPH-DRV-RPUSB-001
+- TYPE: Parent
+  VALUE: SPH-LIB-SD-005
+- TYPE: Parent
+  VALUE: SPH-PORT-036
+- TYPE: Parent
+  VALUE: DEMO-RP2350-004
+
+[REQUIREMENT]
+UID: DEMO-RP2350-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The USB drive on the RP2350 bench
+STATEMENT: >>>
+A bench recipe shall flash the demonstration system through the SWD port, wait for the host to see
+the USB device, write a file to the file system of the card, eject the drive, mount it again, and
+show that the file reads back with the same contents. It shall report the read rate and the write
+rate.
+<<<
+RATIONALE: >>>
+The host mounts the card with its own drivers, so a file that reads back after a new mount shows
+that each layer, from the USB packet to the card block, moved the data with no change.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: DEMO-RP2350-005
+- TYPE: Parent
+  VALUE: DEMO-RP2350-002
+
+[REQUIREMENT]
+UID: DEMO-RP2350-007
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Two cores on the RP2350 bench
+STATEMENT: >>>
+The demonstration system shall run a compute task on core 1 that writes a ring in SRAM8 and posts
+to a server task on core 0. The server task shall read the ring without blocking, check each entry,
+and report the count of good and bad entries on the console. In a build variant, the kernel of core
+1 shall write to the memory of core 0 at its start. The bench recipe shall show from the console and
+over SWD that the server receives the entries, that the write of the variant faults on core 1 and
+does not change the memory of core 0, and that core 1 is in reset in the safe state of core 0.
+<<<
+RATIONALE: >>>
+This is the hardware evidence of the two kernels, the post between the cores, the domain of core 1
+and the safe state of two cores. The memory protection unit of core 1 refuses a write of a task of
+core 1 before it reaches the bus, so the write that tests the domain comes from privileged code.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-MC-002
+- TYPE: Parent
+  VALUE: SPH-MC-011
+- TYPE: Parent
+  VALUE: SPH-MC-012
+- TYPE: Parent
+  VALUE: SPH-MC-020
+- TYPE: Parent
+  VALUE: SPH-MC-032
+- TYPE: Parent
+  VALUE: DEMO-RP2350-002
+
+[REQUIREMENT]
+UID: DEMO-RP2350-008
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: A compound USB device of two cores on the RP2350 bench
+STATEMENT: >>>
+A demonstration system of the RP2350-PiZero, separate from the system of the USB drive of
+DEMO-RP2350-005, shall present to the host one compound USB device with a mass storage function and
+a serial port function (CDC-ACM). A task on core 0 shall own the USB controller and serve both
+functions. The mass storage function shall serve the blocks of the TF card from tasks on core 0. The
+work of the serial port function that needs no peripheral, the editing and the parsing of the lines
+of the host and the formatting of the log records of core 0 as text, shall be on core 1. A server
+task on core 0 shall act on each command record that core 1 sends only after the check of
+SPH-LIB-CMD-002, and shall reply to it. Each receiving task shall own its own source of the doorbell
+of its core. The bench recipe shall show that the host mounts the drive and reads a file from it
+while it uses the serial port, that the log text of core 0 arrives on the serial port, that a
+command gets its reply, that a forbidden command is refused and counted, and that a fault of the
+parsing task on core 1 leaves core 0, the drive and the serial port running.
+<<<
+RATIONALE: >>>
+The system shows the two kinds of work side by side. The mass storage function depends on the card,
+so its work stays on the core that owns the card, and no block crosses the cores. The serial port
+function depends on no peripheral beyond the bytes of its endpoints, so its work, including the
+parsing of input from outside the device, moves to core 1. The RP2350 has one USB controller, so one
+task on core 0 serves both functions as a QM task with its own budget, and no peripheral leaves core
+0 (SPH-MC-003). The doorbell sources give each receiving task its own interrupt (SPH-PORT-066).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-MC-002
+- TYPE: Parent
+  VALUE: SPH-MC-003
+- TYPE: Parent
+  VALUE: SPH-MC-011
+- TYPE: Parent
+  VALUE: SPH-MC-012
+- TYPE: Parent
+  VALUE: SPH-PORT-066
+- TYPE: Parent
+  VALUE: SPH-LIB-CMD-002
+
+[REQUIREMENT]
+UID: DEMO-RP2350-009
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The compound USB device with a RISC-V core 1
+STATEMENT: >>>
+A build variant of the compound USB demonstration shall run the kernel and the tasks of core 1 on the
+RISC-V architecture of core 1, with the tasks of core 0 unchanged. The bench recipe shall show the
+results of DEMO-RP2350-008 for this variant, and that core 1 runs RISC-V.
+<<<
+RATIONALE: >>>
+The tasks of core 1 own no peripheral and depend on no instruction set, so the same sources build for
+both architectures of core 1. The variant shows two kernels of two architectures on one chip, which
+share rings, doorbells and the command records through the same chip layer.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: DEMO-RP2350-008
+- TYPE: Parent
+  VALUE: SPH-PORT-067
+- TYPE: Parent
+  VALUE: SPH-CHIP-RP2350-021
+
+[[/SECTION]]

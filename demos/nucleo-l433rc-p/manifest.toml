@@ -1,0 +1,92 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# The demonstration system on the ST NUCLEO-L433RC-P (DEMO-NUCLEO-L4-001).
+#
+# The board family gives the task areas; the board gives the kernel areas. The supervisor is that of
+# the QEMU demonstration: it writes the restarts of the faults task into the restarts cell. The
+# console task owns USART2, the virtual COM port of the ST-LINK, and serves writes to the other
+# tasks. The button task owns GPIOC and polls B1 on PC13. The faults task waits 1 s on the clock and
+# then commits one fault in each start. The board has one user LED, LD4, and it is the controlled
+# pin, so no task drives an LED.
+supervisor = "supervisor"
+fault_bit = 31
+family = "nucleo-l4"
+boards = ["nucleo-l433rc-p"]
+
+[image]
+name = "demo-nucleo-l433rc-p"
+version = "0.1.0"
+revision = "0000000000000000000000000000000000000000"
+security_version = 0
+
+[[task]]
+name = "supervisor"
+entry = "crate::image::Supervisor"
+band = "safety"
+priority = 0
+budget_us = 50000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 8192
+data_bytes = 1024
+
+[[task]]
+name = "console"
+entry = "crate::image::Console"
+band = "qm"
+restart_times = 3
+restart_within_s = 10
+priority = 1
+budget_us = 50000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 2048
+data_bytes = 1024
+
+# The button task reads B1 once in each period of 10 ms, and reports each press after three equal
+# reads (DEMO-NUCLEO-L4-001).
+[[task]]
+name = "button"
+entry = "crate::image::Button"
+band = "qm"
+restart_times = 2
+restart_within = "forever"
+priority = 2
+budget_us = 1000
+period_us = 10000
+period_budget_us = 2000
+stack_bytes = 2048
+data_bytes = 1024
+sends_to = ["console"]
+
+# The faults task restarts at most eight times, the most that a policy permits, about one each
+# second, so the console shows its restarts for the time of each bench step (DEMO-NUCLEO-L4-002,
+# DEMO-NUCLEO-L4-005).
+[[task]]
+name = "faults"
+entry = "crate::image::Faults"
+band = "qm"
+restart_times = 8
+restart_within = "forever"
+priority = 3
+budget_us = 20000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 1024
+data_bytes = 1024
+sends_to = ["console"]
+
+[[cell]]
+name = "restarts"
+value_type = "u32"
+words = 1
+writer = "supervisor"
+readers = ["faults"]
+
+[[peripheral]]
+name = "usart2"
+owner = "console"
+
+[[peripheral]]
+name = "gpioc"
+owner = "button"

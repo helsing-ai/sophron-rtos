@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# Board family `rp2350-arm`: boards with an RP2350 that run the system on the Arm cores, in Secure
+# state; core 1 runs its own kernel in the domain that core 0 sets. The images are built for the soft-float target thumbv8m.main-none-eabi, because the ARMv8-M
+# layer holds the soft-float variant. The task code area is in the XIP window of the QSPI flash,
+# after the kernel code; the task data area is in SRAM, after the kernel data.
+instruction_set = "thumbv8m"
+float_abi = "soft"
+region_rules = "pmsav8"
+task_regions = 8
+
+[task_code]
+base = 0x10040000
+size = 0x00040000
+
+# The task data of core 0 ends at the end of SRAM3; SRAM4 to SRAM7 belong to core 1, and SRAM8 to
+# both cores (SPH-CHIP-RP2350-012).
+[task_data]
+base = 0x20010000
+size = 0x00030000
+
+[shared_data]
+base = 0x20080000
+size = 0x00001000
+
+[[core]]
+index = 1
+task_data_base = 0x20050000
+task_data_size = 0x00030000

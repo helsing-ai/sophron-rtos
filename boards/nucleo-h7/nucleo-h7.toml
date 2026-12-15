@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# Board family `nucleo-h7`: the ST NUCLEO-H753ZI, with an STM32H753 (Cortex-M7), and no other board
+# (BOARD-NUCLEO-H7-001). The image runs from the base of flash bank 1, with no bootloader. The task
+# code is in flash bank 1 after the kernel code; the task data is in the AXI SRAM.
+instruction_set = "thumbv7em"
+float_abi = "hard"
+region_rules = "pmsav7"
+task_regions = 8
+# The bus masters other than the processor that reach the task data area, the AXI SRAM (RM0433,
+# Table 3). The BDMA does not reach it.
+dma_masters = ["dma1", "dma2", "mdma", "eth", "sdmmc1", "sdmmc2", "usb1", "usb2"]
+
+[task_code]
+base = 0x08020000
+size = 0x000C0000
+
+[task_data]
+base = 0x24000000
+size = 0x00080000

@@ -1,0 +1,170 @@
+[DOCUMENT]
+TITLE: Sophron demonstrations — NUCLEO-L433RC-P
+UID: DEMO-NUCLEO-L4-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: DEMO-NUCLEO-L4
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: NUCLEO-L433RC-P
+
+[REQUIREMENT]
+UID: DEMO-NUCLEO-L4-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-NUCLEO-L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The NUCLEO-L433RC-P in the check recipe
+STATEMENT: >>>
+The repository shall hold a demonstration system for the NUCLEO-L433RC-P. A recipe shall build the
+system in the release and the debug profile, and write each flash
+image to a file. The check recipe shall run that recipe. The system shall hold these tasks:
+
+- a supervisor;
+- a console task that owns USART2 and writes the console lines of the other tasks;
+- a button task that owns GPIOC and polls B1 at a period that the manifest states;
+- a faults task that, in each start, waits 1 s on the clock and then commits one fault, which the
+  supervisor restarts.
+
+The recipe shall also build the system with a supervisor that faults at its start, for the bench
+evidence of the safe state.
+<<<
+RATIONALE: >>>
+The check recipe has no board, so it shows that the images build and link cleanly.
+The tasks show the console, a task-owned port, the isolation of a QM task and its restart with the
+smallest set of drivers. The wait puts each restart of the faults task after an idle period of the
+kernel, so that the restarts on the console show that the alarm fires after the idle context waited
+in WFI (DEMO-NUCLEO-L4-005). The board has one user LED, and it is the controlled pin
+(BOARD-NUCLEO-L4-004), so the system has no LED task.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+
+[REQUIREMENT]
+UID: DEMO-NUCLEO-L4-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-NUCLEO-L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Bench evidence through the debug probe of the NUCLEO-L433RC-P
+STATEMENT: >>>
+A bench recipe shall write the flash image of the demonstration system through the on-board debug
+probe with `probe-rs`, reset the board, and read the console on the virtual COM port of the probe
+for a time that the recipe states. The recipe shall select the probe and the serial port by the
+serial number that the user gives. It shall fail when the console does not show the start line of
+each task and one restart of the faults task.
+<<<
+RATIONALE: >>>
+The board needs no other instrument: the debug probe writes the flash memory over SWD, and its
+virtual COM port carries USART2. A selection by serial number keeps the recipe off each other probe
+on the host.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-010
+- TYPE: Parent
+  VALUE: DEMO-NUCLEO-L4-001
+
+[REQUIREMENT]
+UID: DEMO-NUCLEO-L4-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-NUCLEO-L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The controlled pin on the NUCLEO-L433RC-P bench
+STATEMENT: >>>
+The bench recipe shall read GPIOB_MODER, GPIOB_PUPDR and GPIOB_ODR over SWD in two states: after the
+reset handler of the kernel ran and before the first task runs, and in the safe state of the build
+whose supervisor faults. Each read shall show PB13 as an output at the low level, with the
+pull-down.
+<<<
+RATIONALE: >>>
+This is the hardware evidence for SPH-PORT-059 and SPH-PORT-061 on this board. The green LED LD4
+also shows the state to the eye.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-059
+- TYPE: Parent
+  VALUE: SPH-PORT-061
+- TYPE: Parent
+  VALUE: DEMO-NUCLEO-L4-002
+
+[REQUIREMENT]
+UID: DEMO-NUCLEO-L4-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-NUCLEO-L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The clock on the NUCLEO-L433RC-P bench
+STATEMENT: >>>
+After the first task runs, the bench recipe shall read these registers over SWD and show these
+values:
+
+- RCC_PLLCFGR: PLLSRC = HSI16, PLLM = 2, PLLN = 20, PLLR = 2 and PLLREN set;
+- RCC_CFGR: SWS = PLL;
+- RCC_CR: HSEON clear;
+- FLASH_ACR: LATENCY = 4 and PRFTEN set;
+- PWR_CR1: VOS = range 1.
+
+It shall read the TIM2 counter two times, and shall fail when the count against the host clock
+differs from 1 MHz by more than 2 %.
+<<<
+RATIONALE: >>>
+This is the hardware evidence for SPH-CHIP-L4-009, SPH-CHIP-L4-011, SPH-CHIP-L4-012,
+SPH-CHIP-L4-036 and SPH-CHIP-L4-037. The HSI16 is within 15.88 MHz to 16.08 MHz at 30 °C (DS11453, table 48), -0.75 % to
++0.5 %, and the remainder of the limit holds the delay of the debug probe between the two reads.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-L4-009
+- TYPE: Parent
+  VALUE: SPH-CHIP-L4-036
+- TYPE: Parent
+  VALUE: DEMO-NUCLEO-L4-002
+
+[REQUIREMENT]
+UID: DEMO-NUCLEO-L4-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-NUCLEO-L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The sleep clocks on the NUCLEO-L433RC-P bench
+STATEMENT: >>>
+The bench recipe shall halt the chip at its reset vector, write 0 to each sleep-mode clock enable
+register of SPH-CHIP-L4-013, and then let the system run with no access through the debug probe. It
+shall fail when the console does not show at least three restarts of the faults task within 8 s.
+<<<
+RATIONALE: >>>
+A bootloader can clear the sleep-mode enables. TIM2 then stops when the idle context waits in WFI,
+no alarm fires, and the system stops with no fault. This is the hardware evidence for
+SPH-CHIP-L4-013. `probe-rs` leaves DBGMCU_CR at 0x7, so DBG_SLEEP is set, and an image without the
+restore of the sleep enables still stops after its first idle. The step therefore does not write
+DBGMCU_CR. Each restart follows a wait of 1 s on the clock (DEMO-NUCLEO-L4-001), so 8 s holds about
+seven restarts.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-L4-013
+- TYPE: Parent
+  VALUE: DEMO-NUCLEO-L4-002
+
+[[/SECTION]]

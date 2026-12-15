@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-rp2350-usb"
+description = "Sophron driver of the RP2350 USB controller in device mode at full speed, behind the usb-device UsbBus trait (QM)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.helsing]
+layer = "driver"
+profile = "qm"
+support = 1
+area = "usb"
+role = "Driver of the RP2350 USB controller"
+
+[lints]
+workspace = true
+
+[dependencies]
+hs-sophron-task-rt = { path = "../../../kernel/task-rt", optional = true }
+usb-device = { path = "../../../lib/usb-device", package = "hs-sophron-usb-device" }
+
+[features]
+# The register access through the peripheral handle that the start code gives a task (SPH-PORT-042).
+task = ["dep:hs-sophron-task-rt"]
+# The access of a test to its model of the controller while the bus holds it.
+model = []
+
+# The tests need the access to the model of the controller.
+[dev-dependencies]
+hs-sophron-rp2350-usb = { path = ".", features = ["model"] }

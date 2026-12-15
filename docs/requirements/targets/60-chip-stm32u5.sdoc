@@ -1,0 +1,714 @@
+[DOCUMENT]
+TITLE: Sophron — STM32U5 chip layer
+UID: SPH-CHIP-U5-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-CHIP-U5
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: STM32U575 and STM32U585
+
+[REQUIREMENT]
+UID: SPH-CHIP-U5-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32U5
+ALLOCATION: HW+SW
+VERIFICATION: Test, Inspection
+TITLE: Chip variants of the STM32U5 layer
+STATEMENT: >>>
+The chip layer for the STM32U5 shall serve the STM32U575 and the STM32U585 with TrustZone enabled
+(TZEN = 1), and shall not use the AES, SAES, HASH, PKA or OTFDEC peripherals.
+<<<
+RATIONALE: >>>
+The two variants have one die, DEV_ID 0x482, and differ in the cryptographic peripherals (DS13086).
+Sophron runs in Secure state only (SPH-ARCH-V8M-001), which needs TZEN = 1. With TZEN = 0 the
+processor has no Security Extension, and the architecture layer stops (SPH-ARCH-V8M-025).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-058
+- TYPE: Parent
+  VALUE: SPH-ARCH-V8M-001
+- TYPE: Parent
+  VALUE: SPH-ARCH-V8M-025
+
+[REQUIREMENT]
+UID: SPH-CHIP-U5-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32U5
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The memory preparation of the STM32U5
+STATEMENT: >>>
+The memory preparation of the chip layer (SPH-PORT-095) shall set SRAM1EN in RCC_AHB1ENR, and SRAM2EN
+and SRAM3EN in RCC_AHB2ENR1, and shall keep each other bit of the two registers.
+<<<
+RATIONALE: >>>
+A reset sets the three bits (RM0456, sections 11.8.29 and 11.8.30), but earlier code that starts the
+image with no reset can leave the clock of an SRAM off. An access to an SRAM with no clock is not
+supported (RM0456, section 11.8). The kernel data and the task data are in SRAM1 to SRAM3
+(BOARD-U5-IOT-001).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-095
+- TYPE: Parent
+  VALUE: SPH-PORT-060
+
+[REQUIREMENT]
+UID: SPH-CHIP-U5-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32U5
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The Secure aliases on the STM32U5
+STATEMENT: >>>
+The kernel image and the chip layer shall reach the flash memory through 0x0C000000, the SRAM
+through 0x30000000 and 0x38000000, and each peripheral through its Secure alias.
+<<<
+RATIONALE: >>>
+Bit 28 of the address selects the alias (DS13086, table 5). A Secure access to a Secure resource
+through its Secure alias is allowed (AN5347, section 5.2).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+
+[REQUIREMENT]
+UID: SPH-CHIP-U5-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32U5
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Controlled pins from reset on the STM32U5
+STATEMENT: >>>
+As its first step, the reset handler shall enable the clock of the GPIO port of each
+controlled pin, write the inactive level of the pin through GPIOx_BSRR, set its pull in
+GPIOx_PUPDR, and then make it an output in GPIOx_MODER.
+<<<
+RATIONALE: >>>
+The level is set before the pin becomes an output, so the pin never drives the other level
+(SPH-PORT-059). Each pin is Secure after reset, so the Secure reset handler reaches it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-059
+
+[REQUIREMENT]
+UID: SPH-CHIP-U5-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32U5
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The vector table from reset on the STM32U5
+STATEMENT: >>>
+After the controlled pins are inactive, and before the reset handler sets a clock, it shall point
+VTOR_S at the vector table of the kernel image through the processor operations of the
+architecture layer (SPH-SHIM-047).
+<<<
+RATIONALE: >>>
+The RSS and the system bootloader can start the image with their own vector table (SPH-PORT-060).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-060
+
+[REQUIREMENT]
+UID: SPH-CHIP-U5-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32U5
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Clocks of the STM32U5
+STATEMENT: >>>
+Before the first task starts, the chip layer shall set the system clock to 160 MHz from PLL1 with
+HSI16 as its source, PLL1M = 1, PLL1N = 20 and PLL1R = 2, at voltage range 1 with the EPOD booster,
+and with 4 flash wait states. It shall switch the system clock to HSI16 before it changes PLL1. It
+shall write RCC_PLL1CFGR only after PLL1RDY and BOOSTRDY both read 0. It shall refuse at build time a
+board declaration that states an external oscillator.
+
+The chip layer shall wait for each ready flag of the clock setting, and for the read-back of the
+flash wait states, with at most 400 000 reads of the status register. When a flag or the read-back
+does not come within this bound, the chip layer shall enter the safe state before the first task
+starts.
+<<<
+RATIONALE: >>>
+Earlier code can leave PLL1 as the system clock: the factory program runs at 120 MHz from MSIS and
+PLL1. PLL1M of RCC_PLL1CFGR accepts a write only while PLL1 is off, and PLL1MBOOST only while PLL1
+and the EPOD booster are both off (RM0456, section 11.8.9). 160 MHz is the
+highest clock of range 1, and above 55 MHz the EPOD booster is necessary (RM0456, section 10.5.2).
+The board has no HSE, and HSI16 needs no trim loop. A chip layer refuses an oscillator that it does
+not serve (SPH-PORT-075).
+
+A flag that does not come is a fault of the hardware, for example of the regulator or of PLL1, so the
+system does not start. Each read of a status register takes at least one cycle of a processor clock
+of at most 160 MHz, so the bound is at least 2.5 ms. The longest time that DS13086 gives for one of
+the waits is 76 µs, for the change of the regulator from range 4 to range 1 (table 76). The lock of
+PLL1 takes at most 50 µs (table 87), and HSI16 starts in at most 3.6 µs (table 82). RM0456 gives no
+time for the EPOD booster.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-060
+- TYPE: Parent
+  VALUE: SPH-SHIM-013
+
+[REQUIREMENT]
+UID: SPH-CHIP-U5-028
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32U5
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Sleep clocks of the STM32U5
+STATEMENT: >>>
+Before the chip layer sets the system clock, it shall write 0xFFFFFFFF, the reset value, to each
+Sleep and Stop clock register: RCC_AHB1SMENR, RCC_AHB2SMENR1, RCC_AHB2SMENR2, RCC_AHB3SMENR,
+RCC_APB1SMENR1, RCC_APB1SMENR2, RCC_APB2SMENR and RCC_APB3SMENR. After that, only a step of another
+requirement of the chip layer shall change a bit of these registers.
+<<<
+RATIONALE: >>>
+A peripheral of the STM32U5 has a clock in Sleep mode, the state after WFI, only when its bit in
+RCC_xxxENR and its bit in RCC_xxxSMENR are both set (RM0456, section 11.4.24). The reset value of
+each SMENR register is 0xFFFFFFFF (RM0456, sections 11.8.37 to 11.8.44). Earlier code can clear
+them, as the ArduPilot bootloader does on the STM32L4. TIM2, the time base, then stops in the idle
+context. The reset value keeps the run enable as the only switch of each peripheral clock
+(SPH-PORT-027), so the chip layer needs no list of the peripherals that run while the processor
+sleeps.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-060
+- TYPE: Parent
+  VALUE: SPH-SHIM-013
+
+[REQUIREMENT]
+UID: SPH-CHIP-U5-007
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32U5
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Time base of the STM32U5
+STATEMENT: >>>
+The chip layer shall give the monotonic time from TIM2, a 32-bit timer that counts at 1 MHz, extended
+to 64 bits in software, and shall give the alarm from compare channel 1 of TIM2. It shall declare its
+alarm latency.
+<<<
+RATIONALE: >>>
+One counter for the time and the alarm gives one time base for the kernel core (SPH-SHIM-013,
+SPH-SHIM-014). The software extension makes the time monotonic across the wrap after 71 minutes.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-013
+- TYPE: Parent
+  VALUE: SPH-SHIM-014
+
+[REQUIREMENT]
+UID: SPH-CHIP-U5-008
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32U5
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: SRAM block attributes on the STM32U5
+STATEMENT: >>>
+Before the first task starts, the chip layer shall make each block of SRAM1 to SRAM3 Secure in
+MPCBB1 to MPCBB3, privileged when it is outside the task data area, and unprivileged when it is in
+the task data area. It shall then lock each super-block that it configured.
+<<<
+RATIONALE: >>>
+With TZEN = 1, each block is Secure and privileged after reset (RM0456, section 5.4.6). An
+unprivileged task reads zero from a privileged block and its writes have no effect, with no fault.
+The memory protection unit isolates the tasks, and the privileged blocks keep an unprivileged bus
+master out of the kernel data.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-010
+
+[REQUIREMENT]
+UID: SPH-CHIP-U5-009
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32U5
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Peripheral attributes on the STM32U5
+STATEMENT: >>>
+Before the first task starts, the chip layer shall make each securable peripheral Secure in
+GTZC1_TZSC and GTZC2_TZSC, privileged when no task owns it, and unprivileged when a task owns it. It
+shall then set the lock bit of each TZSC.
+<<<
+RATIONALE: >>>
+A privileged peripheral refuses each unprivileged bus access, so a fault of the region plan does not
+give a task a peripheral that it does not own. A Secure peripheral needs Secure pins, and each pin is
+Secure after reset (RM0456, table 12). Erratum 2.3.2 of ES0499 needs each peripheral Secure.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-026
+- TYPE: Parent
+  VALUE: SPH-STK-010
+
+[REQUIREMENT]
+UID: SPH-CHIP-U5-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32U5
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Lock of the Secure configuration on the STM32U5
+STATEMENT: >>>
+Before the first task starts, the chip layer shall set LOCKSAU and LOCKSVTAIRCR in SYSCFG_CSLCKR. It
+shall not set LOCKSMPU.
+<<<
+RATIONALE: >>>
+The SAU, VTOR_S and AIRCR do not change after the start, so a lock until reset removes them from the
+attack surface. The Secure MPU changes at each context switch.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-ARCH-V8M-001
+
+[REQUIREMENT]
+UID: SPH-CHIP-U5-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32U5
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The instruction cache of the STM32U5
+STATEMENT: >>>
+Before the first task starts, the chip layer shall invalidate the ICACHE, select its 2-way mode and
+enable it, and the kernel image shall select the write-through policy for task code
+(SPH-ARCH-V8M-019). The chip layer shall wait for the end of each invalidation with at most 400 000
+reads of ICACHE_SR, and shall enter the safe state before the first task starts when an
+invalidation does not end within this bound.
+<<<
+RATIONALE: >>>
+Without the ICACHE, each fetch waits 4 flash wait states at 160 MHz. The ICACHE caches only fetches
+with a cacheable attribute (RM0456, section 8.4.6). An ICACHE that is enabled during an invalidation
+treats each access as not cacheable (RM0456, section 8.4.4), so the fetch time of a task is not the
+time that its budget assumes. An invalidation that does not end is a fault of the hardware.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-ARCH-V8M-019
+
+[REQUIREMENT]
+UID: SPH-CHIP-U5-012
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32U5
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Flash prefetch and the idle on the STM32U5
+STATEMENT: >>>
+The chip layer shall keep PRFTEN clear in FLASH_ACR.
+<<<
+RATIONALE: >>>
+Erratum 2.2.26 of ES0499: the device can hang on entry to Stop, Standby or Shutdown with prefetch on
+and 4 wait states. The idle executes WFI (SPH-ARCH-V8M-012). The architecture layer clears SLEEPDEEP
+(SPH-ARCH-V8M-024), so WFI enters Sleep mode and not Stop mode.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-ARCH-V8M-012
+- TYPE: Parent
+  VALUE: SPH-ARCH-V8M-024
+
+[REQUIREMENT]
+UID: SPH-CHIP-U5-013
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32U5
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Pins of the peripherals of the tasks on the STM32U5
+STATEMENT: >>>
+Before the first task starts, the chip layer shall give each pin that the board declaration states
+for a peripheral that a task owns (SPH-PORT-070) its alternate function, its output type and its
+pull, and shall refuse at build time a pin that the chip does not give to that peripheral.
+<<<
+RATIONALE: >>>
+The pins of a peripheral are in a GPIO port that the task does not own (SPH-PORT-027).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-027
+- TYPE: Parent
+  VALUE: SPH-PORT-070
+
+[REQUIREMENT]
+UID: SPH-CHIP-U5-014
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32U5
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: External interrupt lines of the STM32U5
+STATEMENT: >>>
+Before the first task starts, the chip layer shall connect each external interrupt line that a task
+owns to its pin, with its edge, make each line privileged in EXTI_PRIVCFGR1, and enable the line for
+the processor. When the kernel delivers the interrupt of such a line, the chip layer shall clear the
+pending state of that line only. No task region shall hold the EXTI registers.
+<<<
+RATIONALE: >>>
+The EXTI serves every line from one register block (SPH-SHIM-027). Erratum 2.2.21 of ES0499: EXTI_LOCKR
+does not lock EXTI_PRIVCFGR1.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-027
+- TYPE: Parent
+  VALUE: SPH-PORT-029
+
+[REQUIREMENT]
+UID: SPH-CHIP-U5-015
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32U5
+ALLOCATION: HW+SW
+VERIFICATION: Test, Inspection
+TITLE: Pin isolation on the STM32U5
+STATEMENT: >>>
+The chip layer for the STM32U5 shall state that it isolates only whole GPIO ports.
+<<<
+RATIONALE: >>>
+Each GPIO register is open to privileged and unprivileged access (RM0456, section 13.3.19). The Secure
+bit of a pin does not separate tasks, because each task runs in Secure state. The build tool then
+applies SPH-BLD-027.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-BLD-027
+
+[REQUIREMENT]
+UID: SPH-CHIP-U5-016
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32U5
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Peripheral reset and pin restore on the STM32U5
+STATEMENT: >>>
+The chip layer shall reset a peripheral of a task that is not a GPIO port with its own bit of the
+RCC reset registers, and with no other bit. When a task restarts, it shall write the recorded values
+of the pins that the task holds (SPH-BLD-026), and shall not change the other pins of the port.
+<<<
+RATIONALE: >>>
+This is SPH-CHIP-H7-013 and SPH-CHIP-H7-014 for the RCC of the STM32U5 (RM0456, section 11.8).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SUP-011
+- TYPE: Parent
+  VALUE: SPH-BLD-026
+
+[REQUIREMENT]
+UID: SPH-CHIP-U5-017
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32U5
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Independent watchdog of the STM32U5
+STATEMENT: >>>
+The chip layer shall support the IWDG as a peripheral that a task can own. The chip layer shall
+never set BDRST in RCC_BDCR, and no task region shall hold the RCC registers.
+<<<
+RATIONALE: >>>
+The IWDG runs from the LSI, so a failure of the main clock does not stop it. Erratum 2.18.2 of
+ES0499: BDRST stops the LSI, and so the IWDG.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-026
+- TYPE: Parent
+  VALUE: SPH-AC-011
+
+[REQUIREMENT]
+UID: SPH-CHIP-U5-018
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32U5
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: USART1 of the STM32U5
+STATEMENT: >>>
+The chip layer shall support USART1 for a task, and shall accept for it only the pins TX PA9 and RX
+PA10 with alternate function 7. The kernel clock of USART1 shall be HSI16.
+<<<
+RATIONALE: >>>
+HSI16 does not depend on PLL1, so the baud rate divider of the console is a fixed value: 139 for
+115 200 baud, 0.08 % low.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-026
+- TYPE: Parent
+  VALUE: SPH-PORT-027
+
+[REQUIREMENT]
+UID: SPH-CHIP-U5-019
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32U5
+ALLOCATION: HW+SW
+VERIFICATION: Test, Inspection
+TITLE: No DMA isolation on the STM32U5
+STATEMENT: >>>
+The chip layer for the STM32U5 shall claim no DMA isolation for any bus initiator.
+<<<
+RATIONALE: >>>
+A claim for GPDMA1 needs the Secure attribute of each channel and of each SRAM block of a DMA
+buffer, and a placement rule of the build tool. A system on this chip with this claim is not a
+target for a safety function that a bus master can reach (SPH-PORT-062).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-062
+
+[REQUIREMENT]
+UID: SPH-CHIP-U5-020
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32U5
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Safe state of the STM32U5
+STATEMENT: >>>
+The safe-state operation shall do each step of SPH-PORT-061 and then stop the processor. A debug
+build shall halt, and shall not start the system bootloader or the RSS.
+<<<
+RATIONALE: >>>
+The board has an on-board debug probe, which reads the halted state (SPH-PORT-071).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-061
+- TYPE: Parent
+  VALUE: SPH-PORT-071
+
+[REQUIREMENT]
+UID: SPH-CHIP-U5-021
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32U5
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Device ID of the STM32U5
+STATEMENT: >>>
+The chip layer shall give as the device ID the 96 bits of the unique device ID register at
+0x0BFA0700, with the word at offset 0x00 as bits 0 to 31, the word at offset 0x04 as bits 32 to 63
+and the word at offset 0x08 as bits 64 to 95.
+<<<
+RATIONALE: >>>
+RM0456, section 76.1.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+
+[REQUIREMENT]
+UID: SPH-CHIP-U5-022
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32U5
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Identity check of the STM32U5
+STATEMENT: >>>
+Before the reset handler sets a clock, the chip layer shall read CPUID and DBGMCU_IDCODE, and command
+the safe state unless CPUID names a Cortex-M33 and DBGMCU_IDCODE.DEV_ID is 0x482.
+<<<
+RATIONALE: >>>
+RM0456, section 75.12.4, gives DEV_ID 0x482 for the STM32U575 and the STM32U585, and software can read
+DBGMCU_IDCODE at 0xE0044000. The check refuses an image on another chip line (SPH-PORT-099). REV_ID is
+not compared, so that each revision of ES0499 runs.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-099
+- TYPE: Parent
+  VALUE: SPH-CHIP-U5-001
+
+[REQUIREMENT]
+UID: SPH-CHIP-U5-023
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32U5
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Start-up RAM test of the STM32U5
+STATEMENT: >>>
+The chip layer shall declare SRAM1, SRAM2 and SRAM3 as its RAM, and the start-up RAM test shall
+test each of them with 32-bit words (SPH-PORT-085).
+<<<
+RATIONALE: >>>
+SRAM1 to SRAM3 hold each area of the image (BOARD-U5-IOT-001). SRAM4 holds no area. With the SRAM ECC
+off (BOARD-U5-IOT-002), no access width has a check code, so a 32-bit word is the unit of the test.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-085
+- TYPE: Parent
+  VALUE: SPH-PORT-086
+
+[REQUIREMENT]
+UID: SPH-CHIP-U5-024
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32U5
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Flash ECC of the STM32U5
+STATEMENT: >>>
+The chip layer shall give a self-test step that reads ECCC in FLASH_ECCR, clears it, and fails when
+it was set. It shall give the report of the non-maskable interrupt of SPH-PORT-108 from ECCD, ECCC,
+ADDR_ECC and BK_ECC of FLASH_ECCR, and shall clean the instruction cache before it returns the
+report. It shall take the bank layout from FLASH_SIZE and from DUALBANK and SWAP_BANK of
+FLASH_OPTR, and shall give no address for a flash size that it does not know. The report shall give
+no address when RCC_CIFR.CSSF is set. The chip layer shall set ECCNMI of the RAMCFG for no SRAM.
+<<<
+RATIONALE: >>>
+The flash ECC is always on. A double error sets ECCD and raises the non-maskable interrupt, which no
+software can disable (RM0456, section 7.3.2). A corrected error sets ECCC. ECCC and ECCD record a new
+error only after both are clear, so the step clears ECCC at each call (SPH-PORT-087). The step reads
+a flag, so the chip layer needs no fault interrupt for the corrected error. RM0456, section 7.3.2,
+states that the software must clean the cache in the handler of a double error. The clock security
+system and the RAMCFG with ECCNMI set also raise the non-maskable interrupt (RM0456, sections 11.7
+and 6.5). A clock failure in the same interrupt as a double flash error must not let the task
+continue, so the report checks CSSF. With ECCNMI clear, the RAMCFG raises no non-maskable
+interrupt, so the report needs no read of the RAMCFG. The STM32U575 and the STM32U585 have 1 or
+2 Mbytes of flash. A 2-Mbyte part has two banks of 1 Mbyte. A 1-Mbyte part has one bank, or two
+banks of 512 Kbytes when DUALBANK is set (RM0456, sections 7.9.13 and 76.2, table 52). DEV_ID does
+not tell the two sizes apart (SPH-CHIP-U5-022), so FLASH_SIZE gives the size.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-087
+- TYPE: Parent
+  VALUE: SPH-PORT-091
+- TYPE: Parent
+  VALUE: SPH-PORT-108
+
+[REQUIREMENT]
+UID: SPH-CHIP-U5-025
+STATUS: Draft
+PRIORITY: Should
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32U5
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: CRC-32C with the CRC unit of the STM32U5
+STATEMENT: >>>
+The chip layer should give the CRC operation of SPH-PORT-101 with the CRC unit, set to the
+polynomial 0x1EDC6F41 through CRC_POL, a polynomial size of 32 bits, the initial value 0xFFFFFFFF, a
+reflected input and a reflected output. The operation shall XOR the result with 0xFFFFFFFF.
+<<<
+RATIONALE: >>>
+RM0456, chapter 24: the CRC unit takes a programmable polynomial, so it computes CRC-32C. The unit has
+no final XOR, so the operation applies it. This is SPH-CHIP-H7-045 for the STM32U5.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-101
+
+[REQUIREMENT]
+UID: SPH-CHIP-U5-026
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32U5
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: I2C2 of the STM32U5
+STATEMENT: >>>
+The chip layer shall support I2C2 for a task, and shall accept for it only the pins SCL PB10, PF1 or
+PH4 and SDA PB11, PF0 or PH5, each with alternate function 4 and an open-drain output. Before the
+first task starts, the chip layer shall give I2C2 the kernel clock HSI16.
+<<<
+RATIONALE: >>>
+DS13086 table 28 gives these pins to I2C2 on AF4. An I2C line is open-drain, so that each device can
+pull it low. HSI16 does not depend on PLL1, so the timing values of the I2C driver are fixed values.
+ES0499 section 2.20.1: the kernel clock must be at least 4 MHz for Standard mode, 10 MHz for Fast
+mode and 20 MHz for Fast-mode Plus. HSI16 serves Standard mode and Fast mode. I2C2SEL is bits 13:12
+of RCC_CCIPR1, and HSI16 is the value 0b10 (RM0456, section 11.8.46).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-026
+- TYPE: Parent
+  VALUE: SPH-PORT-027
+
+[REQUIREMENT]
+UID: SPH-CHIP-U5-027
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-STM32U5
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The VDDIO2 pins of the STM32U5
+STATEMENT: >>>
+Before the first task starts, when a pin of a peripheral or of an interrupt line of a task is one of
+PG2 to PG15, the chip layer shall set IO2VMEN in PWR_SVMCR, wait for VDDIO2RDY in PWR_SVMSR for at
+most a bound that the chip layer states, enter the safe state when the bound passes, and then set
+IO2SV in PWR_SVMCR. It shall do this before it configures the first pin of PG2 to PG15.
+<<<
+RATIONALE: >>>
+RM0456 section 10.4.5: after reset, the I/Os that VDDIO2 supplies, PG2 to PG15, are logically and
+electrically isolated, and IO2SV removes the isolation. A pin in isolation reads zero, so an
+interrupt line on it gives no edge and no fault. RM0456 section 10.6.3 gives the sequence for a
+VDDIO2 that is independent of VDD: enable the IO2VM, wait for its wake-up time, wait for VDDIO2RDY,
+then set IO2SV. The sequence also holds for a VDDIO2 that the board connects to VDD, where VDDIO2RDY
+is set when the monitor starts, so the chip layer needs no statement of the board. A supply that does
+not come up is a fault of the board, so the system does not start. On the B-U585I-IOT02A, PG2 reads
+zero until IO2SV is set, and VDDIO2RDY is set at once after IO2VMEN is set.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-027
+
+[[/SECTION]]

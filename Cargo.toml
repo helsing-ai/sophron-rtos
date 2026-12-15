@@ -1,0 +1,89 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[workspace]
+resolver = "3"
+members = ["crates/kernel/*", "crates/tools/*", "crates/host", "crates/lib/*", "crates/drivers/*/*", "crates/targets/arch/*", "crates/targets/chip/*", "demos/basic", "demos/basic/tasks", "demos/qemu", "demos/qemu-v8", "demos/qemu-perf", "demos/qemu-perf-v8", "demos/rp2350", "demos/rp2350-compound", "demos/rp2350-hybrid", "demos/rp2350-hybrid/core1", "demos/nucleo-h753zi", "demos/nucleo-h753zi-can", "demos/nucleo-l433rc-p", "demos/b-u585i-iot02a", "demos/b-u585i-iot02a-i2c", "demos/model-task", "demos/s32k3", "demos/recorder", "demos/recorder/tasks", "demos/recorder-parts", "target-image"]
+# The fuzz crate needs a nightly toolchain and libFuzzer, so stable builds do not include it.
+exclude = ["fuzz"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+# The common lint table of the Sophron High-Assurance Rust Coding Standard for the Safety and Tool
+# profiles. Safety crates add the resource and arithmetic lints at their crate root (HA-LINT-POLICY).
+# Baseline crates (the host port and the demonstration systems) have their own table.
+[workspace.lints.rust]
+missing_docs = "deny"
+unused_must_use = "deny"
+non_ascii_idents = "forbid"
+dead_code = "deny"
+unused = { level = "deny", priority = -1 }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(hax)', 'cfg(coverage_nightly)'] }
+
+[workspace.lints.clippy]
+# HA-NO-PANIC: no reachable panic (Tool crates relax these at their crate root).
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+unwrap_in_result = "deny"
+# HA-SHORT-CIRCUIT, HA-NAMED-CONDITIONS: decisions stay analysable for MC/DC.
+needless_bitwise_bool = "deny"
+match_bool = "deny"
+nonminimal_bool = "deny"
+# HA-SIZE: size and complexity, with thresholds in clippy.toml.
+cognitive_complexity = "deny"
+excessive_nesting = "deny"
+too_many_lines = "deny"
+too_many_arguments = "deny"
+# HA-DETERMINISTIC: deterministic behaviour.
+disallowed_types = "deny"
+disallowed_methods = "deny"
+# H-TEST-NO-PREFIX.
+redundant_test_prefix = "deny"
+undocumented_unsafe_blocks = "deny"
+# HA-NO-COMBINATOR-LINTS: these lints rewrite explicit control flow into combinators or `?`, which hides branches
+# from the coverage instrumentation.
+option_if_let_else = "allow"
+manual_map = "allow"
+manual_filter = "allow"
+manual_unwrap_or = "allow"
+manual_unwrap_or_default = "allow"
+map_unwrap_or = "allow"
+single_match_else = "allow"
+collapsible_if = "allow"
+collapsible_else_if = "allow"
+question_mark = "allow"
+manual_let_else = "allow"
+
+# The host port catches a task panic and reports it to the kernel as a task fault (SPH-HOST-005),
+# so host builds unwind. A target executable provides a `#[panic_handler]` that commands the safe
+# state (HA-PANIC-HANDLER).
+# The debug build of a target image (SPH-DBG-001): the assertions and the overflow checks of a
+# debug build, with the code size and the speed near to a release build, so that the tasks keep
+# their budgets on the board.
+[profile.target-debug]
+inherits = "dev"
+opt-level = 1
+debug = "limited"
+
+# The volatile access of a register has no pointer check that can call the panic handler
+# (SPH-PORT-097). The compiler adds that check to the crate that compiles the access, and the access
+# is compiled only in this crate. The register type checks each address when the chip layer builds
+# (SPH-PORT-096). Each profile that inherits `dev` inherits this setting.
+[profile.dev.package.hs-sophron-register]
+debug-assertions = false
+
+[profile.release]
+overflow-checks = true
+# Line tables and function names, for a debugger (SPH-DBG-031). This level does not change the
+# generated code; full debug information does, so the release does not use it. The image that
+# flies keeps its debug sections only in the unstripped copy; `just debug-images` shows that both
+# load the same bytes.
+debug = "limited"
+strip = "none"

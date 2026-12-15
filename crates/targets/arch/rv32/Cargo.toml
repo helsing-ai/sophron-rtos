@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-arch-rv32"
+description = "Sophron architecture layer for an RV32IMAC hart with machine and user modes: NAPOT physical memory protection, fault classification, context switch"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.helsing]
+layer = "arch"
+profile = "safety"
+support = 0
+area = "layer"
+role = "RV32 architecture layer"
+kani = true
+mcdc = true
+metrics = true
+arithmetic = "total"
+unsafe_budget = 24
+
+[lints]
+workspace = true
+
+[dependencies]
+hs-sophron-shim-core = { path = "../../../kernel/shim-core" }
+hs-sophron-table = { path = "../../../kernel/table" }
+hs-sophron-task = { path = "../../../kernel/task" }
+
+[build-dependencies]
+hs-ha-lint = { path = "../../../tools/ha-lint" }

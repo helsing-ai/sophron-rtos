@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-command"
+description = "Fixed command and reply records between cores, and the total check of a command on the safety core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.helsing]
+layer = "library"
+profile = "safety"
+area = "multicore"
+role = "Command records between cores and their check"
+kani = true
+mcdc = true
+metrics = true
+arithmetic = "total"
+
+[lints]
+workspace = true
+
+[dependencies]
+hs-sophron-port = { path = "../../kernel/port" }
+
+[dev-dependencies]
+# The tests read command records from a ring of the cell library, as the server does.
+hs-sophron-cell = { path = "../../kernel/cell" }
+
+[build-dependencies]
+hs-ha-lint = { path = "../../tools/ha-lint" }

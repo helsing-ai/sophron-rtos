@@ -1,0 +1,104 @@
+[DOCUMENT]
+TITLE: Sophron libraries — MCAP recording format
+UID: SPH-LIB-MCAP-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-LIB-MCAP
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Recording format
+
+[REQUIREMENT]
+UID: SPH-LIB-MCAP-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: MCAP
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Self-describing recording
+STATEMENT: >>>
+A recording crate shall write recordings in the MCAP format, as an append-only stream of records
+into a buffer that the caller supplies. A recording shall carry the schema of each message that it
+contains, so that a reader decodes it from the recording alone. The crate shall not allocate.
+<<<
+RATIONALE: >>>
+An append-only format stays readable up to the last complete record after a power loss. A recording
+that carries its schemas is decodable years later, without the source of the software that wrote it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-EXFAT-003
+
+[REQUIREMENT]
+UID: SPH-LIB-MCAP-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: MCAP
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A record that does not fit leaves the writer unchanged
+STATEMENT: >>>
+When a record does not fit in the remaining buffer, the recording crate shall give an error and shall
+leave the buffer and its position as they were before the call.
+<<<
+RATIONALE: >>>
+The caller can then flush the buffer and write the same record again, or drop it and count the drop
+(DEMO-REC-003). A half-written record would corrupt the recording.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-MCAP-001
+
+[REQUIREMENT]
+UID: SPH-LIB-MCAP-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: MCAP
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Provenance in the recording
+STATEMENT: >>>
+The recording crate shall write named sets of key and value pairs into a recording, so that a
+session records the configuration and the versions that were in force.
+<<<
+RATIONALE: >>>
+A recording is evidence only when it states what produced it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-MCAP-001
+
+[REQUIREMENT]
+UID: SPH-LIB-MCAP-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: MCAP
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A recording on the host file is readable by host tools
+STATEMENT: >>>
+A recording that the recording crate writes into a file of the exFAT crate, on the file block device
+of the host port, shall be readable by the reference MCAP reader after a remount.
+<<<
+RATIONALE: >>>
+This joins the recording format, the file system and the host block device in one test, as the
+recorder task joins them on a target.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-MCAP-001
+- TYPE: Parent
+  VALUE: SPH-HOST-010
+
+[[/SECTION]]

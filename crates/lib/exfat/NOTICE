@@ -1,0 +1,9 @@
+hs-sophron-exfat
+
+This crate is derived from exfat-slim by David Haig
+(https://github.com/ninjasource/exfat-slim), at commit
+2ffd2c2aec0a329cadc0c64594b1e83ce05b43f4, under the Apache License,
+Version 2.0. The LICENSE file in this directory holds the licence text.
+
+Helsing changed the derived files. Each derived source file states this.
+The test and proof files were written by Helsing.

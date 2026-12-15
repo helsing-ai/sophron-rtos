@@ -1,0 +1,137 @@
+[DOCUMENT]
+TITLE: Sophron — Waveshare RP2350-PiZero
+UID: BOARD-PIZERO-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: BOARD-PIZERO
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: RP2350-PiZero
+
+[REQUIREMENT]
+UID: BOARD-PIZERO-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOARD-PIZERO
+ALLOCATION: HW+SW
+VERIFICATION: Test, Inspection
+TITLE: Image placement on the RP2350-PiZero
+STATEMENT: >>>
+The kernel image of the Waveshare RP2350-PiZero shall start at address 0x10000000, the base of the
+flash memory in the execute-in-place window, with its boot block in the first 4 KiB. The task images
+shall be in the flash memory above the kernel image. The data of core 0 shall be in SRAM0 to SRAM3,
+the data of core 1 in SRAM4 to SRAM7, and the memory of both cores in SRAM8
+(SPH-CHIP-RP2350-012).
+<<<
+RATIONALE: >>>
+The boot ROM finds the IMAGE_DEF block in the first 4 KiB and enters the image there
+(SPH-CHIP-RP2350-002). The board carries a PSRAM, which the system does not use.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+
+[REQUIREMENT]
+UID: BOARD-PIZERO-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOARD-PIZERO
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The TF card slot of the RP2350-PiZero
+STATEMENT: >>>
+The board declaration shall give SPI1 with SCK GPIO30, TX GPIO31 and RX GPIO40, and GPIO43 as the chip
+select of the card. It shall declare no card detect pin.
+<<<
+RATIONALE: >>>
+The slot wires CLK to GPIO30, CMD to GPIO31, D0 to GPIO40 and D3 to GPIO43, which are the SPI1 functions
+of these pins. The card detect contact of the slot connects to ground, so no pin reads it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+- TYPE: Parent
+  VALUE: SPH-PORT-026
+
+[REQUIREMENT]
+UID: BOARD-PIZERO-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOARD-PIZERO
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The crystal and the debug port of the RP2350-PiZero
+STATEMENT: >>>
+The board declaration shall state a crystal of 12 MHz. A debug build of the board shall keep the SWD
+port open.
+<<<
+RATIONALE: >>>
+The board has a 12 MHz crystal. The SWD port is the bench interface for the hardware tests, so a
+fielded unit that uses this board locks it (SPH-AC-030).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+- TYPE: Parent
+  VALUE: SPH-PORT-075
+- TYPE: Parent
+  VALUE: SPH-DBG-001
+
+[REQUIREMENT]
+UID: BOARD-PIZERO-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOARD-PIZERO
+ALLOCATION: HW+SW
+VERIFICATION: Test, Inspection
+TITLE: The bench controlled pin of the RP2350-PiZero
+STATEMENT: >>>
+The board declaration shall name GPIO22 as a controlled pin, inactive low with the pull-down.
+<<<
+RATIONALE: >>>
+The board carries no actuator. GPIO22 is pin 15 of the 40-pin header and drives nothing on the board,
+so the bench evidence of the reset state and of the safe state of a controlled pin can use it
+(DEMO-RP2350-003).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-054
+- TYPE: Parent
+  VALUE: DEMO-RP2350-003
+
+[REQUIREMENT]
+UID: BOARD-PIZERO-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOARD-PIZERO
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The native USB port of the RP2350-PiZero
+STATEMENT: >>>
+The board declaration shall give the USB controller, with its registers, its dual-port RAM and
+interrupt 14, for the USB connector J2. It shall state that the board connects VBUS to no VBUS
+detect input.
+<<<
+RATIONALE: >>>
+J2 wires the USB data lines to the USB PHY pins of the RP2350. VBUS of J2 powers the board and
+reaches no GPIO, so the driver holds the VBUS detect valid (SPH-DRV-RPUSB-001).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+- TYPE: Parent
+  VALUE: SPH-DRV-RPUSB-001
+
+[[/SECTION]]

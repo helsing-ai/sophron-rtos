@@ -1,0 +1,188 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# The demonstration system on the ST NUCLEO-H753ZI (DEMO-NUCLEO-H7-001).
+#
+# The board family gives the task areas; the board gives the kernel areas. The supervisor, hello and
+# faults tasks are those of the QEMU demonstration. The console task owns USART3, the virtual COM
+# port of the ST-LINK, and serves writes to the other tasks. The blink task owns GPIOB, toggles the
+# green LED LD1 and shows the user button B1 on the red LED LD3. The button task owns GPIOC and the
+# interrupt line of B1. It writes the level of B1 into the b1 cell, and posts each change to the
+# blink task. The faults task commits one fault in each start, and reads in the restarts cell,
+# which the supervisor writes, which fault comes next. The network task owns the Ethernet MAC, its
+# interrupt and one DMA buffer, and answers ARP, ICMP echo and UDP echo on port 7.
+supervisor = "supervisor"
+fault_bit = 31
+family = "nucleo-h7"
+boards = ["nucleo-h753zi"]
+
+[image]
+name = "demo-nucleo-h753zi"
+version = "0.1.0"
+revision = "0000000000000000000000000000000000000000"
+security_version = 0
+
+[[task]]
+name = "supervisor"
+entry = "crate::image::Supervisor"
+band = "safety"
+priority = 0
+budget_us = 50000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 8192
+data_bytes = 1024
+
+[[task]]
+name = "console"
+entry = "crate::image::Console"
+band = "qm"
+restart_times = 3
+restart_within_s = 10
+priority = 1
+budget_us = 50000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 2048
+data_bytes = 1024
+
+[[task]]
+name = "hello"
+entry = "crate::image::Hello"
+band = "qm"
+restart_times = 2
+restart_within = "forever"
+priority = 2
+budget_us = 50000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 2048
+data_bytes = 1024
+sends_to = ["console"]
+
+[[task]]
+name = "faults"
+entry = "crate::image::Faults"
+band = "qm"
+restart_times = 4
+restart_within = "forever"
+priority = 3
+budget_us = 20000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 1024
+data_bytes = 1024
+sends_to = ["console"]
+
+# The blink task toggles LD1 on PB0 each 500 ms, and reports each tenth period (DEMO-NUCLEO-H7-001).
+# It drives LD3 on PB14 as the button task posts (DEMO-NUCLEO-H7-005).
+[[task]]
+name = "blink"
+entry = "crate::image::Blink"
+band = "qm"
+restart_times = 2
+restart_within = "forever"
+priority = 4
+budget_us = 20000
+period_us = 500000
+period_budget_us = 100000
+stack_bytes = 2048
+data_bytes = 1024
+sends_to = ["console"]
+
+# The button task reads B1 on PC13 when its line has had no edge for the debounce time, writes each
+# change into the b1 cell, posts it to the blink task, and reports each press
+# (DEMO-NUCLEO-H7-005, DEMO-NUCLEO-H7-006).
+[[task]]
+name = "button"
+entry = "crate::image::Button"
+band = "qm"
+restart_times = 2
+restart_within = "forever"
+priority = 5
+budget_us = 20000
+period_us = 500000
+period_budget_us = 100000
+stack_bytes = 2048
+data_bytes = 1024
+sends_to = ["console"]
+posts_to = ["blink"]
+
+# The network task runs smoltcp over the Ethernet MAC (DEMO-NUCLEO-H7-007).
+# The UDP buffers and the frame that the device gives smoltcp on a full ring are on the stack. The
+# code size holds the debug build too, which is larger than 32 KiB. A stream of bad frames that
+# reaches a panic of smoltcp ends in a stopped task, because the restart window is bounded.
+[[task]]
+name = "net"
+entry = "crate::image::Net"
+band = "qm"
+restart_times = 3
+restart_within_s = 10
+priority = 6
+budget_us = 20000
+period_us = 100000
+period_budget_us = 50000
+stack_bytes = 16384
+data_bytes = 1024
+code_bytes = 65536
+sends_to = ["console"]
+
+[[cell]]
+name = "restarts"
+value_type = "u32"
+words = 1
+writer = "supervisor"
+readers = ["faults"]
+
+# The level of B1 after the debounce time: 1 while B1 is pressed, 0 while it is released. The cell
+# holds the latest level, so the blink task reads the correct level after two changes in one wait.
+[[cell]]
+name = "b1"
+value_type = "u32"
+words = 1
+writer = "button"
+readers = ["blink"]
+
+[[peripheral]]
+name = "usart3"
+owner = "console"
+
+[[peripheral]]
+name = "gpiob"
+owner = "blink"
+
+[[peripheral]]
+name = "gpioc"
+owner = "button"
+
+# EXTI lines 10 to 15 share interrupt 40; the line of B1 is the only one of them in the system.
+[[irq]]
+irq = 40
+owner = "button"
+bit = 1
+
+[[interrupt_line]]
+name = "button"
+owner = "button"
+bit = 1
+
+# The Ethernet MAC, its interrupt and its DMA buffer: the descriptor rings and the frame buffers of
+# the driver, 15520 bytes, in one region (DEMO-NUCLEO-H7-007).
+[[peripheral]]
+name = "eth"
+owner = "net"
+
+[[irq]]
+irq = 61
+owner = "net"
+bit = 1
+
+[[dma_buffer]]
+name = "eth_frames"
+owner = "net"
+bytes = 16384
+master = "eth"
+
+# The address of the board on the direct link to the host adapter, 192.168.77.1/24
+# (DEMO-NUCLEO-H7-008).
+[network]
+address = "192.168.77.2/24"

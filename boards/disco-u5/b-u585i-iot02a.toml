@@ -1,0 +1,172 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# The ST B-U585I-IOT02A Discovery kit, board MB1551, with an STM32U585AII6Q in the UFBGA169 package:
+# Cortex-M33 with the floating-point unit, ARMv8-M Mainline, 8 MPU regions in each security state,
+# support level 2 (BOARD-U5-IOT-001). The kernel code starts at the base of flash bank 1, where
+# SECBOOTADD0 points. The kernel data is the first 64 KiB of SRAM1.
+#
+# The option bytes (BOARD-U5-IOT-002): TZEN = 1, RDP level 0 (0xAA), SECBOOTADD0 = 0x0C000000,
+# BOOT_LOCK = 0, the whole flash Secure through SECWM1 and SECWM2 (PSTRT 0x00, PEND 0x7F),
+# NSBOOTADD1 = 0x0BF90000, and the ECC of SRAM2 and SRAM3 off (SRAM2_ECC = 1, SRAM3_ECC = 1).
+#
+# The on-board STLINK-V3E connects over SWD; `probe-rs` names the chip `STM32U585AIIx`
+# (BOARD-U5-IOT-007). X1 is not fitted, and the chip layer runs from HSI16, so the board states no
+# oscillator (BOARD-U5-IOT-003).
+family = "disco-u5"
+architecture = "armv8m-hf"
+chip = "stm32u5"
+# The support level of the board (SPH-PROC-040).
+support = 2
+mpu_regions = 8
+
+[[memory]]
+name = "flash"
+base = 0x0C000000
+size = 0x00200000
+
+# SRAM1, SRAM2 and SRAM3 at their Secure aliases, without a gap between them.
+[[memory]]
+name = "sram"
+base = 0x30000000
+size = 0x000C0000
+
+[kernel_code]
+base = 0x0C000000
+size = 0x00020000
+
+[kernel_data]
+base = 0x30000000
+size = 0x00010000
+
+# GPIOC: the blue user button B3 drives PC13 (BOARD-U5-IOT-006).
+[[peripheral]]
+name = "gpioc"
+base = 0x52020800
+size = 0x400
+
+# GPIOE: PE13 drives the blue LED LD2, which is on when PE13 is high (BOARD-U5-IOT-005). PE11 is the
+# data-ready line of the IMU (BOARD-U5-IOT-009), so the owner of GPIOE and the owner of that line must
+# be in one band.
+[[peripheral]]
+name = "gpioe"
+base = 0x52021000
+size = 0x400
+
+# I2C2, the bus of the sensors, on PH4 (SCL) and PH5 (SDA). R27 and R28 pull both lines up to 3.3 V.
+# The declaration gives the event interrupt 57, and does not declare the error interrupt 58. The I2C
+# driver enables neither: it waits for each byte with a bounded read of the status (BOARD-U5-IOT-008).
+#
+# These devices are also on I2C2, and no task drives them:
+# - the light sensor at 0x10;
+# - the STSAFE-A110 at 0x20, which PF11 enables;
+# - the VL53L5CX at 0x29, with PH1 as its LPn input;
+# - the TCPP03 at 0x34, with PB5 as its EN input;
+# - the memory of the M24256-DRE EEPROM at 0x56, and its identification page at 0x5E.
+[[peripheral]]
+name = "i2c2"
+base = 0x50005800
+size = 0x400
+irq = 57
+
+[[peripheral_pin]]
+peripheral = "i2c2"
+port = "gpioh"
+pin = 4
+function = 4
+output = "open-drain"
+
+[[peripheral_pin]]
+peripheral = "i2c2"
+port = "gpioh"
+pin = 5
+function = 4
+output = "open-drain"
+
+# The ISM330DHCX accelerometer and gyroscope, with SDO/SA0 high.
+[[i2c_device]]
+name = "imu"
+bus = "i2c2"
+address = 0x6B
+
+# The IIS2MDC magnetometer.
+[[i2c_device]]
+name = "magnetometer"
+bus = "i2c2"
+address = 0x1E
+
+# The LPS22HH barometer, with SA0 high.
+[[i2c_device]]
+name = "barometer"
+bus = "i2c2"
+address = 0x5D
+
+# The HTS221 humidity and temperature sensor. Its DRDY output is not connected.
+[[i2c_device]]
+name = "hygrometer"
+bus = "i2c2"
+address = 0x5F
+
+# USART1, the virtual COM port of the STLINK-V3E (BOARD-U5-IOT-004).
+[[peripheral]]
+name = "usart1"
+base = 0x50013800
+size = 0x400
+irq = 61
+
+[[peripheral_pin]]
+peripheral = "usart1"
+port = "gpioa"
+pin = 9
+function = 7
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "usart1"
+port = "gpioa"
+pin = 10
+function = 7
+output = "push-pull"
+
+# The button B3 as an interrupt line, on both edges. EXTI13 has its own interrupt (BOARD-U5-IOT-006).
+[[interrupt_line]]
+name = "button"
+controller = "exti"
+port = "gpioc"
+pin = 13
+edge = "both"
+irq = 24
+
+# The data-ready outputs of the sensors, each active high, so a rising edge is a new sample. Each EXTI
+# line has its own interrupt, at 11 plus the line. No task owns GPIOD or GPIOG (BOARD-U5-IOT-009).
+[[interrupt_line]]
+name = "imu_ready"
+controller = "exti"
+port = "gpioe"
+pin = 11
+edge = "rising"
+irq = 22
+
+[[interrupt_line]]
+name = "magnetometer_ready"
+controller = "exti"
+port = "gpiod"
+pin = 10
+edge = "rising"
+irq = 21
+
+[[interrupt_line]]
+name = "barometer_ready"
+controller = "exti"
+port = "gpiog"
+pin = 2
+edge = "rising"
+irq = 13
+
+# The controlled pin: the red LED LD6 on PH6, which is off with PH6 high, so the inactive level is
+# high with the pull-up. No task owns GPIOH (BOARD-U5-IOT-005).
+[[controlled_pin]]
+name = "ld6"
+port = "gpioh"
+pin = 6
+level = "high"
+pull = "up"

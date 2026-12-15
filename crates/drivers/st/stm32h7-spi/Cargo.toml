@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-stm32h7-spi"
+description = "Sophron driver of the STM32H7 serial peripheral interface as the controller, for any base address, behind embedded-hal SpiBus"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.helsing]
+layer = "driver"
+profile = "safety"
+support = 2
+support_target = 2
+area = "driver"
+role = "SPI controller driver of the STM32H7"
+kani = true
+mcdc = true
+metrics = true
+arithmetic = "total"
+
+[lints]
+workspace = true
+
+[dependencies]
+embedded-hal = "=1.0.0"
+hs-sophron-task-rt = { path = "../../../kernel/task-rt", optional = true }
+
+[features]
+# The register access through the peripheral handle that the start code gives a task (SPH-PORT-042).
+task = ["dep:hs-sophron-task-rt"]
+
+[build-dependencies]
+hs-ha-lint = { path = "../../../tools/ha-lint" }

@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# The Rust compiler that each build and each test result comes from (SPH-PROC-023). `just toolchain`
+# compares these values with the output of `rustc -Vv`, and fails on a difference. Each host is a
+# supported development host; CI runs on the Linux host. A change of the compiler changes this file
+# and `rust-toolchain.toml` in the same merge request.
+release = "1.96.0"
+commit-hash = "ac68faa20c58cbccd01ee7208bf3b6e93a7d7f96"
+host = ["aarch64-apple-darwin", "aarch64-unknown-linux-gnu"]

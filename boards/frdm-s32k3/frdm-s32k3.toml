@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# Board family `frdm-s32k3`: boards with an NXP S32K358 that run the system on the lockstep pair
+# CM7_0 and CM7_1 (SPH-CHIP-S32K3-001). The tasks are built for thumbv7em-none-eabihf: the Cortex-M7
+# has a single-precision floating-point unit. The task code is in the program flash after the kernel
+# code, and the task data is in SRAM0 and SRAM1 (BOARD-FRDM-S32K3-001).
+instruction_set = "thumbv7em"
+float_abi = "hard"
+region_rules = "pmsav7"
+task_regions = 8
+# The DMA masters that reach the task data area: the eDMA, the Ethernet MAC and the SD host
+# controller. XRDC confines each to its DMA buffers (SPH-CHIP-S32K3-011, SPH-CHIP-S32K3-012). The
+# Ethernet MAC has the name of its peripheral, `eth`, so that its DMA buffer belongs to the owner of
+# `eth` (SPH-PORT-045, BOARD-FRDM-S32K3-006).
+dma_masters = ["edma", "eth", "usdhc"]
+
+# The Ethernet MAC and the SD host controller are one XRDC domain, so one task owns both, with each
+# of their DMA buffers. The eDMA is alone in its domain (SPH-CHIP-S32K3-011, SPH-BLD-056).
+[[dma_domain]]
+masters = ["eth", "usdhc"]
+
+[task_code]
+base = 0x00440000
+size = 0x00100000
+
+[task_data]
+base = 0x20400000
+size = 0x00080000

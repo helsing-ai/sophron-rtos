@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-mcap"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+description = "Portable no_std MCAP record writer for flight recorders"
+license = "Apache-2.0"
+publish.workspace = true
+
+[package.metadata.helsing]
+layer = "library"
+profile = "qm"
+area = "storage"
+role = "MCAP record writer"
+
+[lints]
+workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+# The reference MCAP implementation, used as the host test oracle: everything this
+# crate writes is read back with Foxglove's own reader and compared field by field,
+# so a framing mistake fails on the host rather than on a card after a flight.
+mcap = "0.26"

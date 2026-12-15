@@ -1,0 +1,65 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+supervisor = "supervisor"
+fault_bit = 31
+family = "test-v7m"
+boards = ["test-board"]
+
+
+[[task]]
+name = "supervisor"
+entry = "tasks::Supervisor"
+band = "safety"
+priority = 0
+budget_us = 200
+period_us = 800
+period_budget_us = 800
+stack_bytes = 1024
+
+[[task]]
+name = "sensor"
+entry = "tasks::Sensor"
+band = "safety"
+priority = 1
+budget_us = 300
+period_us = 1200
+period_budget_us = 1200
+stack_bytes = 2048
+posts_to = ["client"]
+
+[[task]]
+name = "client"
+entry = "tasks::Client"
+band = "qm"
+priority = 2
+budget_us = 1000
+period_us = 4000
+period_budget_us = 4000
+stack_bytes = 4096
+restart_times = 3
+restart_within_s = 10
+sends_to = ["sensor"]
+
+[[cell]]
+name = "reading"
+value_type = "u64"
+words = 2
+writer = "sensor"
+readers = ["client"]
+
+[[cell]]
+name = "stream"
+value_type = "u32"
+words = 1
+slots = 8
+writer = "sensor"
+readers = ["client"]
+
+[[irq]]
+irq = 23
+owner = "sensor"
+bit = 1
+
+[[peripheral]]
+name = "spi1"
+owner = "sensor"

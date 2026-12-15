@@ -1,0 +1,216 @@
+[DOCUMENT]
+TITLE: Sophron libraries — SD card protocol
+UID: SPH-LIB-SD-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-LIB-SD
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Memory card
+
+[REQUIREMENT]
+UID: SPH-LIB-SD-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: SD
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: SD card protocol core
+STATEMENT: >>>
+A protocol core crate shall give, for an SD memory card in SD mode with a 4-bit bus, the commands
+and their arguments, the decoding of each response that the card initialisation and a block
+transfer use, and the order of the commands of the card initialisation. It shall hold no register
+and no detail of one card controller.
+<<<
+RATIONALE: >>>
+Each card controller sends the same commands to the same cards. A pure core is tested on the host
+with recorded and invented responses, and each controller driver uses it (SPH-LIB-DEV-001).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-SD-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: SD
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Card initialisation
+STATEMENT: >>>
+The card initialisation shall identify an SD card of version 2 or later, standard or high capacity,
+with the commands of the SD Physical Layer Simplified Specification, section 4.2: CMD0, CMD8,
+ACMD41 with the high capacity support bit until the card is ready, CMD2, CMD3, CMD9, CMD7, ACMD6 for
+the 4-bit bus, and CMD16 for 512-byte blocks on a standard capacity card. It shall give the capacity
+of the card in blocks from its CSD register. It shall refuse a card of version 1, a card that is not
+ready after a bounded number of ACMD41 commands, and a response that does not decode. It shall give
+the initialisation as steps: from the response to the last command, the next command, a pause of a
+given time, the change to the bus of the data transfer, or the end. A step shall need no wait.
+<<<
+RATIONALE: >>>
+Each SD card in production is version 2 or later. A bound on ACMD41 ends the initialisation of a
+card that never becomes ready with an error, not a wait for ever (SPH-PORT-039). A response that
+does not decode is a fault of the card or the bus, and the driver reports it. At the identification
+clock of 400 kHz a command takes up to 0.4 ms, and the card can take up to 1 s to become ready, so a
+driver that runs the steps between the interrupts of its controller takes no processor time for
+the waits.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-SD-001
+- TYPE: Parent
+  VALUE: SPH-PORT-039
+
+[REQUIREMENT]
+UID: SPH-LIB-SD-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: SD
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Block addresses of a card
+STATEMENT: >>>
+The protocol core shall give the argument of a block read or write: the block address for a high
+capacity card, and the byte address for a standard capacity card. It shall refuse a block address
+at or past the capacity of the card.
+<<<
+RATIONALE: >>>
+The two capacity classes address the card in different units. A request past the end of the card
+is a defect of the caller.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-SD-001
+
+[REQUIREMENT]
+UID: SPH-LIB-SD-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: SD
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Card initialisation in SPI mode
+STATEMENT: >>>
+The protocol core shall give the card initialisation in SPI mode as steps, from the SD Physical Layer
+Simplified Specification, section 7.2: CMD0 with the chip select low, CMD8, ACMD41 with the high
+capacity support bit until the card is ready, CMD58 to read the capacity class, CMD59 to turn on the
+CRC check, and CMD16 for 512-byte blocks on a standard capacity card. It shall give the capacity of
+the card in blocks from its CSD register, which CMD9 reads in SPI mode. It shall send CMD0 again,
+at most 8 times in all, while the card does not answer it with the idle state. It shall refuse the
+same cards and responses as in SD mode (SPH-LIB-SD-002).
+<<<
+RATIONALE: >>>
+SPI mode has no CMD2, CMD3 or CMD7, and gives the capacity class through CMD58. A board that wires
+its card to an SPI controller, such as the RP2350-PiZero, needs this sequence. A reset of the
+processor does not reset the card, which can still be in a transfer, for example a multiple-block
+read; the card then answers CMD0 only after it ends the transfer. In SPI mode, the SD mode sequence
+passes CMD0, CMD8 and ACMD41, and stops at CMD2.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-SD-001
+- TYPE: Parent
+  VALUE: SPH-PORT-039
+
+[REQUIREMENT]
+UID: SPH-LIB-SD-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: SD
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Block transfer in SPI mode
+STATEMENT: >>>
+The protocol core shall give the data block of a block transfer in SPI mode, from the SD Physical
+Layer Simplified Specification, section 7.3.3: the start token 0xFE, 512 bytes of data, and the
+CRC16 of the data with the polynomial x^16 + x^12 + x^5 + 1. It shall check the CRC16 of a block that
+the card sends, and shall decode the data response token of a block write as accepted, refused for
+a CRC error, or refused for a write error.
+<<<
+RATIONALE: >>>
+With the CRC check on (SPH-LIB-SD-004), the card refuses a written block whose CRC16 is wrong. A
+read block with a wrong CRC16 is a fault of the bus, and the driver reports it. After an accepted
+block the card holds its data output low while it programs the block; the driver bounds that wait
+(SPH-PORT-039).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-SD-001
+- TYPE: Parent
+  VALUE: SPH-LIB-SD-003
+- TYPE: Parent
+  VALUE: SPH-PORT-039
+
+[REQUIREMENT]
+UID: SPH-LIB-SD-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: SD
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A card on an SPI bus as a split-phase block device
+STATEMENT: >>>
+The crate shall give a card that the SPI mode initialisation identified, on an `embedded-hal` 1.0
+`SpiBus` with an `OutputPin` as its chip select, as a split-phase block device of 512-byte blocks.
+A read or a write shall return at its start. Each progress question shall move at most a bounded
+number of bytes on the bus, and shall ask to be asked again after a pause while the card has no
+data or is busy. A read shall end with an error when no start token comes within 100 ms of
+progress questions, and a write when the card is still busy after 250 ms.
+<<<
+RATIONALE: >>>
+A block driver task does not wait for its device (SPH-PORT-051). The SD Physical Layer Simplified
+Specification, section 4.6.2, gives a card of high capacity up to 100 ms for a read and 250 ms for a
+write. A split-phase device lets the task sleep between progress questions, so its budget measures
+its processor time and not the time of the card.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-SD-005
+- TYPE: Parent
+  VALUE: SPH-PORT-051
+- TYPE: Parent
+  VALUE: SPH-PORT-039
+
+[REQUIREMENT]
+UID: SPH-LIB-SD-007
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: SD
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Sequential reads in SPI mode continue one multiple-block read
+STATEMENT: >>>
+The split-phase device of a card in SPI mode shall read a block with CMD18, the multiple-block read,
+and shall keep the read open after the block. A read of the block that follows the last block read
+shall take the next data block of the open read, with no command. Before any other command, the
+device shall end the open read with CMD12 and wait, with a bound, while the card is busy.
+<<<
+RATIONALE: >>>
+A host reads a file system in runs of blocks. Each CMD17 costs a command and the access time of the
+card before its data token, which is longer than the transfer of the block at 24 MHz. A multiple-
+block read pays the command one time for each run (SD Physical Layer Simplified Specification,
+section 7.2.3). CMD12 ends the read; in SPI mode the card sends one stuff byte before its R1 and
+can then signal busy (section 7.5.2).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-SD-006
+- TYPE: Parent
+  VALUE: SPH-PORT-039
+
+[[/SECTION]]

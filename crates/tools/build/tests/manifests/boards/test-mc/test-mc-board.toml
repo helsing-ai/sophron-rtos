@@ -1,0 +1,64 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# The board of two cores of the build-tool tests (SPH-MC-043).
+family = "test-mc"
+architecture = "armv8m"
+chip = "test"
+mpu_regions = 8
+doorbell_irq = 28
+
+[[memory]]
+name = "flash"
+base = 0x10000000
+size = 0x01000000
+
+[[memory]]
+name = "sram"
+base = 0x20000000
+size = 0x00082000
+
+[kernel_code]
+base = 0x10000000
+size = 0x00020000
+
+[kernel_data]
+base = 0x20000000
+size = 0x00010000
+
+[[core]]
+index = 1
+kernel_code_base = 0x10020000
+kernel_code_size = 0x00020000
+kernel_data_base = 0x20040000
+kernel_data_size = 0x00010000
+
+[[peripheral]]
+name = "spi1"
+base = 0x40088000
+size = 0x1000
+irq = 32
+
+[[peripheral]]
+name = "bell_to_1"
+base = 0xd0020180
+size = 0x20
+rings_core = 1
+
+[[peripheral]]
+name = "bell_to_0"
+base = 0xd0000180
+size = 0x20
+rings_core = 0
+
+# The eight bits of the doorbell of each core, as sources of line 28 (SPH-PORT-066).
+[[interrupt_source]]
+name = "bell0"
+line = 28
+bit = 0
+irq = 64
+
+[[interrupt_source]]
+name = "bell1"
+line = 28
+bit = 1
+irq = 65

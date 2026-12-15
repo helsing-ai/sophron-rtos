@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# Board family `mps-cmsdk`: the Arm MPS2 and MPS3 boards with CMSDK peripherals, as QEMU emulates
+# them.
+instruction_set = "thumbv7em"
+float_abi = "hard"
+region_rules = "pmsav7"
+task_regions = 8
+
+[task_code]
+base = 0x00040000
+size = 0x00040000
+
+[task_data]
+base = 0x20010000
+size = 0x00010000

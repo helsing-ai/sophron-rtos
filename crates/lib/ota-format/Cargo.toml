@@ -1,0 +1,40 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-ota-format"
+description = "Firmware image trailer format and SHA-256 and ed25519 verification"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish.workspace = true
+
+# The crate holds no flash partition map; that belongs to the board (SPH-OTA).
+
+[package.metadata.helsing]
+layer = "library"
+profile = "qm"
+area = "update"
+role = "Update image trailer, SHA-256 and ed25519"
+kani = true
+
+[lib]
+name = "ota_format"
+
+[lints]
+workspace = true
+
+[dependencies]
+# no_std, pure-Rust hashing and signature verification, so that the same verification runs on the
+# host and in a bootloader before an image is allowed to execute.
+sha2 = { version = "0.11", default-features = false }
+ed25519-dalek = { version = "3", default-features = false }
+# The crate does not call curve25519-dalek. The entry stops a dependent from resolving a release
+# below 5.1.0, which RUSTSEC-2026-0620 affects, through ed25519-dalek.
+curve25519-dalek = { version = "5.1", default-features = false }
+
+[features]
+default = []
+std = []
+# Host-side image signing, which needs an allocator for the assembled image. Verification is always
+# available and no_std. Tests run with `--features sign`.
+sign = ["std"]

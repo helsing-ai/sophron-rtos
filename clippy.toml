@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# HA-SIZE thresholds.
+cognitive-complexity-threshold = 10
+excessive-nesting-threshold = 4
+too-many-lines-threshold = 60
+too-many-arguments-threshold = 5
+
+# HA-DETERMINISTIC: the result depends only on the inputs.
+disallowed-types = [
+    { path = "std::collections::HashMap", reason = "HA-DETERMINISTIC: iteration order is not deterministic; use BTreeMap" },
+    { path = "std::collections::HashSet", reason = "HA-DETERMINISTIC: iteration order is not deterministic; use BTreeSet" },
+]
+disallowed-methods = [
+    { path = "std::process::exit", reason = "return an exit code from main" },
+]

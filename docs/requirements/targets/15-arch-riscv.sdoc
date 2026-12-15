@@ -1,0 +1,404 @@
+[DOCUMENT]
+TITLE: Sophron — RISC-V architecture layer
+UID: SPH-ARCH-RV32-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-ARCH-RV32
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Architecture layer for RV32 with machine and user modes
+
+[REQUIREMENT]
+UID: SPH-ARCH-RV32-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-RV32
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Modes and instruction set
+STATEMENT: >>>
+The architecture layer shall serve a 32-bit RISC-V hart with the machine mode and the user mode and
+the base instruction set RV32IMAC, with no floating-point unit. The kernel shall run in machine mode,
+and each task in user mode. The layer shall be built for the target `riscv32imac-unknown-none-elf`,
+and no image for the hart shall hold an instruction of the Zcmp extension.
+<<<
+RATIONALE: >>>
+A hart with no supervisor mode and no address translation is the RISC-V form of a microcontroller
+core, for example the Hazard3 core of the RP2350. Machine mode and user mode give the privileged and
+unprivileged split of SPH-SHIM-030. The Hazard3 core gives a wrong mepc after a fault in `cm.popret`
+of the Zcmp extension (erratum RP2350-E31), so the images leave Zcmp out. With no floating-point
+unit, a context holds no floating-point register (SPH-SHIM-029).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-030
+- TYPE: Parent
+  VALUE: SPH-SHIM-029
+
+[REQUIREMENT]
+UID: SPH-ARCH-RV32-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-RV32
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: System call entry on RV32
+STATEMENT: >>>
+A task shall make a system call with the `ecall` instruction, with the eight call words in registers
+a0 to a7, in this order. The architecture layer shall read the call words from a0 to a7 of the saved
+context, write the eight result words into a0 to a7 of the saved context, and resume the task at the
+instruction after the `ecall`.
+<<<
+RATIONALE: >>>
+The registers a0 to a7 are the argument registers of the RISC-V calling convention, so the call words
+need no copy in the task runtime. mepc holds the address of the `ecall`, so the layer adds 4 before
+the task resumes (SPH-SHIM-031).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-031
+
+[REQUIREMENT]
+UID: SPH-ARCH-RV32-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-RV32
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Context switch on RV32
+STATEMENT: >>>
+The trap entry shall save each general-purpose register of the interrupted task, mepc, and the
+fields MPP and MPIE of mstatus into the context of the task in kernel memory, and shall load the
+context of the task that the shim core selects. Before each `mret` to a task, it shall set MPP to
+user mode and MPIE to 1.
+<<<
+RATIONALE: >>>
+With no floating-point unit, the general-purpose registers, the program counter and the privilege of
+the return are the complete register state (SPH-SHIM-032). The Hazard3 core does not ignore
+mstatus.MIE in user mode (erratum RP2350-E7), so MPIE of 1 keeps interrupts enabled while a task runs.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-032
+
+[REQUIREMENT]
+UID: SPH-ARCH-RV32-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-RV32
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Fault classification on RV32
+STATEMENT: >>>
+The architecture layer shall report an instruction access fault, a load access fault, a store access
+fault, a misaligned load and a misaligned store of a task as a memory access fault, and an illegal
+instruction and a breakpoint of a task as an illegal instruction fault. It shall report each
+exception taken from machine mode as a privileged fault.
+<<<
+RATIONALE: >>>
+mstatus.MPP tells the trap entry whether the exception came from user mode or machine mode
+(SPH-SHIM-033). mtval of the Hazard3 core always reads zero, so the layer does not use it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-033
+
+[REQUIREMENT]
+UID: SPH-ARCH-RV32-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-RV32
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: PMP region programming
+STATEMENT: >>>
+The architecture layer shall program each region record of the running task as one region of the
+physical memory protection unit in NAPOT mode, with the read, write and execute access of the record,
+and shall leave each other dynamic region off. It shall refuse a region record whose size is not a
+power of two of at least the granule of the unit, or whose base is not aligned to its size, and an
+image table whose region rules are not the NAPOT rules. It shall cover each hardwired region that
+gives user mode access with a dynamic region of no access, at a number above each region of a task and
+below the hardwired region, and shall give the shim core as its region slots only the dynamic regions
+below the covers.
+<<<
+RATIONALE: >>>
+In NAPOT mode a region is a power of two aligned to its size, as under PMSAv7 (SPH-SHIM-034). The
+RP2350 Hazard3 core holds eight dynamic regions with a granule of 32 bytes and no TOR mode, and three
+hardwired regions that give user mode access to the boot ROM, the peripherals and the SIO from reset;
+their configuration is read only. The lowest-numbered region that matches an access decides it, so a
+region of no access below a hardwired region closes it, and a region of a task below the cover still
+grants its peripheral, for example a doorbell window inside the SIO. The covers take three of the
+eight dynamic regions, so a task of the Hazard3 core holds at most five. A write of zero to the
+hardwired configuration bytes leaves them unchanged. On that core the read and execute bits of the
+configuration byte are swapped (erratum RP2350-E6); the layer writes the bit order of the hart that it
+serves.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-034
+- TYPE: Parent
+  VALUE: SPH-STK-010
+
+[REQUIREMENT]
+UID: SPH-ARCH-RV32-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-RV32
+ALLOCATION: HW+SW
+VERIFICATION: Inspection
+TITLE: Normal memory is not cached on RV32
+STATEMENT: >>>
+The architecture layer shall serve only a hart that holds no data cache, and shall state this
+condition in its documentation.
+<<<
+RATIONALE: >>>
+The RISC-V physical memory protection unit has no cache attribute. On a hart without a data cache,
+each shared region is coherent (SPH-SHIM-035). The Hazard3 core holds no data cache.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-035
+
+[REQUIREMENT]
+UID: SPH-ARCH-RV32-007
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-RV32
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Task entry on RV32
+STATEMENT: >>>
+When the architecture layer sets a task to its entry point, it shall set sp to the top of the stack
+region, mepc to the entry function, a0 to the start kind, ra to an address that faults, and each other
+general-purpose register to zero.
+<<<
+RATIONALE: >>>
+a0 is the first argument of the RISC-V calling convention (SPH-SHIM-036, SPH-SHIM-037). A return from
+the entry function jumps to the address of ra and gives an instruction access fault.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-036
+- TYPE: Parent
+  VALUE: SPH-SHIM-037
+
+[REQUIREMENT]
+UID: SPH-ARCH-RV32-008
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-RV32
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Stack overflow on RV32
+STATEMENT: >>>
+The architecture layer shall rely on the region plan for the stack check: the address below the base
+of the stack of each task shall be outside each region of the task, so that a push below the base is
+a store access fault.
+<<<
+RATIONALE: >>>
+RISC-V has no stack limit register. The build tool places the stack at the base of the data region of
+the task, as for ARMv7-M (SPH-SHIM-038).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-038
+
+[REQUIREMENT]
+UID: SPH-ARCH-RV32-009
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-RV32
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: A privileged fault halts on RV32
+STATEMENT: >>>
+When an exception is taken from machine mode, the trap entry shall call the halt operation, and shall
+not store a context or enter the shim core.
+<<<
+RATIONALE: >>>
+mstatus.MPP gives the origin of the exception without a memory access (SPH-SHIM-039).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-039
+
+[REQUIREMENT]
+UID: SPH-ARCH-RV32-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-RV32
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Interrupts on RV32
+STATEMENT: >>>
+The architecture layer shall enable an interrupt of the image table in the external interrupt
+controller of the hart, shall give each enabled interrupt one priority, and shall take each external
+interrupt through the trap entry with mstatus.MIE clear, so that traps do not nest. It shall find the
+pending interrupt through the controller and give it to the shim core as an interrupt trap.
+<<<
+RATIONALE: >>>
+One trap at a time is SPH-SHIM-040. The Hazard3 core holds its own external interrupt controller in
+the CSRs meiea, meipra and meinext; its interrupt numbers are the numbers of the chip, so a chip layer
+names the same alarm and doorbell interrupts on each architecture of the chip. The machine timer
+interrupt and the software interrupt stay disabled: the chip layer gives the alarm.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-040
+- TYPE: Parent
+  VALUE: SPH-SHIM-046
+
+[REQUIREMENT]
+UID: SPH-ARCH-RV32-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-RV32
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Idle on RV32
+STATEMENT: >>>
+The idle context shall execute `wfi` in a loop in machine mode, on a stack in kernel memory, with
+interrupts enabled.
+<<<
+RATIONALE: >>>
+This is SPH-SHIM-041 in the terms of the RISC-V privileged architecture.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-041
+
+[REQUIREMENT]
+UID: SPH-ARCH-RV32-012
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-RV32
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Earlier state on RV32
+STATEMENT: >>>
+Before the first trap, the architecture layer shall write mtvec with its trap entry, clear each
+interrupt enable of the external interrupt controller and mie, and set each dynamic region of the
+physical memory protection unit to off.
+<<<
+RATIONALE: >>>
+The boot ROM and an earlier image leave their own trap vector, interrupt enables and regions
+(SPH-SHIM-045).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-045
+
+[REQUIREMENT]
+UID: SPH-ARCH-RV32-013
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-RV32
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Processor operations on RV32
+STATEMENT: >>>
+The architecture layer shall give the processor operations of SPH-SHIM-047 in this way:
+
+- the vector table: write mtvec with the trap entry;
+- the caches: nothing, because the layer serves a hart with no cache;
+- the reset: no reset of its own; the operation shall enter the safe state;
+- the start of other code: write sp with the stack pointer, then jump to the first instruction;
+- the event: nothing, because the hart is woken by the chip;
+- the semihosting call: the RISC-V semihosting sequence of `slli`, `ebreak` and `srai`.
+<<<
+RATIONALE: >>>
+A RISC-V hart has no architected reset of the system or event instruction. On the RP2350 the Arm core
+0 resets the chip, and the hart is not the safety core (SPH-CHIP-RP2350-001).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-047
+- TYPE: Parent
+  VALUE: SPH-PORT-065
+
+[REQUIREMENT]
+UID: SPH-ARCH-RV32-014
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-RV32
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Coprocessors on RV32
+STATEMENT: >>>
+The architecture layer shall give a task no access to a custom CSR of the hart, and shall report an
+access of a task to a CSR of machine mode as an illegal instruction fault.
+<<<
+RATIONALE: >>>
+A CSR of machine mode is the RISC-V form of a coprocessor register (SPH-SHIM-044). User mode reaches
+no machine CSR, so the hart gives the fault.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-044
+
+[REQUIREMENT]
+UID: SPH-ARCH-RV32-015
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-RV32
+ALLOCATION: HW+SW
+VERIFICATION: Review
+TITLE: Clear a pending interrupt on RV32
+STATEMENT: >>>
+The operation that clears a pending interrupt (SPH-SHIM-056) shall change no CSR, and the
+architecture layer shall set no bit of meifa.
+<<<
+RATIONALE: >>>
+The Hazard3 interrupt controller latches nothing that software sets: meipa is read-only and follows
+the interrupt signal of each line, and only a bit of meifa makes a line pending with no signal
+(RP2350 datasheet, section 3.8.6.1.2). With no meifa bit set, the pending state of a line is the
+state of its source, which the chip layer and the device hold.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-056
+
+[REQUIREMENT]
+UID: SPH-ARCH-RV32-016
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-RV32
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The reset entry on RV32 prepares the memory first
+STATEMENT: >>>
+The entry of the RV32 layer shall use no stack. It shall call the memory preparation of the chip
+layer (SPH-PORT-095) with a jump and link, and then jump to the reset handler of the kernel image.
+<<<
+RATIONALE: >>>
+The reset handler of the kernel image can use the stack in its first instruction. An entry before it
+that touches no stack is the only point where the chip can prepare the memory of that stack.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-095
+
+[[/SECTION]]

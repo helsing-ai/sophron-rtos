@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-recorder"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+description = "Recorder application: session naming and selection, and the buffer between the producers and the medium"
+license = "Apache-2.0"
+publish = false
+
+[package.metadata.helsing]
+layer = "demonstration"
+support = 2
+profile = "baseline"
+area = "demonstration"
+role = "Recorder sessions and buffer"
+
+[lints]
+workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+# A test selects the sessions on an exFAT volume that the exFAT library mounts (DEMO-REC-001).
+hs-sophron-block-device = { path = "../../crates/lib/block-device" }
+hs-sophron-exfat = { path = "../../crates/lib/exfat" }
+hs-sophron-storage = { path = "../../crates/lib/storage" }

@@ -1,0 +1,61 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-demo-nucleo-h753zi-can"
+description = "Sophron demonstration system on the ST NUCLEO-H753ZI that runs the internal loopback self-test of the FDCAN driver and writes the results to the console"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[package.metadata.helsing]
+layer = "demonstration"
+profile = "baseline"
+support = 1
+
+[lints]
+workspace = true
+
+[dependencies]
+hs-sophron-arch-armv7m = { path = "../../crates/targets/arch/armv7m" }
+hs-sophron-chip-stm32h7x3 = { path = "../../crates/targets/chip/stm32h7x3" }
+hs-sophron-stm32h7-fdcan = { path = "../../crates/drivers/st/stm32h7-fdcan", features = ["task"] }
+embedded-io = { version = "0.7", default-features = false }
+hs-sophron-io = { path = "../../crates/lib/io" }
+hs-sophron-shim-core = { path = "../../crates/kernel/shim-core" }
+hs-sophron-supervisor = { path = "../../crates/kernel/supervisor" }
+hs-sophron-task = { path = "../../crates/kernel/task" }
+hs-sophron-task-rt = { path = "../../crates/kernel/task-rt" }
+
+[build-dependencies]
+hs-sophron-build = { path = "../../crates/tools/build" }
+
+# One kernel binary for the board (SPH-PORT-024). The console task shares its source with the first
+# NUCLEO demonstration.
+[[bin]]
+name = "kernel-nucleo-h753zi"
+path = "../nucleo-h753zi/src/kernel.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "supervisor"
+path = "src/supervisor.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "console"
+path = "../nucleo-h753zi/src/console.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "can"
+path = "src/can.rs"
+test = false
+bench = false
+doc = false

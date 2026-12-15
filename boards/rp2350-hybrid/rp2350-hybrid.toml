@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# Board family `rp2350-hybrid`: boards with an RP2350 that run core 0 on its Arm core, in Secure state,
+# and core 1 on its Hazard3 RISC-V core, in the domain that core 0 sets (SPH-PORT-067,
+# SPH-CHIP-RP2350-020). The tasks of core 0 are built for thumbv8m.main-none-eabi, and the tasks of
+# core 1 for riscv32imac-unknown-none-elf. The task code area is in the XIP window of the QSPI flash,
+# after the kernel code; the task data area is in SRAM, after the kernel data.
+instruction_set = "thumbv8m"
+float_abi = "soft"
+region_rules = "pmsav8"
+task_regions = 8
+
+[task_code]
+base = 0x10040000
+size = 0x00040000
+
+# The task data of core 0 ends at the end of SRAM3; SRAM4 to SRAM7 belong to core 1, and SRAM8 to
+# both cores (SPH-CHIP-RP2350-012).
+[task_data]
+base = 0x20010000
+size = 0x00030000
+
+[shared_data]
+base = 0x20080000
+size = 0x00001000
+
+[[core]]
+index = 1
+task_data_base = 0x20050000
+task_data_size = 0x00030000
+# Core 1 is a Hazard3 RISC-V core: NAPOT regions of the physical memory protection unit. Three of its
+# eight dynamic regions cover the hardwired user regions over the boot ROM, the peripherals and the SIO,
+# so a task holds five (SPH-ARCH-RV32-005).
+instruction_set = "riscv32imac"
+float_abi = "soft"
+region_rules = "napot"
+task_regions = 5

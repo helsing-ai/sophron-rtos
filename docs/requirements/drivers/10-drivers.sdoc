@@ -1,0 +1,1940 @@
+[DOCUMENT]
+TITLE: Sophron — Peripheral drivers
+UID: SPH-DRV-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-DRV
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: STM32H7 peripherals
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: SPI controller driver
+STATEMENT: >>>
+A driver crate shall implement the `embedded-hal` 1.0 `SpiBus` trait, for 8-bit words, on the
+serial peripheral interface of the STM32H7 family as the controller.
+<<<
+RATIONALE: >>>
+Sensors on a board share the trait, so a sensor driver is written one time. A local sensor of a
+flight controller can carry a safety function, so the driver crate has the `Safety` profile.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-030
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The SPI clock mode and divider are parameters
+STATEMENT: >>>
+The SPI driver shall take the clock mode and the clock divider as parameters.
+<<<
+RATIONALE: >>>
+Each device on a bus has its own clock mode and its own highest clock frequency.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-001
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-007
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An SPI wait is bounded
+STATEMENT: >>>
+Each wait of the SPI driver for a flag of SPI_SR shall end after a bounded number of status reads,
+and the operation shall then return the timeout error.
+<<<
+RATIONALE: >>>
+A peripheral that does not set its flag then gives an error to the task. Without the bound, the task
+waits until the end of its budget, and the kernel records a budget fault in place of the bus fault.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-001
+- TYPE: Parent
+  VALUE: SPH-PORT-030
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-008
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An SPI operation has a bounded number of status reads
+STATEMENT: >>>
+The number of status reads in one SPI operation shall not exceed a bound that the driver states as a
+function of the number of bytes of the operation.
+<<<
+RATIONALE: >>>
+The integrator sets the budget of the task from the longest operation. A bound for each wait does not
+give that time, because one operation holds many waits.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-001
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-009
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An SPI mode fault is reported
+STATEMENT: >>>
+When the peripheral sets SPI_SR.MODF during an operation, the SPI driver shall end the operation with
+an error of the kind `ModeFault`.
+<<<
+RATIONALE: >>>
+A mode fault clears SPE and MASTER (RM0433, section 50.4.7), so no byte of the operation after it is
+valid.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-001
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An SPI overrun is reported
+STATEMENT: >>>
+When the peripheral sets SPI_SR.OVR during an operation, the SPI driver shall end the operation with
+an error of the kind `Overrun`.
+<<<
+RATIONALE: >>>
+On an overrun the peripheral discards the new data and each later frame (RM0433, section 50.5.2), so
+the received bytes are not the bytes of the device.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-001
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An SPI error leaves a defined state
+STATEMENT: >>>
+When an SPI operation ends with an error, the driver shall, before it returns, leave the peripheral
+enabled as the controller with the configuration of its start, with empty FIFOs and with no error
+flag set.
+<<<
+RATIONALE: >>>
+A mode fault leaves the peripheral disabled as a target, and an overrun flag stays set until software
+clears it (RM0433, sections 50.4.7 and 50.5.2). Without a defined state, one fault makes each later
+operation fail, or makes a later operation read a byte of the failed one.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-001
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-012
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An SPI operation gives only its own bytes
+STATEMENT: >>>
+The SPI driver shall give the caller only bytes that the peripheral received during the operation of
+that call.
+<<<
+RATIONALE: >>>
+A byte that arrives after a timeout stays in the receive FIFO. If the next operation reads it, each
+later byte of that operation is one place late, and no error shows it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-001
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-013
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A failed SPI read gives no partial data
+STATEMENT: >>>
+When an SPI operation ends with an error, each byte of each read buffer of the operation shall hold
+zero.
+<<<
+RATIONALE: >>>
+A caller that uses a buffer after an error then gets a known value, not a mix of new bytes and the
+earlier content of the buffer.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-001
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-014
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The SPI CRC size stays at its reset value
+STATEMENT: >>>
+The SPI driver shall keep SPI_CFG1.CRCSIZE at its reset value of 00111 when the CRC calculation is
+disabled.
+<<<
+RATIONALE: >>>
+RM0433 section 50.11.3 needs the reset value when CRCEN is 0. ES0392 section 2.22.5 states that a
+smaller value can corrupt the last received data of a transfer with a defined size.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-001
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-015
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: No SPI start after the end of a transfer
+STATEMENT: >>>
+The SPI driver shall not set SPI_CR1.CSTART within one SCK period after an end-of-transfer event.
+<<<
+RATIONALE: >>>
+ES0392 section 2.22.2: the controller can stall when CSTART is set within one SCK period after EOT,
+when the APB clock is much faster than SCK. A transfer with no defined size (TSIZE = 0) has no EOT
+event, which is one workaround of the erratum.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-001
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-016
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The SPI is not disabled during the last clock pulse
+STATEMENT: >>>
+The SPI driver shall not clear SPI_CR1.SPE before the last SCK pulse of the frame in progress has
+ended, unless the wait for that end ended with the timeout error.
+<<<
+RATIONALE: >>>
+ES0392 section 2.22.6: a disable too soon after the last data bit truncates the outputs, for example
+the last SCK pulse, and the device can then sample a wrong last bit.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-001
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: I2C controller driver
+STATEMENT: >>>
+A driver crate shall implement the `embedded-hal` 1.0 `I2c` trait, with 7-bit addresses, on the I2C
+peripheral of the STM32H7 and the STM32U5 families as the controller.
+<<<
+RATIONALE: >>>
+Sensors on a board share the trait, so a sensor driver is written one time. A local sensor of a
+flight controller can carry a safety function, so the driver crate has the `Safety` profile. The
+two families have one design of the I2C peripheral (SPH-DRV-STM32H7-059).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-030
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-018
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The I2C timing is a parameter
+STATEMENT: >>>
+The I2C driver shall take the value of each field of I2C_TIMINGR as a parameter.
+<<<
+RATIONALE: >>>
+The timing depends on the kernel clock and the bus speed, which the board decides.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-002
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-019
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An I2C timing that does not fit is refused
+STATEMENT: >>>
+The I2C driver shall refuse a timing parameter whose value its field of I2C_TIMINGR cannot hold, and
+shall then not enable the peripheral.
+<<<
+RATIONALE: >>>
+PRESC, SCLDEL and SDADEL have four bits. A value that the driver cuts to four bits gives a different
+bus timing from the timing that the board states, with no error.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-002
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-020
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An I2C address above 0x7F is refused
+STATEMENT: >>>
+The I2C driver shall end a transaction with an error, and with no bus activity, when its address is
+above 0x7F.
+<<<
+RATIONALE: >>>
+A 7-bit address that the driver cuts to seven bits goes to a different target, for example 0x94 to
+the target at 0x14.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-002
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-021
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An I2C NACK is reported with its source
+STATEMENT: >>>
+The I2C driver shall report a target that does not acknowledge its address as the error kind
+`NoAcknowledge(Address)`, and a target that does not acknowledge a data byte as the error kind
+`NoAcknowledge(Data)`.
+<<<
+RATIONALE: >>>
+A sensor driver can then tell an absent device from a device that refuses a register.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-002
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-022
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An I2C arbitration loss is reported
+STATEMENT: >>>
+When the peripheral sets I2C_ISR.ARLO during a transaction, the I2C driver shall end the transaction
+with an error of the kind `ArbitrationLoss`.
+<<<
+RATIONALE: >>>
+On an arbitration loss the peripheral releases the lines and switches to target mode (RM0433,
+section 47.4.9), so the transaction did not complete.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-002
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-023
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A bus error flag alone does not end an I2C transfer
+STATEMENT: >>>
+The I2C driver shall clear I2C_ISR.BERR when the peripheral sets it as the controller, and shall
+not end the transaction for that flag alone.
+<<<
+RATIONALE: >>>
+ES0392 section 2.19.4: in controller mode, the peripheral can set BERR spuriously, and the transfer
+continues normally. A transaction that the driver ends in the middle of a byte can leave a target
+that holds SDA low. A real fault of the bus still ends the transaction through a NACK, an
+arbitration loss or a timeout.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-002
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-024
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An I2C wait is bounded
+STATEMENT: >>>
+Each wait of the I2C driver for a flag of I2C_ISR shall end after a bounded number of status reads,
+and the transaction shall then return the timeout error.
+<<<
+RATIONALE: >>>
+A target that holds SCL low, or a peripheral that does not set its flag, then gives an error to the
+task. Without the bound, the task waits until the end of its budget, and the kernel records a budget
+fault in place of the bus fault.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-002
+- TYPE: Parent
+  VALUE: SPH-PORT-030
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-025
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An I2C transaction has a bounded number of status reads
+STATEMENT: >>>
+The number of status reads in one I2C transaction shall not exceed a bound that the driver states as
+a function of the number of bytes and segments of the transaction.
+<<<
+RATIONALE: >>>
+The integrator sets the budget of the task from the longest transaction. A target can stretch the
+clock, so the time of a byte is not fixed. A bound for each wait does not give the time of a
+transaction, because one transaction holds many waits.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-002
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-026
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An I2C transaction is checked before it starts
+STATEMENT: >>>
+The I2C driver shall check that each segment of a transaction holds 255 bytes or fewer before it
+sends the first start condition of the transaction.
+<<<
+RATIONALE: >>>
+I2C_CR2.NBYTES has eight bits. When a later segment is refused after an earlier segment is on the
+bus, the peripheral holds SCL low and waits for the next start.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-002
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-027
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An I2C error leaves a defined state
+STATEMENT: >>>
+When an I2C transaction ends with an error, the driver shall, before it returns, leave the
+peripheral enabled with the configuration of its start, with no transfer in progress, and with no
+flag of I2C_ISR set other than TXE.
+<<<
+RATIONALE: >>>
+A flag that stays set makes each later transaction fail, and a transfer that stays in progress
+holds the bus. A software reset of the peripheral clears the flags and the state machine, and keeps
+the configuration registers (RM0433, section 47.4.6).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-002
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-028
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An I2C reset keeps PE low long enough
+STATEMENT: >>>
+When the I2C driver resets the peripheral, it shall read I2C_CR1.PE back as 0 before it sets PE to 1
+again.
+<<<
+RATIONALE: >>>
+RM0433 section 47.4.6: PE must stay low for at least three APB clock cycles. A read of the register
+after the write is the sequence that the reference manual gives.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-002
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-029
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An I2C transaction gives only its own bytes
+STATEMENT: >>>
+The I2C driver shall give the caller only bytes that the peripheral received during the transaction
+of that call.
+<<<
+RATIONALE: >>>
+A byte of an earlier transaction that the driver did not read stays in I2C_RXDR. A sensor driver that
+gets it takes an old value for a new one.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-002
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-030
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An I2C transaction starts only on a free bus
+STATEMENT: >>>
+The I2C driver shall end a transaction with an error, and with no bus activity, when I2C_ISR.BUSY is
+set before the first start condition of the transaction.
+<<<
+RATIONALE: >>>
+RM0433 section 47.4.9: the software must make sure that the bus is idle before a start, because a
+low level on a line at the start can stop the peripheral. The driver is the only controller of the
+bus, so a busy bus at that time shows a fault.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-002
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-031
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A failed I2C read gives no partial data
+STATEMENT: >>>
+When an I2C transaction ends with an error, each byte of each read buffer of the transaction shall
+hold zero.
+<<<
+RATIONALE: >>>
+A caller that uses a buffer after an error then gets a known value, not a mix of new bytes and the
+earlier content of the buffer.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-002
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-032
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The first I2C byte is ready before the start
+STATEMENT: >>>
+The I2C driver shall write the first byte of each write segment to I2C_TXDR before it sets
+I2C_CR2.START for that segment.
+<<<
+RATIONALE: >>>
+ES0392 section 2.19.9: when the first byte is not ready, and the ratio of the APB clock to the I2C
+kernel clock is between 1.5 and 3, the peripheral can miss the second byte and hold SCL low. With an
+APB clock of 120 MHz and a kernel clock of 64 MHz the ratio is 1.875.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-002
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-033
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The I2C driver enables no own address
+STATEMENT: >>>
+The I2C driver shall not enable an own address of the peripheral.
+<<<
+RATIONALE: >>>
+After an arbitration loss the peripheral is a target (RM0433, section 47.4.9). With no own address, no
+controller can address it. The errata of target mode then do not apply: ES0392 sections 2.19.6,
+2.19.8 and 2.19.10.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-002
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: SDMMC driver of the STM32H7
+STATEMENT: >>>
+A driver crate shall implement the blocking block device interface (SPH-LIB-BLK-001) for an SD card on
+the SDMMC peripheral of the STM32H7 family, with blocks of 512 bytes, through the protocol core
+(SPH-LIB-SD-001). It shall reach the registers only through a register trait, and the base address
+shall be a parameter. It shall move each block with the internal DMA of the peripheral, to and from
+a DMA buffer of the task (SPH-BLD-018), and shall transfer one block with each command. It shall
+identify the card at a bus clock of 400 kHz or less, and transfer data at 25 MHz or less, from the
+kernel clock that its configuration gives. It shall give the split-phase interface (SPH-LIB-BLK-003):
+a start sends the command and starts the data transfer, and the progress reports the end when the
+peripheral reports the end of the transfer and of the programming of the block. The driver shall
+run the card initialisation as its steps (SPH-LIB-SD-002), one step at each progress question after
+the peripheral reports the end of a command, and shall report a pause as the time after which to
+ask again, from a clock that its configuration gives. The driver shall not wait for the end of a
+data transfer, of a command of the initialisation, or of a pause. It may wait for the response to a
+command at the clock of the data transfer, which comes within 64 clock periods of the bus.
+<<<
+RATIONALE: >>>
+The internal DMA moves a block without the processor. The DMA buffer is a region that is not
+cached, so the driver needs no cache maintenance, which only privileged code can do. 25 MHz is the
+default speed of the SD specification, which each card supports without a switch of the bus mode.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-030
+- TYPE: Parent
+  VALUE: SPH-PORT-045
+- TYPE: Parent
+  VALUE: SPH-LIB-BLK-002
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Card presence
+STATEMENT: >>>
+The driver shall take from its configuration whether the board connects a card detect switch. When
+it does, the driver shall report an empty slot without a command to the card; a switch that
+connects its pin to ground shows a card. When it does not, it
+shall report an empty slot when the card does not respond to CMD0 and CMD8. It shall initialise the
+card again at the next operation after an operation fails.
+<<<
+RATIONALE: >>>
+Not each board routes the card detect switch. A card that is removed and inserted again is then
+used without a restart of the task. An empty slot is a normal state, not a fault of the task.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-003
+- TYPE: Parent
+  VALUE: SPH-LIB-EXFAT-005
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-058
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: GPIO port driver of the STM32H7
+STATEMENT: >>>
+A driver shall present a GPIO port of the STM32H7 with the port interface of the GPIO driver task
+(SPH-PORT-040), with 16 pins. To make a pin an output, it shall write the level through GPIOx_BSRR
+first, then the output type in GPIOx_OTYPER, then the output mode in GPIOx_MODER. It shall change no
+field of another pin. To drive a pin, it shall write GPIOx_BSRR only. For a pin number of 16 or
+more, it shall write no register.
+<<<
+RATIONALE: >>>
+The level is set before the pin becomes an output, so the pin never drives the other level. GPIOx_BSRR
+changes only the bits that it names, so a level change touches no other pin of the port (RM0433,
+section 11.4.7). GPIOx_OTYPER and GPIOx_MODER hold the fields of each pin of the port, so the driver
+reads, changes the field of the pin and writes back.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-040
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Independent watchdog driver of the STM32H7
+STATEMENT: >>>
+A driver shall present IWDG1 with the watchdog interface of SPH-SUP-025: arm shall start IWDG1 with
+the timeout and the earliest service time that the caller gives, at the nominal LSI frequency of
+32 kHz, and service shall reload its counter.
+<<<
+RATIONALE: >>>
+The window register of IWDG1 gives the earliest service time. The LSI frequency varies with the part,
+the temperature and the supply, so the caller leaves a margin between its service period and the
+timeout and the earliest service time.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SUP-025
+- TYPE: Parent
+  VALUE: SPH-PORT-030
+- TYPE: Parent
+  VALUE: SPH-CHIP-H7-016
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-035
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: FDCAN driver
+STATEMENT: >>>
+A driver crate shall send and receive classic CAN frames and CAN FD frames, with 11-bit and 29-bit
+identifiers, through the FDCAN1 and FDCAN2 controllers of the STM32H7 family.
+<<<
+RATIONALE: >>>
+A CAN bus carries the actuators and sensors of a vehicle, so a bus can carry a safety function. The
+two controllers share one register block, one message RAM and one clock (RM0433, section 56.4), so
+one driver serves both.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-030
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-036
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The FDCAN bit timing is computed from the kernel clock
+STATEMENT: >>>
+The FDCAN driver shall compute the nominal bit timing, and the data bit timing of CAN FD, from the
+kernel clock frequency, the bit rate and the sample point that the caller gives. It shall refuse a
+bit rate that no prescaler gives exactly from the kernel clock, with a bit of 8 to 25 time quanta for
+the nominal phase and 5 to 25 time quanta for the data phase.
+<<<
+RATIONALE: >>>
+An exact bit rate leaves the whole tolerance of the oscillator to the CAN clock tolerance. The range
+of time quanta gives the sample point a resolution of 4 % or better, and holds each field of
+FDCAN_NBTP and FDCAN_DBTP.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-035
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-037
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An FDCAN bit timing that the register cannot hold is refused
+STATEMENT: >>>
+The FDCAN driver shall refuse a bit timing with a field that FDCAN_NBTP or FDCAN_DBTP cannot hold, a
+nominal resynchronisation jump width that is not smaller than phase segment 2, or a data bit rate
+below the nominal bit rate, and shall then make no register access.
+<<<
+RATIONALE: >>>
+RM0433, sections 56.5.3 and 56.5.7: NSJW must be smaller than NTSEG2, and the data bit rate must be
+at least the nominal bit rate. A value that the driver cuts to its field gives a different bit rate
+from the rate that the caller states, with no error.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-035
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-038
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The FDCAN message RAM layout stays in its range
+STATEMENT: >>>
+The FDCAN driver shall place the filters, Rx FIFO 0 and the Tx FIFO of an instance inside the range
+of message RAM words that the caller gives for that instance, with no overlap, and shall refuse a
+configuration that does not fit, before any register access.
+<<<
+RATIONALE: >>>
+RM0433, section 56.4.3: the controller does not check the message RAM configuration, and a section
+that overlaps another falsifies or loses data. The controller is a bus master into the message RAM,
+so the memory protection unit cannot stop it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-035
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-039
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The FDCAN configuration change follows the reference sequence
+STATEMENT: >>>
+The FDCAN driver shall write a protected configuration register only after it read CCCR.INIT as 1
+and then CCCR.CCE as 1, and shall read back each value that it writes to CCCR.INIT before it writes
+another value to it.
+<<<
+RATIONALE: >>>
+RM0433, sections 56.4.1 and 56.5.6: the protected registers are writable only while INIT and CCE are
+set. INIT crosses from the APB clock to the kernel clock, so a new value can be lost until the old
+one is accepted.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-035
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-040
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The FDCAN configuration is read back before the node joins the bus
+STATEMENT: >>>
+After the FDCAN driver writes the configuration of an instance, it shall read back each protected
+register and each filter element that it wrote, and shall clear CCCR.INIT only when each value is
+equal. When a value differs, start shall end with an error.
+<<<
+RATIONALE: >>>
+A write that the controller did not take, for example because CCE was not set, leaves a node on the
+bus with a configuration that nobody chose.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-035
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-041
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The FDCAN configuration can be checked at any time
+STATEMENT: >>>
+The FDCAN driver shall give a function that reads back each protected register and each filter
+element of an instance and compares them with the configuration of its start, with no change of
+the controller state.
+<<<
+RATIONALE: >>>
+UM2331, CAN_SM_0, ranks the periodic read-back of the FDCAN configuration registers as highly
+recommended. The message RAM has no ECC (RM0433, section 56.4), so the read-back also covers the
+filter elements. The caller decides the period.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-035
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-042
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: FDCAN frames that match no filter are rejected
+STATEMENT: >>>
+The FDCAN driver shall store in Rx FIFO 0 only the received data frames that match a filter of the
+configuration, and shall reject each frame that matches no filter and each remote frame.
+<<<
+RATIONALE: >>>
+An owner that states its filters gets only the frames that it expects. No Sophron protocol uses a
+remote frame. A filter with a mask of zero accepts each identifier of its kind.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-035
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-043
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: FDCAN frames go out through a Tx FIFO only
+STATEMENT: >>>
+The FDCAN driver shall transmit each frame through a Tx FIFO, with no dedicated Tx buffer, and shall
+refuse a frame when the Tx FIFO is full, with no write to the message RAM.
+<<<
+RATIONALE: >>>
+ES0392, section 2.24.4: with dedicated Tx buffers and a Tx FIFO, two frames of the FIFO can go out
+in the wrong order; a Tx FIFO alone is a workaround. A Tx FIFO also keeps the order of frames with
+one identifier, which a transfer of several frames needs.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-035
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-044
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An FDCAN node that is off the bus does not take a frame
+STATEMENT: >>>
+The FDCAN driver shall refuse a frame for transmission, with no write to the message RAM, when it
+reads CCCR.INIT as 1.
+<<<
+RATIONALE: >>>
+The controller sets INIT at bus-off (RM0433, section 56.5.13), and the safe state sets it. A frame
+that the driver queues while INIT is set goes out later, when nobody expects it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-035
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-045
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: FDCAN frames are received in order and acknowledged
+STATEMENT: >>>
+The FDCAN driver shall read each received frame from the element of Rx FIFO 0 at the get index, in
+blocking mode, and then write that index to RXF0A. It shall refuse a get index outside the FIFO,
+with no read of the message RAM.
+<<<
+RATIONALE: >>>
+RM0433, sections 56.4.3 and 56.4.4: in blocking mode the controller does not write the element at
+the get index until it is acknowledged, and the controller does not check the acknowledge index. A
+get index outside the FIFO shows a fault of the controller or of its configuration.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-035
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-046
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An FDCAN frame has a length that its format can hold
+STATEMENT: >>>
+The FDCAN driver shall accept a classic frame of 0 to 8 bytes, and a CAN FD frame of 0 to 8, 12, 16,
+20, 24, 32, 48 or 64 bytes, and shall refuse a CAN FD frame when the instance is configured for
+classic CAN.
+<<<
+RATIONALE: >>>
+RM0433, table 489: the data length code of CAN FD codes only these lengths. With FDOE = 0 the
+controller sends an FD frame in classic format (RM0433, section 56.4.1), which is a different frame
+from the frame of the caller.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-035
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-047
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A received FDCAN frame gives only its own bytes
+STATEMENT: >>>
+Each data byte of a frame that the FDCAN driver gives the caller after the length of the frame shall
+hold zero.
+<<<
+RATIONALE: >>>
+A caller that reads past the length then gets a known value, not bytes of an earlier frame in the
+element.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-035
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-056
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A received CAN FD frame on a classic instance is refused
+STATEMENT: >>>
+When the instance is configured for classic CAN, the FDCAN driver shall refuse a received element
+that marks a CAN FD frame, acknowledge it, and give the caller no frame. The driver shall read no
+message RAM word outside the element size of classic CAN for that element.
+<<<
+RATIONALE: >>>
+With FDOE = 0 the controller does not receive a CAN FD frame (RM0433, section 56.4.1), and an element
+of classic CAN holds 8 data bytes. An element that marks a CAN FD frame then shows a fault of the
+controller or of the message RAM, and a data length code above 8 bytes would read words of the next
+element. The acknowledge frees the element, so that the FIFO does not stop at it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-035
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-048
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The FDCAN driver avoids the errata of its modes
+STATEMENT: >>>
+The FDCAN driver shall keep CCCR.EFBI, CCCR.DAR and CCCR.CSR at 0.
+<<<
+RATIONALE: >>>
+ES0392, section 2.24.3: edge filtering can desynchronise the controller. ES0392, section 2.24.5: in
+DAR mode a transmission can fail at an arbitration loss. With CSR set, a write to INIT has no effect
+(RM0433, section 56.4.1), and the safe state stops the controller with INIT.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-035
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-049
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The FDCAN error state is reported
+STATEMENT: >>>
+The FDCAN driver shall give a health function that reads the transmit and receive error counters,
+the error passive, error warning and bus-off states, the last error codes of both phases, the error
+logging counter and the error flags of FDCAN_IR, and then clears the error flags that it read.
+<<<
+RATIONALE: >>>
+UM2331, CAN_SM_1: the protocol error signals detect abnormal conditions of the network. A read of
+FDCAN_PSR and of FDCAN_ECR changes the last error codes and the logging counter (RM0433, sections
+56.5.12 and 56.5.13), so one function reads them.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-035
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-050
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: FDCAN bus-off recovery starts only on request
+STATEMENT: >>>
+The FDCAN driver shall clear CCCR.INIT after a bus-off only in a recovery function that the owner
+calls, and only when it reads FDCAN_PSR.BO as 1. Recovery shall keep the configuration.
+<<<
+RATIONALE: >>>
+RM0433, section 56.5.13: after INIT is cleared the controller waits for 129 sequences of 11 recessive
+bits. A node that recovers by itself can disturb the bus again and again. The owner decides the
+recovery policy.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-035
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-051
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An FDCAN wait is bounded
+STATEMENT: >>>
+Each wait of the FDCAN driver for a status shall end after a bounded number of status reads, and the
+operation shall then end with the timeout error.
+<<<
+RATIONALE: >>>
+A controller with no kernel clock does not accept INIT. Without the bound, the task waits until the
+end of its budget, and the kernel records a budget fault in place of the clock fault.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-035
+- TYPE: Parent
+  VALUE: SPH-PORT-030
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-052
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An FDCAN operation has a bounded number of status reads
+STATEMENT: >>>
+The number of status reads in each operation of the FDCAN driver shall not exceed a bound that the
+driver states for the operation.
+<<<
+RATIONALE: >>>
+The integrator sets the budget of the task from the longest operation.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-035
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-053
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An FDCAN error leaves the node off the bus
+STATEMENT: >>>
+When start, the self-test or recovery ends with an error other than a self-test result, the FDCAN
+driver shall, before it returns, write CCCR.INIT to 1 with CCE, TEST and MON at 0, and wait for INIT
+to read 1.
+<<<
+RATIONALE: >>>
+INIT stops the transfers and holds FDCAN_TX recessive (RM0433, section 56.4.1). A node whose
+configuration is in doubt then cannot disturb the bus. The owner starts the instance again.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-035
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-054
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The FDCAN self-test sends a frame through the internal loopback
+STATEMENT: >>>
+The FDCAN driver shall give a self-test function that sets the internal loopback mode (TEST.LBCK and
+CCCR.MON), reads back TEST.LBCK, CCCR.TEST and CCCR.MON as 1 before it transmits a frame of the
+caller, compares the frame in Rx FIFO 0 with it, and then puts
+back the configuration of its start, read back as equal. It shall report a frame that does not
+arrive and a frame that differs, each as its own result. Each pending frame of both FIFOs is lost.
+<<<
+RATIONALE: >>>
+RM0433, section 56.4.1: the internal loopback is a hot self-test that keeps FDCAN_TX recessive and
+ignores the acknowledge. The node is off the bus for the test, so it is a start-up or on-demand
+test, not a continuous one. A frame that a filter rejects tests the filter.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-035
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-055
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The FDCAN message RAM watchdog runs
+STATEMENT: >>>
+The FDCAN driver shall enable the message RAM watchdog with FDCAN_RWD.WDC = 0xFF, and report its
+flag FDCAN_IR.WDI through the health function.
+<<<
+RATIONALE: >>>
+RM0433, section 56.5.5: the watchdog detects a message RAM that does not answer. It is the only
+hardware check of the message RAM.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-035
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-057
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Configuration read-back of the SPI and I2C drivers
+STATEMENT: >>>
+The health value of the SPI driver shall state whether `SPI_CFG1` and `SPI_CFG2` equal the values of
+its start, and that of the I2C driver whether `I2C_TIMINGR` and `I2C_CR1` do.
+<<<
+RATIONALE: >>>
+A configuration register that changes by a fault changes the bus timing or the mode without an
+error flag. UM2331 lists the periodic read-back of the configuration as a safety mechanism of SPI
+and I2C.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-089
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32H7-059
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test, Analysis
+TITLE: The I2C driver on the STM32U5
+STATEMENT: >>>
+The I2C driver shall serve the I2C peripheral of the STM32U5 with the registers, the bits and the
+sequences of SPH-DRV-STM32H7-018 to SPH-DRV-STM32H7-033 and SPH-DRV-STM32H7-057, and shall not write
+I2C_AUTOCR.
+<<<
+RATIONALE: >>>
+RM0456 section 65.9 gives the registers I2C_CR1 to I2C_TXDR at the offsets and with the bits of
+RM0433 section 47.7. The STM32U5 adds I2C_AUTOCR at offset 0x2C for the autonomous mode, which its
+reset value keeps off. RM0456 section 65.4.6 gives the reset of SPH-DRV-STM32H7-028. ES0499 section
+2.20.2 is the spurious bus error of SPH-DRV-STM32H7-023. ES0499 section 2.20.3 applies to target mode
+only, which SPH-DRV-STM32H7-033 excludes. ES0499 section 2.20.1 sets a lowest kernel clock, which is
+a duty of the chip layer.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-002
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Synopsys DWC2 USB core
+
+[REQUIREMENT]
+UID: SPH-DRV-DWC2-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: USB device controller driver
+STATEMENT: >>>
+A driver crate shall implement the `UsbBus` trait of `usb-device` 0.3, in device mode at full speed,
+on the Synopsys DWC2 USB OTG core, with control, bulk and interrupt endpoints. It shall reach the
+registers only through a register trait, and shall hold no detail of one chip family. The size of
+the FIFO RAM and the number of endpoints shall be parameters. The driver shall select the full-speed
+transceiver before the soft reset of the core.
+
+The driver shall take from its configuration whether the board connects VBUS to the VBUS sensing
+input of the core. When it does not, the driver shall hold the device session valid. When it does,
+the driver shall connect the device only while VBUS is valid, and shall report the end of a session
+to the stack.
+<<<
+RATIONALE: >>>
+Many chip families use the same core, so the driver is written one time. USB is a debug and
+maintenance path, not a safety path, so this is a QM crate. The soft reset of the core completes only
+when the clock of the selected transceiver runs. Without VBUS sensing the core needs a forced
+B-device session; else it does not enable the D+ pull-up and the host does not see the device. With
+VBUS sensing the core removes the pull-up when the cable is removed. The `UsbBus` trait has no event
+for the loss of VBUS, so the driver reports a suspend, and the device takes no data until the next
+bus reset.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-030
+
+[REQUIREMENT]
+UID: SPH-DRV-PL022-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A PL022 transfer keeps its FIFO filled
+STATEMENT: >>>
+In a transfer of more than one byte, the PL022 driver shall keep up to 8 bytes in flight: it shall
+write a byte to the transmit FIFO while the FIFO is not full and fewer than 8 bytes wait for their
+answer, and it shall read each byte that arrives. It shall give the bytes in the order of the bus.
+<<<
+RATIONALE: >>>
+The PL022 has a transmit FIFO and a receive FIFO of 8 frames each (Arm PrimeCell PL022 Technical
+Reference Manual). A driver that waits for the answer to each byte before it writes the next leaves
+the bus idle between bytes, so a block of 512 bytes takes much longer than its bits. The bound of 8
+keeps the receive FIFO from an overrun.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-PL022-001
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Raspberry Pi RP2350 USB controller
+
+[REQUIREMENT]
+UID: SPH-DRV-RPUSB-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: RP2350 USB device controller driver
+STATEMENT: >>>
+A driver crate shall implement the `UsbBus` trait of `usb-device` 0.3, in device mode at full speed,
+on the USB controller of the RP2350, with control, bulk and interrupt endpoints. It shall place the
+buffer of each endpoint in the dual-port RAM of the controller, and shall reach the registers and
+the dual-port RAM only through a register trait.
+
+The driver shall take from its configuration whether the board connects VBUS to a VBUS detect
+input. When it does not, the driver shall hold the VBUS detect of the controller valid through its
+override.
+<<<
+RATIONALE: >>>
+The RP2350 USB controller is not a DWC2 core: it has its own registers and moves each packet
+through a buffer in its dual-port RAM (RP2350 datasheet, section 12.7). USB is a maintenance path,
+not a safety path, so this is a QM crate. Without a valid VBUS detect the controller does not
+connect the D+ pull-up, and the host does not see the device.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-030
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: USB device stack
+
+[REQUIREMENT]
+UID: SPH-DRV-USB-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: USB serial class
+STATEMENT: >>>
+The system shall present a USB CDC-ACM serial port through a class crate for `usb-device` 0.3. The
+class crate shall depend on no `embedded-hal` 0.2 crate and on no `nb` crate.
+<<<
+RATIONALE: >>>
+One version of each `embedded-hal` crate in the tree keeps the dependency list short. The upstream
+class crate depends on the old version, so the system vendors it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-DWC2-001
+
+[REQUIREMENT]
+UID: SPH-DRV-USB-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: No reachable panic in the USB stack
+STATEMENT: >>>
+The USB device stack, the USB serial class, the DWC2 driver and the RP2350 USB driver shall hold no reachable panic: no
+`panic!`, `unwrap`, `expect`, index, slice, overflow or failed borrow that can panic. The task image
+of the USB task in a release build shall call no function of `core::panicking`.
+<<<
+RATIONALE: >>>
+A panic path reaches `core::fmt`, which the coding standard does not permit. It also gives the stack
+check a call graph with no bound. The task image is the evidence (HA-PANIC-EVIDENCE). The release
+build is the qualified build. A debug build keeps the debug assertions of the compiler and of the
+libraries, which panic into the safe state when an assumption is false (SPH-DBG-001).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-DWC2-001
+- TYPE: Parent
+  VALUE: SPH-DRV-USB-001
+- TYPE: Parent
+  VALUE: SPH-DRV-RPUSB-001
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Arm PrimeCell PL022
+
+[REQUIREMENT]
+UID: SPH-DRV-PL022-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: PL022 SPI controller driver
+STATEMENT: >>>
+A driver crate shall implement the `embedded-hal` 1.0 `SpiBus` trait, for 8-bit words, on the Arm
+PrimeCell PL022 synchronous serial port as the controller. The clock mode and the clock divider
+shall be parameters, and the driver shall reach the registers only through a register trait.
+<<<
+RATIONALE: >>>
+The PL022 is on the RP2350 and on other chips, so the driver serves each of them (SPH-PORT-030).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-030
+
+[REQUIREMENT]
+UID: SPH-DRV-PL022-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A PL022 wait is bounded
+STATEMENT: >>>
+Each wait of the PL022 driver for a status of the peripheral shall end after a bounded number of
+status reads, and the operation shall then return an error.
+<<<
+RATIONALE: >>>
+A device that does not respond then gives an error to the task, not a budget fault (SPH-PORT-039).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-039
+- TYPE: Parent
+  VALUE: SPH-DRV-PL022-001
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: NXP LPUART
+
+[REQUIREMENT]
+UID: SPH-DRV-LPUART-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: LPUART driver
+STATEMENT: >>>
+A driver crate shall implement the `embedded-io` `Write`, `Read` and `ReadReady` traits on the NXP
+LPUART, with 8 data bits, no parity and one stop bit. The oversampling ratio and the baud divider
+shall be parameters, and the driver shall reach the registers only through a register trait. The
+driver shall let its owner enable the receive interrupt, so that a task can wait for received bytes
+on its interrupt.
+<<<
+RATIONALE: >>>
+The LPUART is on the S32K3 and on other NXP chips, so the driver serves each of them (SPH-PORT-030).
+A console both sends and receives. A task that waits on the interrupt spends no budget on a wait.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-030
+
+[REQUIREMENT]
+UID: SPH-DRV-LPUART-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An LPUART wait is bounded
+STATEMENT: >>>
+Each wait of the LPUART driver for an empty transmit buffer or for a received byte shall end after a
+bounded number of status reads, and the operation shall then return an error.
+<<<
+RATIONALE: >>>
+A transmitter that does not run, or a line with no data, then gives an error to the task, not a
+budget fault (SPH-PORT-039).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-039
+- TYPE: Parent
+  VALUE: SPH-DRV-LPUART-001
+
+[REQUIREMENT]
+UID: SPH-DRV-LPUART-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: LPUART receive errors are reported
+STATEMENT: >>>
+When the LPUART reports a receiver overrun, a framing error, noise or a parity error, the read shall
+return an error that names the condition, and the driver shall clear the flag of the condition, so
+that the next read can receive.
+<<<
+RATIONALE: >>>
+A lost or a corrupt byte that the driver hides gives the task wrong data with no sign. An overrun
+flag that stays set stops the receiver.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-LPUART-001
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Synopsys DWC Ethernet QoS
+
+[REQUIREMENT]
+UID: SPH-DRV-EQOS-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Ethernet MAC driver
+STATEMENT: >>>
+A driver crate shall send and receive Ethernet frames on the Synopsys DWC Ethernet QoS MAC through
+its DMA, and shall reach the registers only through a register trait. It shall hold no detail of one
+chip family.
+<<<
+RATIONALE: >>>
+Several chip families hold the same MAC, so the driver is written one time. The network is not a
+safety path, so this is a QM crate.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-033
+
+[REQUIREMENT]
+UID: SPH-DRV-EQOS-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Descriptors in the DMA buffer
+STATEMENT: >>>
+The driver shall place each descriptor and each frame buffer in the one DMA buffer that it receives,
+and shall give the DMA no address outside that buffer.
+<<<
+RATIONALE: >>>
+The build tool makes the DMA buffer a region that is not cached (SPH-BLD-018). An address outside it
+lets the DMA of the MAC write memory of another task.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-EQOS-001
+- TYPE: Parent
+  VALUE: SPH-BLD-018
+
+[REQUIREMENT]
+UID: SPH-DRV-EQOS-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Descriptor hand-over
+STATEMENT: >>>
+The driver shall write the `OWN` bit of a descriptor after each other word of the descriptor, and
+shall execute a memory barrier between that write and the next write of a tail pointer.
+<<<
+RATIONALE: >>>
+Memory that is not cached can still wait in the write buffer of the processor. The DMA reads a
+descriptor when the tail pointer moves. Without the order and the barrier, the DMA can read an old
+word and send a frame late, or stop.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-EQOS-001
+
+[REQUIREMENT]
+UID: SPH-DRV-EQOS-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: DMA arbitration
+STATEMENT: >>>
+The driver shall set fixed priority with RX first (`DMA_Mode.DA` = 1, `TXPR` = 0), and
+store-and-forward for TX and RX.
+<<<
+RATIONALE: >>>
+ES0392, erratum 2.26.14: the weighted round-robin weights of the TX and RX DMA are wrong on the
+STM32H7. Fixed priority and store-and-forward are valid settings of the IP on each chip, so the
+driver uses them on each chip.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-EQOS-001
+
+[REQUIREMENT]
+UID: SPH-DRV-EQOS-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: No ARP offload
+STATEMENT: >>>
+The driver shall not enable the ARP offload of the MAC.
+<<<
+RATIONALE: >>>
+ES0392, erratum 2.26.21: the ARP offload compares the target address with its bytes in the wrong
+order on the STM32H7. The network stack answers ARP, so the setting costs nothing on another chip.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-EQOS-001
+
+[REQUIREMENT]
+UID: SPH-DRV-EQOS-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Bounded waits of the MAC
+STATEMENT: >>>
+Each wait of the driver for `DMA_Mode.SWR` and for `MAC_MDIO_Address.MB` shall end after a bounded
+number of reads, and the operation shall return an error (SPH-PORT-039).
+<<<
+RATIONALE: >>>
+The software reset ends only when each clock from the PHY runs (RM0433, section 58.9.1). A missing
+reference clock then gives an error, not a wait until the end of the budget.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-039
+- TYPE: Parent
+  VALUE: SPH-DRV-EQOS-001
+
+[REQUIREMENT]
+UID: SPH-DRV-EQOS-007
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Received frames with an error
+STATEMENT: >>>
+The driver shall give the owner no frame whose last descriptor reports an error or that spans more
+than one descriptor, and shall return each such descriptor to the DMA.
+<<<
+RATIONALE: >>>
+A frame with an error holds wrong bytes. Each receive buffer holds a frame of the largest size, so a
+frame that spans two descriptors is longer than an Ethernet frame. A descriptor that the driver keeps
+stops the receive ring.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-EQOS-001
+
+[REQUIREMENT]
+UID: SPH-DRV-EQOS-008
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Fatal bus error
+STATEMENT: >>>
+The driver shall report a fatal bus error of the DMA as an error, and shall send and receive no frame
+after it.
+<<<
+RATIONALE: >>>
+ES0392, errata 2.26.12 and 2.26.13: the DMA does not recover after a bus error. Only a reset of the
+MAC recovers it, which a restart of the owner gives (SPH-SUP-011).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-EQOS-001
+
+[REQUIREMENT]
+UID: SPH-DRV-EQOS-009
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Halves of the frame interface
+STATEMENT: >>>
+The driver shall give its receive path and its transmit path as two parts that the owner can borrow
+at the same time.
+<<<
+RATIONALE: >>>
+A network stack can hold a receive token and a transmit token at the same time, for example to
+answer a frame. Two disjoint parts give that without a run-time borrow check, which has a panic
+path.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-EQOS-001
+
+[REQUIREMENT]
+UID: SPH-DRV-EQOS-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: MDIO access
+STATEMENT: >>>
+The driver shall read and write a Clause 22 register of a PHY at an address that the caller gives,
+with an MDC divider that it computes from the bus clock in its configuration.
+<<<
+RATIONALE: >>>
+IEEE 802.3, clause 22.2.2.13, limits MDC to 2.5 MHz. The divider depends on the bus clock, which is
+a fact of the chip, not of the driver.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-EQOS-001
+
+[REQUIREMENT]
+UID: SPH-DRV-EQOS-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Configuration of the IP from its feature registers
+STATEMENT: >>>
+The driver shall take the gigabit support, the number of queues and the FIFO sizes of the MAC from
+`MAC_HW_Feature0`, `MAC_HW_Feature1` and `MAC_HW_Feature2`.
+<<<
+RATIONALE: >>>
+Each chip configures the IP differently: the STM32H753 has no gigabit support, one queue and FIFOs
+of 2048 bytes; the S32K358 has gigabit support, three queues and FIFOs of 16384 bytes. The feature
+registers state the configuration, so the driver holds no fact of a chip.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-EQOS-001
+
+[REQUIREMENT]
+UID: SPH-DRV-EQOS-012
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Port select of a MAC with gigabit support
+STATEMENT: >>>
+When the MAC supports 1000 Mbit/s, the driver shall set `MAC_Configuration.PS` for a link at
+10 Mbit/s or 100 Mbit/s. When the MAC does not support 1000 Mbit/s, the driver shall keep the bit
+clear.
+<<<
+RATIONALE: >>>
+`PS` resets to 0, which selects 1000 Mbit/s, on a MAC with gigabit support. On a MAC without it the
+bit is reserved.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-EQOS-001
+
+[REQUIREMENT]
+UID: SPH-DRV-EQOS-013
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Queue 0 of a MAC with more than one queue
+STATEMENT: >>>
+When the MAC has more than one transmit queue, the driver shall enable transmit queue 0 and give it
+the whole transmit FIFO. When the MAC has more than one receive queue, the driver shall enable
+receive queue 0 for generic traffic and give it the whole receive FIFO.
+<<<
+RATIONALE: >>>
+With more than one queue, each queue is off after reset and holds 256 bytes. Store-and-forward
+needs a queue that holds a whole frame. With one queue, the fields are read-only and hold the whole
+FIFO.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-EQOS-001
+
+[REQUIREMENT]
+UID: SPH-DRV-EQOS-014
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Fixed bursts of the DMA
+STATEMENT: >>>
+The driver shall set fixed-length bursts and address-aligned beats in `DMA_SysBus_Mode`.
+<<<
+RATIONALE: >>>
+A burst of fixed length keeps the bus share of the MAC bounded against the other bus masters. NXP
+recommends it for a system with more than one bus master (S32K3 reference manual, section 76.1).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-EQOS-001
+
+[REQUIREMENT]
+UID: SPH-DRV-EQOS-015
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: No counter interrupt
+STATEMENT: >>>
+The driver shall mask each interrupt of the management counters of the MAC.
+<<<
+RATIONALE: >>>
+A counter interrupt raises the common interrupt of the MAC, and the driver does not read the
+counters, so the interrupt does not clear. The S32K358 has 26 receive and 26 transmit counter
+interrupts; the STM32H753 has fewer, at other bit positions.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-EQOS-001
+
+[REQUIREMENT]
+UID: SPH-DRV-EQOS-016
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Alignment of the DMA buffer
+STATEMENT: >>>
+The driver shall refuse a DMA buffer whose address is not a multiple of 8.
+<<<
+RATIONALE: >>>
+On a 64-bit data bus the DMA ignores bits 2:0 of a descriptor list address and of a tail pointer.
+A multiple of 8 holds on a 32-bit bus too.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-EQOS-002
+
+[REQUIREMENT]
+UID: SPH-DRV-EQOS-017
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The link of the configuration
+STATEMENT: >>>
+The driver shall start the MAC with the speed and the duplex that its configuration gives.
+<<<
+RATIONALE: >>>
+The speed and the duplex are facts of the board: the chip layer sets the clocks of the MAC for
+them, and the PHY advertises them. A MAC that starts at another speed drops frames until the PHY
+reports the link.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-EQOS-001
+
+[[/SECTION]]

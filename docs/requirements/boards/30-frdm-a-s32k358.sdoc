@@ -1,0 +1,218 @@
+[DOCUMENT]
+TITLE: Sophron — NXP FRDM-A-S32K358
+UID: BOARD-FRDM-S32K3-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: BOARD-FRDM-S32K3
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: FRDM-A-S32K358
+
+[REQUIREMENT]
+UID: BOARD-FRDM-S32K3-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOARD-FRDM-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test, Inspection
+TITLE: Image placement on the FRDM-A-S32K358
+STATEMENT: >>>
+The kernel image of the NXP FRDM-A-S32K358 shall start at address 0x00400000, the base of the
+program flash, with its image header there. The task images shall be in the program flash above the
+kernel image and below 0x00BD4000. The kernel data shall be in the DTCM at 0x20000000, and the task
+data in the SRAM from 0x20400000.
+<<<
+RATIONALE: >>>
+The boot ROM looks for the image header first at 0x00400000 (SPH-CHIP-S32K3-002). The program
+flash from 0x00BD4000 is for the firmware of the security engine, when it is installed.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+
+[REQUIREMENT]
+UID: BOARD-FRDM-S32K3-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOARD-FRDM-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The oscillator and the serial port of the FRDM-A-S32K358
+STATEMENT: >>>
+The board declaration shall state an external oscillator of 16 MHz in crystal mode. It shall
+declare LPUART6, with RX on PTA15 and TX on PTA16, which the on-board debug probe gives to the host
+as a serial port.
+<<<
+RATIONALE: >>>
+The board has a 16 MHz crystal and routes LPUART6 to the on-board OpenSDA probe (FRDM-A-S32K358
+user manual, Table 1).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+
+[REQUIREMENT]
+UID: BOARD-FRDM-S32K3-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOARD-FRDM-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test, Inspection
+TITLE: The user LEDs of the FRDM-A-S32K358
+STATEMENT: >>>
+The board declaration shall name the red, green and blue outputs of the RGB LED `userled_0` (D16:
+PTG29, PTG30 and PTG31) and of the RGB LED `userled_1` (D22: PTF21, PTF22 and PTF23) as controlled
+pins, each low.
+<<<
+RATIONALE: >>>
+The board has no actuator output. Each LED output is active high, so a bench test sees that the
+safe state drives each controlled pin to its inactive level (SPH-PORT-054).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-054
+
+[REQUIREMENT]
+UID: BOARD-FRDM-S32K3-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOARD-FRDM-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Inspection
+TITLE: The debug port of the FRDM-A-S32K358
+STATEMENT: >>>
+A debug build of the board shall keep the debug port open, and shall not write the lifecycle
+configuration or the one-time programmable area of the chip.
+<<<
+RATIONALE: >>>
+The debug port is the bench interface for the hardware tests. A write to the lifecycle or the
+one-time programmable area cannot be undone, and can close the debug port.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+- TYPE: Parent
+  VALUE: SPH-DBG-001
+
+[REQUIREMENT]
+UID: BOARD-FRDM-S32K3-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: BOARD-FRDM-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The user switches of the FRDM-A-S32K358
+STATEMENT: >>>
+The board declaration shall name the switch `user0` (SW2 on PTH1) and the switch `user1` (SW3 on
+PTH3) as inputs that a task can own.
+<<<
+RATIONALE: >>>
+A switch gives a bench test an input event with no other instrument.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+
+[REQUIREMENT]
+UID: BOARD-FRDM-S32K3-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: BOARD-FRDM-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The Ethernet MAC of the FRDM-A-S32K358
+STATEMENT: >>>
+The board declaration shall declare `eth` at 0x4048_4000 with 0x2000 bytes, interrupt 224 and its
+own bus master, and the board family shall name the bus master `eth`.
+<<<
+RATIONALE: >>>
+An access above 8 KiB of the GMAC gives a transfer error (S32K3 reference manual, section 76.1).
+Interrupt 224 is the common interrupt of the GMAC. One name for the peripheral and its bus master
+binds the DMA buffer and the network address to the owner of `eth` (SPH-PORT-045, SPH-BLD-043).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+- TYPE: Parent
+  VALUE: SPH-PORT-045
+
+[REQUIREMENT]
+UID: BOARD-FRDM-S32K3-007
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: BOARD-FRDM-S32K3
+ALLOCATION: HW
+VERIFICATION: Test
+TITLE: The PHY of the FRDM-A-S32K358
+STATEMENT: >>>
+The board shall connect a KSZ8091RNDIA at MDIO address 0 in RMII 50 MHz clock mode, with the 50 MHz
+reference clock on PTC19.
+<<<
+RATIONALE: >>>
+The `PHYAD` straps are pulled down. The RND variant takes its 50 MHz clock on `XI` and does not
+drive `REF_CLK`. The PHY interrupt does not reach the MCU, so the network task reads the link over
+MDIO. The PHY at address 0 reads the identity 0x0022, 0x1561, and a switch of MC_CGM mux 7 to PTC19
+succeeds while the MCU does not drive the pin.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+
+[REQUIREMENT]
+UID: BOARD-FRDM-S32K3-008
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: BOARD-FRDM-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The link of the FRDM-A-S32K358
+STATEMENT: >>>
+The board declaration shall state the link of `eth` as 100 Mbit/s, full duplex.
+<<<
+RATIONALE: >>>
+The host adapter and the NUCLEO-H753ZI use 100BASE-TX full duplex, so one switch serves the boards
+and the host at one speed. The chip layer sets the RMII clocks from the link (SPH-CHIP-S32K3-019).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-084
+
+[REQUIREMENT]
+UID: BOARD-FRDM-S32K3-009
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOARD-FRDM-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test, Inspection
+TITLE: The EOUT pads of the FRDM-A-S32K358
+STATEMENT: >>>
+The board declaration shall name PTE15 as the fault pin of EOUT0 and PTE16 as the fault pin of EOUT1.
+<<<
+RATIONALE: >>>
+The board connects FCCU_ERR0 on PTE15 and FCCU_ERR1 on PTE16 to the FCCU1 and FCCU2 inputs of the
+FS26 system basis chip (FRDM-A-S32K358 user manual, Table 7). As delivered, the FS26 starts in its
+debug mode, which disables its watchdog and its other safety features. The board meets the
+application condition of the reaction to EOUT (SPH-AC-094) only after the change of the board to the
+normal mode of the FS26 (FRDM-A-S32K358 user manual, Table 8).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-050
+
+[[/SECTION]]

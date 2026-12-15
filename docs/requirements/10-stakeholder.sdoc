@@ -1,0 +1,810 @@
+[DOCUMENT]
+TITLE: Sophron — High-Level Requirements
+UID: SPH-STAKEHOLDER
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-STK
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Static system
+
+[REQUIREMENT]
+UID: SPH-STK-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SYSTEM
+ALLOCATION: SW
+VERIFICATION: Review, Test
+TITLE: The system configuration is fixed at build time
+STATEMENT: >>>
+The set of tasks, their priorities, their memory, their cells and rings, their interrupts, their
+peripherals and their communication permissions shall be fixed by one manifest at build time.
+Sophron shall provide no operation that creates a task, allocates memory or grants a permission at
+run time.
+<<<
+RATIONALE: >>>
+A configuration that cannot change at run time can be analysed completely before flight. The
+schedulability, isolation and resource arguments then apply to the system that runs, not to one
+of its possible states.
+A configuration that is fixed at build time is the complete security policy, with no default grant
+and no way to change it at run time (CC FMT_MSA.3, FMT_SMF.1; IEC 62443-4-2 CR 7.7).
+<<<
+
+[REQUIREMENT]
+UID: SPH-STK-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SYSTEM
+ALLOCATION: SW
+VERIFICATION: Review, Analysis
+TITLE: No dynamic memory
+STATEMENT: >>>
+The kernel, the cell library and the system task shall use no heap. All of their memory shall be
+statically allocated.
+<<<
+RATIONALE: >>>
+Heap exhaustion and fragmentation are failure modes with no bound that a static analysis can give.
+Static allocation removes them.
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Freedom from interference
+
+[REQUIREMENT]
+UID: SPH-STK-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: FFI
+ALLOCATION: HW+SW
+VERIFICATION: Analysis, Test
+TITLE: Spatial isolation
+STATEMENT: >>>
+On a target with a memory protection unit, a task shall be able to read only the memory and
+peripherals that the manifest grants to it for reading, and to write only the memory and
+peripherals that the manifest grants to it for writing. An access outside these grants shall
+cause a fault of that task, and shall not change memory that the task has no grant to write.
+<<<
+RATIONALE: >>>
+Spatial isolation is the condition for a QM task to share the processor with a safety task. If
+a QM task can write safety memory, every QM defect is a potential safety defect.
+The same isolation keeps the data of one task confidential and unchanged by another, which is the
+information flow policy of the Common Criteria (FDP_IFC.2, FDP_IFF.1, FDP_ACC.2).
+<<<
+
+[REQUIREMENT]
+UID: SPH-STK-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: FFI
+ALLOCATION: HW+SW
+VERIFICATION: Analysis, Test
+TITLE: DMA cannot breach spatial isolation
+STATEMENT: >>>
+No QM task and no unclaimed task shall be able to cause a DMA transfer that writes memory outside
+the grants of that task.
+<<<
+RATIONALE: >>>
+The memory protection unit stops only the processor. A DMA engine that a QM task programs can write
+any memory on the bus, so the spatial isolation of SPH-STK-010 is incomplete without this rule.
+<<<
+COMMENT: >>>
+Open: the mechanism depends on the target. The candidates are a bus firewall, or DMA set-up only
+through a safety-owned service that checks each descriptor.
+<<<
+
+[REQUIREMENT]
+UID: SPH-STK-066
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: FFI
+ALLOCATION: HW+SW
+VERIFICATION: Analysis, Test
+TITLE: A task cannot change or interfere with the kernel
+STATEMENT: >>>
+No task shall be able to change the kernel or interfere with it. An attempt shall cause a fault of
+that task.
+<<<
+RATIONALE: >>>
+SPH-STK-010 and SPH-STK-011 isolate one task from another. A task that can change the kernel can
+remove each of these rules, so the isolation also needs the kernel to protect itself (CC ADV_ARC.1).
+The kernel here includes its code, its data, the image table, and the processor configuration that
+enforces the isolation: the memory protection unit, the system control registers and the bus
+permissions. To interfere is to stop the kernel from running, or from enforcing the isolation. The
+CRC checks of the images detect a random fault in flash. They do not detect a change that an
+attacker makes, and they do not cover the kernel data in RAM, so they do not satisfy this rule.
+<<<
+COMMENT: >>>
+Open: a task that the manifest grants a peripheral that can write the flash, for example for a
+field update, can change the kernel image. Either the build tool refuses this grant, or the security
+target counts that task as part of the security functions.
+<<<
+
+[REQUIREMENT]
+UID: SPH-STK-012
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: FFI
+ALLOCATION: SW
+VERIFICATION: Analysis, Test
+TITLE: Temporal isolation by priority band
+STATEMENT: >>>
+Every safety task shall have a higher priority than every QM task, and every QM task shall have a
+higher priority than every unclaimed task. A runnable task shall run only when no task of higher
+priority is runnable. No task shall be able to delay the start of a runnable task of a higher band
+by more than the kernel worst-case preemption latency.
+<<<
+RATIONALE: >>>
+With strict priority and contiguous bands, a lower band is invisible to a higher band except
+through the kernel itself. The temporal argument then needs only the kernel latency, not an
+analysis of each task of the lower band.
+A QM task cannot deny the processor to a safety task, which is a resource priority rule (CC
+FRU_PRS.1; IEC 62443-4-2 CR 7.2).
+<<<
+
+[REQUIREMENT]
+UID: SPH-STK-013
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: FFI
+ALLOCATION: SW
+VERIFICATION: Analysis, Test
+TITLE: A task never waits for a task of a lower band
+STATEMENT: >>>
+No Sophron operation shall make a task wait for an action of a task of a lower band.
+<<<
+RATIONALE: >>>
+A safety task that waits for a QM task inherits every QM failure mode: a hang, a crash and an
+overrun. A QM task that waits for an unclaimed task inherits each failure mode of code about which
+nothing is claimed. Priority alone does not prevent this; the communication rules must prevent it
+too.
+<<<
+
+[REQUIREMENT]
+UID: SPH-STK-014
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: FFI
+ALLOCATION: SW
+VERIFICATION: Analysis, Test
+TITLE: Shared register blocks have one owner
+STATEMENT: >>>
+A peripheral register block that holds controls for functions of more than one band shall be
+writable by one task of the highest of those bands only. Other tasks shall reach it through
+requests that the owner checks against the manifest.
+<<<
+RATIONALE: >>>
+The memory protection unit works at the granularity of a region. Clock enables, GPIO ports and
+interrupt routing put the controls of several bands into one register block, so only an owner that
+checks each request can separate them.
+<<<
+
+[REQUIREMENT]
+UID: SPH-STK-052
+STATUS: Draft
+PRIORITY: Should
+SCOPE: SAFETY
+COMPONENT: FFI
+ALLOCATION: SW
+VERIFICATION: Analysis, Test
+TITLE: An unclaimed band below the QM band
+STATEMENT: >>>
+A system shall be able to put a task in an unclaimed band, below the QM band. Sophron shall claim
+no property of the code of an unclaimed task. Each rule that protects a task of a higher band from a
+task of a lower band shall also protect a QM task and a safety task from an unclaimed task.
+<<<
+RATIONALE: >>>
+A QM task is code that a quality management process controls. Some code that a system needs has no
+such control: a third-party real-time operating system, an autopilot or a protocol stack. In the QM
+band, that code would weaken the meaning of QM for each other QM task. A separate band keeps the
+claim of the QM band, and gives the QM band the same protection from the unclaimed band that the
+safety band has from the QM band.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-010
+- TYPE: Parent
+  VALUE: SPH-STK-012
+
+[REQUIREMENT]
+UID: SPH-STK-053
+STATUS: Draft
+PRIORITY: Should
+SCOPE: SAFETY
+COMPONENT: FFI
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An unclaimed task programs no bus master
+STATEMENT: >>>
+No unclaimed task shall own a DMA buffer, a block buffer, or a peripheral that holds a bus master.
+<<<
+RATIONALE: >>>
+The memory protection unit stops only the processor (SPH-STK-011). A bus master that an unclaimed
+task programs could write the memory of each band. A build that gives an unclaimed task no bus
+master needs no DMA isolation claim from the target for that task.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-011
+- TYPE: Parent
+  VALUE: SPH-STK-052
+
+[REQUIREMENT]
+UID: SPH-STK-057
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: FFI
+ALLOCATION: HW+SW
+VERIFICATION: Analysis, Test
+TITLE: A bus master of a lower band writes no buffer of a higher band
+STATEMENT: >>>
+No task shall be able to cause a bus master to write a DMA buffer or a block buffer of a task of a
+higher band.
+<<<
+RATIONALE: >>>
+A bus-level access controller gives access rights to a bus domain, not to a task. When two bus
+masters share one domain, or when one DMA engine serves several clients, the domain can reach each
+buffer of each task that uses it. A task that programs such a bus master can then write the buffer of
+another task, and the confinement of each bus master to its own buffers does not stop it. On the
+S32K358, the Ethernet MAC and the SD host controller share one domain, and each channel of the eDMA
+has the domain of the engine.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-011
+
+[REQUIREMENT]
+UID: SPH-STK-050
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: FFI
+ALLOCATION: HW+SW
+VERIFICATION: Analysis, Test
+TITLE: No information flows between tasks except through a declared channel
+STATEMENT: >>>
+On a target with a memory protection unit, no information shall flow from one task to another task
+except through a region, a cell, a ring, a request, a reply, a notification or an interrupt that the
+manifest declares for the two tasks. A target that claims no DMA isolation for a bus initiator
+(SPH-PORT-062) holds this rule for each task that owns no such initiator.
+<<<
+RATIONALE: >>>
+The manifest is then the complete information flow policy of the system (CC FDP_IFC.2,
+FDP_IFF.1). The spatial isolation rule (SPH-STK-010) protects the memory of a safety task from a
+defective QM task. The same mechanism protects a secret and the integrity of a task from a hostile
+task, so one partitioning argument serves safety and security. Timing channels are outside this
+rule (SPH-STK-051).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-010
+- TYPE: Parent
+  VALUE: SPH-STK-031
+
+[REQUIREMENT]
+UID: SPH-STK-051
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: FFI
+ALLOCATION: PROC
+VERIFICATION: Analysis
+TITLE: Timing channels between tasks are analysed
+STATEMENT: >>>
+The security threat analysis shall state each channel through which one task can observe the timing
+of another task: the processor time, the caches, a shared bus, a shared driver task and the budgets.
+For each channel on each supported target, it shall state the bandwidth that the analysis finds, or
+that the channel is open.
+<<<
+RATIONALE: >>>
+Temporal isolation bounds the delay that one task causes to another (SPH-STK-012). It does not stop
+a task from observing that delay, so a timing channel can carry information across a partition
+(CC FDP_IFF.3). The integrator decides from the analysis whether the channel matters for the
+system.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-050
+
+[REQUIREMENT]
+UID: SPH-STK-065
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: FFI
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A driver task gives a client no data of another client
+STATEMENT: >>>
+A driver task of Sophron that serves several clients shall give a client no byte that another
+client wrote or read, in a reply, in a shared buffer or in a device range, and shall do for a client
+only an operation that the manifest grants to that client.
+<<<
+RATIONALE: >>>
+A driver task holds the grants of each of its clients together, so a request of one client could
+reach the data or the device range of another client through the driver. That is a flow between
+tasks that the manifest does not declare for the two clients (SPH-STK-050), and the driver task is
+then a confused deputy (CC FDP_RIP.1, FDP_ACF.1; IEC 62443-4-2 CR 4.2 RE1).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-050
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Execution budget and faults
+
+[REQUIREMENT]
+UID: SPH-STK-020
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUDGET
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Execution budget enforcement
+STATEMENT: >>>
+Each task shall have an execution budget in the manifest. Sophron shall detect a task that uses more
+processor time than its budget in one activation, and shall treat the overrun as a fault of that
+task.
+<<<
+RATIONALE: >>>
+A task that does not finish its work in time is the most common temporal failure. Detection in the
+kernel makes the failure visible and gives the fault policy of SPH-STK-021 and SPH-STK-022 an input.
+The budget is a resource quota that limits the denial of service that one task can cause (CC
+FRU_RSA.1; IEC 62443-4-2 CR 7.1).
+<<<
+COMMENT: >>>
+Open: the budget unit. The statement holds the proposed answer, a budget for each activation. The
+alternative is a budget for each period.
+<<<
+
+[REQUIREMENT]
+UID: SPH-STK-021
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: FAULT
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A QM or unclaimed task fault is contained
+STATEMENT: >>>
+A fault of a QM task or of an unclaimed task shall stop that task and report the fault to the
+supervisor. It shall not change the execution of any other task, except tasks that wait for a reply
+from the faulted task. The supervisor shall be able to restart the faulted task.
+<<<
+RATIONALE: >>>
+Restart keeps QM functions available. Containment keeps the safety band unaware of the fault, which
+lets immature QM code share the processor with qualified safety code.
+The containment of a fault and the restart of the task are a trusted recovery of the task (CC
+FPT_RCV.2).
+<<<
+
+[REQUIREMENT]
+UID: SPH-STK-022
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: FAULT
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A safety task fault commands the safe state
+STATEMENT: >>>
+A fault of a safety task shall command the safe state, and shall stop the execution of all tasks.
+Sophron shall provide no operation that restarts a safety task.
+<<<
+RATIONALE: >>>
+A safety task fault is an observed violation of an invariant of the safety function. To continue
+after it is the dangerous case. Recovery is by a reset of the processor, which is outside the
+kernel.
+The safe state is the fail-secure state: no task runs after a failure that the system cannot contain
+(CC FPT_FLS.1).
+<<<
+
+[REQUIREMENT]
+UID: SPH-STK-047
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: FAULT
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A task that stops serving is detected
+STATEMENT: >>>
+A system shall be able to name tasks that must show progress in a window of time. When such a task
+shows progress too late or too early, Sophron shall treat it as a fault of that task. A system shall
+be able to keep a hardware watchdog in service only while each such task shows progress in its
+window.
+<<<
+RATIONALE: >>>
+A task that hangs in a loop, or waits for an event that never comes, makes no fault that the
+processor detects. Its budget limits how long it runs, not whether it runs. A task that shows
+progress too early can be in a loop that is shorter than its design. A hardware watchdog covers a
+fault that stops each task, the kernel included.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-021
+- TYPE: Parent
+  VALUE: SPH-STK-022
+
+[REQUIREMENT]
+UID: SPH-STK-054
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: FAULT
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The processor, the memories and the images are tested before the tasks start
+STATEMENT: >>>
+Before the first task runs, Sophron shall test the RAM, the images in flash, the memory protection
+configuration and the identity of the chip, and shall command the safe state when a test fails.
+<<<
+RATIONALE: >>>
+A permanent fault that is present at power-up is found before a task depends on the faulty part
+(IEC 61508-3 7.2.2.8; IEC 61508-2 Table A.5, Table A.6). A corrupt image, an image that an update
+did not write completely, and an image for another chip do not start. These tests detect random
+faults. They do not detect an image that an attacker wrote; the boot path of the integrator checks
+the authenticity of an image (SPH-AC-049). With these tests, the boot path carries no safety
+function of its own.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-022
+
+[REQUIREMENT]
+UID: SPH-STK-055
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: FAULT
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A task can report its test results in one format
+STATEMENT: >>>
+A system shall be able to collect the result of the built-in test of each task in one record, and to
+treat a failed result of a task as a fault of that task.
+<<<
+RATIONALE: >>>
+A system then reports the state of each test in one format, and a failure reaches the fault policy
+of the band with no second policy.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-021
+- TYPE: Parent
+  VALUE: SPH-STK-022
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Services to tasks
+
+[REQUIREMENT]
+UID: SPH-STK-030
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SERVICES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Wait for events and deadlines
+STATEMENT: >>>
+A task shall be able to wait for any set of these events: a notification from another task, an
+interrupt that it owns, and a deadline on its own timer. A task shall be able to read a monotonic
+time.
+<<<
+RATIONALE: >>>
+These are the waits that a sensor, estimator and actuator pipeline needs. One wait operation over a
+set of events replaces the futures, timers and selects of an async runtime.
+<<<
+
+[REQUIREMENT]
+UID: SPH-STK-031
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SERVICES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Bounded request and reply
+STATEMENT: >>>
+A task shall be able to send a request with a bounded payload to a task that the manifest permits,
+wait for the reply, and receive a reply with a bounded payload. The kernel shall copy each payload.
+No task shall get access to the memory of another task through a request.
+<<<
+RATIONALE: >>>
+A request and reply between tasks gives a service interface, for example a QM client of a
+safety-owned CAN driver. A bounded copy is simpler to verify than a lease of memory, and the
+payloads that the pipeline needs are small.
+A request and a reply cross between tasks only as the manifest permits, so the channel is part of
+the information flow policy (CC FDP_IFF.1).
+<<<
+COMMENT: >>>
+Open: bounded copy only, or leases of memory. The statement holds the proposed answer, bounded copy
+only.
+<<<
+
+[REQUIREMENT]
+UID: SPH-STK-032
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SERVICES
+ALLOCATION: SW
+VERIFICATION: Test, Analysis
+TITLE: Latest-value data between stages
+STATEMENT: >>>
+A task shall be able to publish a value that one or more other tasks read as the latest value. A
+reader shall get a value that one publish wrote completely. The publish and the read shall not
+block, and each shall complete in a bounded number of steps.
+<<<
+RATIONALE: >>>
+A processing pipeline passes data down from a high-priority producer to the next stage. A
+synchronous request to a lower-priority task is not permitted (SPH-STK-013), so the data path is
+shared memory with one writer.
+<<<
+
+[REQUIREMENT]
+UID: SPH-STK-033
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SERVICES
+ALLOCATION: SW
+VERIFICATION: Test, Analysis
+TITLE: Streams between stages
+STATEMENT: >>>
+A task shall be able to publish a stream of values that one or more other tasks read in order. The
+writer shall not block. A reader shall detect each value that it did not read before the writer
+overwrote it, and shall not affect the writer or the other readers.
+<<<
+RATIONALE: >>>
+A full-rate sensor stream goes to several consumers, for example the transport, the estimator and
+the recorder. A slow consumer must lose its own data and nothing else.
+<<<
+
+[REQUIREMENT]
+UID: SPH-STK-034
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SERVICES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A task reads the unique ID of the device
+STATEMENT: >>>
+A task shall be able to read the unique ID that the chip manufacturer gives to the device on which
+the task runs, or know that the device has no unique ID.
+<<<
+RATIONALE: >>>
+Many tasks need an identity of the device: a network task derives its MAC address from it, and a
+recorder or a log names the device with it. Without this service, each such task would need a board
+key or a memory region of the chip in the manifest.
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Portability and evidence
+
+[REQUIREMENT]
+UID: SPH-STK-040
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Test, Inspection
+TITLE: Function code is the same on every platform
+STATEMENT: >>>
+A function crate or a device crate that obeys the portability contract shall compile without change
+for the microcontroller target and for a POSIX host. Task code that uses only the Sophron task
+interface shall compile without change for the microcontroller target and for the host port.
+<<<
+RATIONALE: >>>
+Evidence collected on one platform stays valid on the other, and function development starts before
+the kernel runs on the target. A move to a more safe platform is then a rebuild, not a rewrite.
+<<<
+
+[REQUIREMENT]
+UID: SPH-STK-041
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: EVIDENCE
+ALLOCATION: SW
+VERIFICATION: Test, Analysis
+TITLE: The kernel decisions are verifiable on a host
+STATEMENT: >>>
+Each scheduling, communication, budget and fault decision of the kernel shall be made by code that
+builds and runs on a host, without the target hardware. The model checker and the unit tests shall
+be able to run against that code.
+<<<
+RATIONALE: >>>
+Formal proof and exhaustive tests need a host build. If the decisions live in code that only the
+target can run, the strongest verification methods are not available for the most critical code.
+<<<
+
+[REQUIREMENT]
+UID: SPH-STK-043
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: HOST
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The system runs on a POSIX host
+STATEMENT: >>>
+A system that the manifest declares shall build and run on macOS and on Linux, with the same kernel
+decisions as on the target. The host port shall apply strict priority preemption, execution budgets
+and the fault policy.
+<<<
+RATIONALE: >>>
+Experiments with the scheduling, the budgets and the fault policy need a fast loop on a laptop.
+Simulation nodes also run on POSIX hosts.
+<<<
+
+[REQUIREMENT]
+UID: SPH-STK-046
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SYSTEM
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: One task executable runs on several boards
+STATEMENT: >>>
+A task executable that uses only the task interface shall run without a new compilation on each
+supported board of the same instruction set, when the manifest of each system places it at the same
+addresses.
+<<<
+RATIONALE: >>>
+A qualified task executable then keeps its evidence when the system moves to another board of the
+family. The same executable runs on the emulated boards in continuous integration and on the
+hardware.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-040
+
+[REQUIREMENT]
+UID: SPH-STK-056
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SYSTEM
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A unit can be updated in the field
+STATEMENT: >>>
+Sophron shall supply a bootloader and library functions with which a system replaces its
+application image and the bootloader in the field, with no debug probe. A failure or a power fault
+during the replacement of the application image shall leave a unit that starts an application image
+that was selected before or after the replacement.
+<<<
+RATIONALE: >>>
+A unit in the field needs corrections. A defect of a bootloader can itself damage units at an
+update or at a reset, so the bootloader must also be replaceable. Sophron supplies the means and
+states the conditions for a safe and secure use (SPH-AC-049 to SPH-AC-053, SPH-AC-055 to
+SPH-AC-059). The integrator decides
+which means a system uses and when, because that depends on the system: an update can be safe in a
+maintenance or manufacture mode of one system and never safe in operation of another.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Compliance evidence
+
+[REQUIREMENT]
+UID: SPH-STK-044
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: EVIDENCE
+ALLOCATION: PROC
+VERIFICATION: Review, Inspection
+TITLE: A release that claims a systematic capability has a functional safety compliance packet
+STATEMENT: >>>
+Each release of Sophron that claims a systematic capability shall come with a functional safety
+compliance packet. The packet shall hold the evidence that Sophron meets IEC 61508-3 at the
+systematic capability that the release claims, as an element of a safety-related system.
+<<<
+RATIONALE: >>>
+An integrator who uses Sophron in a functionally safe system must show that each element meets the
+standard. The integrator can do this only with evidence that applies to the exact release.
+<<<
+COMMENT: >>>
+Open: the release from which the first systematic capability claim applies.
+<<<
+
+[REQUIREMENT]
+UID: SPH-STK-045
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: EVIDENCE
+ALLOCATION: PROC
+VERIFICATION: Review
+TITLE: The integrator knows what to supply
+STATEMENT: >>>
+Sophron shall state each condition that a system must meet for the claims of Sophron to hold in it,
+and shall give the integrator the methods to show that a system meets them.
+<<<
+RATIONALE: >>>
+A part of the evidence is a property of each application: the hardware, the task execution times
+and the manifest. Sophron cannot supply that part, so it must state it and give the means.
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Users outside Helsing
+
+[REQUIREMENT]
+UID: SPH-STK-067
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: EVIDENCE
+ALLOCATION: PROC
+VERIFICATION: Inspection
+TITLE: A user outside Helsing can report a defect
+STATEMENT: >>>
+A person outside Helsing who uses the published source of Sophron shall be able to report a defect
+or a need to Helsing, without access to Helsing infrastructure.
+<<<
+RATIONALE: >>>
+A user of the published source finds defects that the development at Helsing does not find. A
+report that reaches Helsing can start a requirement or a test.
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Origin of the code
+
+[REQUIREMENT]
+UID: SPH-STK-068
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: EVIDENCE
+ALLOCATION: PROC
+VERIFICATION: Review
+TITLE: Helsing knows the origin of each part of Sophron
+STATEMENT: >>>
+Helsing shall know the origin of each part of Sophron: its copyright holder, and the licence under
+which Helsing received it.
+<<<
+RATIONALE: >>>
+The safety case needs the development evidence of each part, and an integrator needs a supplier
+that answers for each part. A part of unknown origin can hold code that its author had no right to
+give, or code that an attacker put there. The licence of each part sets the terms under which
+Helsing publishes it.
+<<<
+
+[[/SECTION]]

@@ -1,0 +1,64 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+#
+# The licence and the copyright of each file that cannot hold an SPDX header (SPH-PROC-056), as the
+# REUSE Specification 3.3 defines. Each other public file states its licence in its own header.
+# `reuse lint` reads this file. The licence of each kind of file is that of SPH-PROC-057.
+
+version = 1
+
+# The requirements and their grammar are documentation.
+[[annotations]]
+path = ["docs/requirements/**"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Helsing GmbH"
+SPDX-License-Identifier = "Apache-2.0"
+
+# The logo of the project and the favicons that are copies of it.
+[[annotations]]
+path = ["docs/book/src/images/sophron-logo.*", "docs/book/theme/favicon.*"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Helsing GmbH"
+SPDX-License-Identifier = "Apache-2.0"
+
+# The lock files, the F* models that hax extracts from the source, the LikeC4 configuration and the
+# QEMU plugin of the performance measurement are build inputs.
+[[annotations]]
+path = [
+    "**/Cargo.lock",
+    "**/proofs/fstar/extraction/*.fst",
+    "architecture/likec4.config.json",
+    "fuzz/.gitignore",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Helsing GmbH"
+SPDX-License-Identifier = "Apache-2.0"
+
+# The recommended up-case table of the exFAT file system specification (section 7.2.5.1), which the
+# format step writes to a new volume. Microsoft publishes the specification in the repository
+# MicrosoftDocs/win32 under CC-BY-4.0.
+[[annotations]]
+path = "crates/lib/storage/src/upcase.bin"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2019 Microsoft Corporation"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+# Third-party code. Each crate keeps the licence and the notice of its origin, and Helsing changed
+# it (SPH-PROC-057). The LICENSE file of each crate holds the notice of its origin.
+[[annotations]]
+path = "crates/lib/exfat/**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["2025 David Haig", "2026 Helsing GmbH"]
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "crates/lib/usb-device/**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["2018 Matti Virkkunen", "2026 Helsing GmbH"]
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "crates/lib/usbd-serial/**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["2019 Matti Virkkunen", "2026 Helsing GmbH"]
+SPDX-License-Identifier = "MIT"

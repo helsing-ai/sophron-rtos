@@ -1,0 +1,987 @@
+[DOCUMENT]
+TITLE: Sophron — STM32L4 chip layer
+UID: SPH-CHIP-L4-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-CHIP-L4
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: STM32L431
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test, Inspection
+TITLE: Chip variants of the STM32L4 layer
+STATEMENT: >>>
+The chip layer for the STM32L4 shall serve the STM32L431, the STM32L433 and the emulated machine
+QEMU `b-l475e-iot01a`. The kernel image of a board shall select one of two variants at build time:
+the chip or the emulated machine.
+<<<
+RATIONALE: >>>
+The register values of the chip layer are those of the STM32L43xxx and STM32L44xxx line (RM0394
+Rev 5). The STM32L433 is the STM32L431 with a USB full-speed device and an LCD driver added
+(DS11449, section 2). It has the same DEV_ID 0x435 (RM0394, section 47.6.1), and the STM32L433RCT6P
+has each pin of the STM32L431CC UFQFPN48 package (UM2206, table 16). The chip layer gives a task no
+USB or LCD block, so one variant serves both chips. QEMU `b-l475e-iot01a` emulates an STM32L475
+with the same RCC, GPIO and USART layout, and lets the start sequence run with no board. The
+emulator models no DBGMCU, no system memory and no flash interface, so the emulated variant differs
+in the steps that read them (SPH-CHIP-L4-008, SPH-CHIP-L4-009, SPH-CHIP-L4-012, SPH-CHIP-L4-020).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-058
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: SRAM first access after reset
+STATEMENT: >>>
+Before any other access to the SRAM, the memory preparation of the chip layer shall make one dummy
+access to each 16 KB SRAM instance: a read of one word of each SRAM1 instance, at 0x20000100,
+0x20004000 and 0x20008000, and a write of one word of the SRAM2 instance, at 0x2000C000. The content
+of the written word shall not matter to the start.
+<<<
+RATIONALE: >>>
+ES0318, section 2.2.14: a system reset at a critical instant can upset the SRAM state machine. The
+first access after the reset restores normal operation, but a first access that is a write fails.
+The workaround is a dummy access to each 16 KB SRAM instance that the application uses. ES0318 gives
+two methods, a dummy variable initialisation (a write) and a dummy read, and states: "Follow the first
+method for SRAM instances with the parity check enabled." A read of an SRAM2 word that no write has
+set raises a parity error and a non-maskable interrupt when the option bit SRAM2_PE enables the parity
+check (RM0394, section 2.4.1). Only SRAM2 has a parity check, so the write serves SRAM2 whatever the
+option byte states, and the read serves SRAM1. The first element of the start-up RAM test writes each
+word of SRAM2 before the test reads it (SPH-CHIP-L4-018), so a lost dummy write has no effect. SRAM1
+holds three instances from 0x2000 0000 and SRAM2 one at 0x2000 C000 (DS11453, section 3.5). The read
+of the first instance is at 0x20000100, so that it stays out of the bootloader record region
+(SPH-CHIP-L4-003). ES0318 does not name the instances of the STM32L431; the four addresses follow
+from the 48 KB of SRAM1 and the 16 KB of SRAM2.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-095
+- TYPE: Parent
+  VALUE: SPH-PORT-060
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The bootloader record region of the STM32L4
+STATEMENT: >>>
+The chip layer shall state the RAM from 0x20000000 to 0x200000FF as the region of the bootloader
+records, and shall leave it out of the start-up RAM test.
+<<<
+RATIONALE: >>>
+A system reset does not erase SRAM1; only SRAM2 has an erase on system reset (RM0394, sections
+2.4.4 and 3.7.8), so a record at the base of SRAM1 reaches the next start. The RAM test writes
+each word that it tests (SPH-PORT-085), so it must not cover the region. 256 bytes at 0x20000000
+are one PMSAv7 region on their own alignment.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-102
+- TYPE: Parent
+  VALUE: SPH-PORT-086
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The bootloader record region as a task area
+STATEMENT: >>>
+The chip layer shall permit one task to own the RAM from 0x20000000 to 0x200000FF as one device
+region, with no clock, no reset and no pin.
+<<<
+RATIONALE: >>>
+The running image writes a request record for the bootloader (SPH-BOOT-013). The region is out of
+the kernel data and of each task data area, and the shim core gives a task a device region only
+inside a task area of the chip layer (SPH-SHIM-072). The shim core does not set a device region to
+zero at boot, so a record that the bootloader wrote stays readable.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-102
+- TYPE: Parent
+  VALUE: SPH-BOOT-013
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Controlled pins from reset on the STM32L4
+STATEMENT: >>>
+The reset handler shall drive each controlled pin of the board to its inactive level before each
+other step: first the level in GPIOx_BSRR, then a push-pull output stage in GPIOx_OTYPER, then the
+pull in GPIOx_PUPDR, then output mode in GPIOx_MODER.
+<<<
+RATIONALE: >>>
+Earlier code can leave a pin in any state. The level comes before the output mode, so that the pin
+never drives the active level. A write of 1 to a bit of GPIOx_BSRR sets or resets one bit of
+GPIOx_ODR and changes no other pin (RM0394, section 8.5.7). An open-drain stage that earlier code
+left drives no high level, so an inactive high level needs the push-pull stage.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-059
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Start from the state that earlier code leaves
+STATEMENT: >>>
+The chip layer shall not assume the reset value of a register. Before it uses TIM2 or a peripheral
+of a task, it shall reset that peripheral through RCC. It shall set the clock tree of
+SPH-CHIP-L4-009 whether SYSCLK comes from the MSI, the HSI16 or the PLL.
+<<<
+RATIONALE: >>>
+A bootloader can start the image with SYSCLK from the PLL, the clocks of the APB peripherals off
+and their registers not reset, and the interrupts that it used enabled and pending. The PLL cannot
+take a new configuration while it is the source of SYSCLK: its configuration changes only while it
+is off (RM0394, section 6.2.5). The architecture layer disables and clears each NVIC interrupt
+before the first trap.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-060
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-007
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Identity check of the STM32L4
+STATEMENT: >>>
+Before it writes a clock register, the chip layer shall read CPUID and DBGMCU_IDCODE, and shall
+command the safe state unless CPUID names a Cortex-M4 (implementer 0x41, part number 0xC24) and
+DBGMCU_IDCODE.DEV_ID (bits 11 to 0) is 0x435.
+<<<
+RATIONALE: >>>
+DEV_ID is 0x435 for the STM32L43xxx and STM32L44xxx devices, and software can read DBGMCU_IDCODE
+at 0xE004 2000 with no debugger connected (RM0394, section 47.6.1). An image on another chip must
+not write the register values of this line. REV_ID is not compared, so that each silicon revision
+of ES0318 runs.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-099
+- TYPE: Parent
+  VALUE: SPH-CHIP-L4-001
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-008
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Identity of the emulated machine
+STATEMENT: >>>
+For the kernel image of the emulated variant only, the identity check of SPH-CHIP-L4-007 shall
+accept a Cortex-M4 with a DBGMCU_IDCODE of zero, and refuse each other value.
+<<<
+RATIONALE: >>>
+The machine has a Cortex-M4 and models no DBGMCU: QEMU reads each unassigned address of the private
+peripheral bus as zero (QEMU `hw/arm/armv7m.c`). The STM32L475 that it emulates has another DEV_ID.
+The kernel image selects the variant, so an image of the STM32L431 never accepts a zero.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-L4-007
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-009
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Clocks of the STM32L4
+STATEMENT: >>>
+The chip layer shall run the PLL from the source of SPH-CHIP-L4-010 or SPH-CHIP-L4-036 to give
+SYSCLK of 80 MHz, set the flash wait states for 80 MHz before it selects the PLL, and command the
+safe state when PLLRDY does not set within its bound. For the crystal of SPH-CHIP-L4-010 it shall
+start the HSE in crystal mode, wait for HSERDY with a bound of at least 100 ms, and command the safe
+state when HSERDY does not set within the bound. The kernel image of the emulated variant shall not
+wait for HSERDY.
+<<<
+RATIONALE: >>>
+80 MHz is the highest SYSCLK of the STM32L431 in voltage range 1 (DS11453, section 3.9.3). The
+flash needs four wait states at 80 MHz (RM0394, section 3.3.3, table 9). The data sheet gives a typical HSE start-up time of 2 ms and no maximum (DS11453, table 46), so the bound is
+a margin of 50. QEMU sets HSERDY on a write of HSEON only while the PLL source is not the HSE
+(QEMU `hw/misc/stm32l4x5_rcc.c`).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-060
+- TYPE: Parent
+  VALUE: SPH-SHIM-013
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: External oscillator of the STM32L4
+STATEMENT: >>>
+The chip layer shall serve only a board whose oscillator is a 24 MHz crystal, or a board that
+states no external oscillator. For the 24 MHz crystal it shall run the PLL from the HSE with
+PLLM = 3, PLLN = 20 and PLLR = 2.
+<<<
+RATIONALE: >>>
+24 MHz / 3 = 8 MHz is inside the PLL input range of 4 MHz to 16 MHz. 8 MHz × 20 = 160 MHz is inside
+the VCO range of 96 MHz to 344 MHz in range 1. 160 MHz / 2 = 80 MHz (DS11453, table 52; RM0394,
+section 6.4.4). A board with another oscillator needs other values, so its build stops
+(SPH-BLD-041).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-075
+- TYPE: Parent
+  VALUE: SPH-BLD-041
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-036
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: A board with no external oscillator
+STATEMENT: >>>
+For a board that states no external oscillator, the chip layer shall run the PLL from the HSI16 with
+PLLM = 2, PLLN = 20 and PLLR = 2, and shall not start the HSE.
+<<<
+RATIONALE: >>>
+16 MHz / 2 = 8 MHz, the PLL input of SPH-CHIP-L4-010, so the VCO and SYSCLK are the same: 160 MHz and
+80 MHz (RM0394, section 6.4.4: PLLSRC = 10, PLLM = 001). The HSI16 is within 15.88 MHz to 16.08 MHz at
+30 °C, and drifts by -1 % to +1 % from 0 °C to 85 °C and by -2 % to +1.5 % from -40 °C to 125 °C
+(DS11453, table 48). A CAN bus at 1 Mbit/s does not accept that drift, so a board that carries CAN
+states its crystal. The chip layer gives the mechanism and does not refuse CAN1 on a board with no
+crystal: the integrator decides.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-075
+- TYPE: Parent
+  VALUE: SPH-BLD-041
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Voltage range 1
+STATEMENT: >>>
+Before it raises SYSCLK, the chip layer shall select voltage range 1 (PWR_CR1.VOS = 01), wait until
+PWR_SR2.VOSF is clear with a bound, and command the safe state when VOSF does not clear within the
+bound.
+<<<
+RATIONALE: >>>
+Range 2 permits at most 26 MHz. The sequence from range 2 to range 1 sets VOS, waits for VOSF, then
+sets the wait states, then raises the frequency (RM0394, section 5.1.7).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-060
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-012
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Wait states confirmed
+STATEMENT: >>>
+The chip layer shall set FLASH_ACR.LATENCY to four wait states before each change of the system
+clock source, read FLASH_ACR until LATENCY holds four with a bound, and command the safe state when
+it does not. The kernel image of the emulated variant shall write LATENCY and shall not read it
+back.
+<<<
+RATIONALE: >>>
+RM0394, section 3.3.3: to increase the CPU frequency, software checks that the new number of wait
+states is in effect by a read of FLASH_ACR. Four wait states serve each HCLK up to 80 MHz in range 1,
+so each step of the clock setting runs with a valid number. QEMU models no flash interface: FLASH_ACR
+reads 0 and ignores a write, so the read-back cannot pass there.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-060
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-037
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The flash prefetch of the STM32L4
+STATEMENT: >>>
+The chip layer shall set FLASH_ACR.PRFTEN in the write of the wait states of SPH-CHIP-L4-012, and
+shall keep each other bit of FLASH_ACR but LATENCY.
+<<<
+RATIONALE: >>>
+ES0318, erratum 2.2.16: while a debugger sets DBGMCU_CR.DBG_SLEEP or DBG_STOP, the processor can
+execute unreachable instructions after a wake-up from WFI, when the prefetch queue is disabled, the
+flash has a wait state, and the WFI is at a 4-byte aligned address. The chip layer sets four wait
+states (SPH-CHIP-L4-012), and the place of the WFI of the idle context depends on the link, so the
+prefetch is the condition that the chip layer controls. RM0394, section 3.3.4: the prefetch is
+useful when the flash has one wait state or more. A debugger is the normal state of a bench board,
+and DBGMCU_CR keeps its value until a power-on reset.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-060
+- TYPE: Parent
+  VALUE: SPH-CHIP-L4-012
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-013
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Sleep clocks of the STM32L4
+STATEMENT: >>>
+Before it sets the clock tree of SPH-CHIP-L4-009, the chip layer shall write each sleep-mode clock
+enable register of RCC with its reset value:
+
+| Register | Offset | Reset value |
+| --- | --- | --- |
+| RCC_AHB1SMENR | 0x68 | 0x0001_1303 |
+| RCC_AHB2SMENR | 0x6C | 0x0005_229F |
+| RCC_AHB3SMENR | 0x70 | 0x0000_0100 |
+| RCC_APB1SMENR1 | 0x78 | 0xF7E6_CE31 |
+| RCC_APB1SMENR2 | 0x7C | 0x0000_0025 |
+| RCC_APB2SMENR | 0x80 | 0x0023_5C01 |
+<<<
+RATIONALE: >>>
+A peripheral has its clock in Sleep mode only when its run-mode enable and its sleep-mode enable are
+both 1 (RM0394, sections 6.4.21 to 6.4.26). The idle context waits in WFI, and TIM2 must count there.
+Earlier code can clear the sleep enables. With the reset values, the run-mode enable is the only
+switch of each peripheral clock. The section of RCC_AHB1SMENR gives no value, so its value is from
+the register map, table 32. The section of RCC_APB2SMENR states 0x0235 7C01, but its bit map gives
+0x0023 5C01: SYSCFG, SDMMC1, TIM1, SPI1, USART1, TIM15, TIM16 and SAI1, which the STM32L431 and the
+STM32L433 both have (DS11453, DS11449). An STM32L433 reads 0x0023 5C01 after a reset.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-060
+- TYPE: Parent
+  VALUE: SPH-SHIM-013
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-014
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Reset flags of the STM32L4
+STATEMENT: >>>
+The chip layer shall clear the reset flags of RCC_CSR (bits 31 to 24) once at start, with a write of
+1 to RCC_CSR.RMVF, and shall keep each other bit of RCC_CSR.
+<<<
+RATIONALE: >>>
+The reset flags survive each reset except a power reset, and only a write to RMVF clears them
+(RM0394, section 6.4.29). A flag that the image does not clear makes a later pin or software reset
+look like a watchdog reset to earlier code that reads the flags.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-060
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-015
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Write access of the backup domain
+STATEMENT: >>>
+The chip layer shall set PWR_CR1.DBP and RCC_APB1ENR1.RTCAPBEN once at start, before the first task
+runs. It shall not reset the backup domain, and shall not write RCC_BDCR.
+<<<
+RATIONALE: >>>
+After a system reset the backup domain is protected against write, and DBP enables the write access
+(RM0394, sections 5.1.5 and 5.4.1). RTCAPBEN gives the bus access to the RTC registers (RM0394,
+section 6.4.18). The owner of the RTC block (SPH-CHIP-L4-032) can then write the backup registers.
+The memory protection gives the RTC block to that task only. A reset of the backup domain would
+erase the backup registers.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-106
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-016
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Time base of the STM32L4
+STATEMENT: >>>
+The chip layer shall give a monotonic time in microseconds from TIM2 as a 32-bit up-counter at
+1 MHz, extended to 64 bits.
+<<<
+RATIONALE: >>>
+TIM2 is the 32-bit timer of the chip (RM0394, section 27.2). With the APB1 prescaler at 1, the timer
+clock equals PCLK1 (RM0394, section 6.2.14): 80 MHz, which a prescaler of 80 divides to 1 MHz. The
+counter wraps after 71 minutes; the alarm of SPH-CHIP-L4-017 reads it more often than that.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-013
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-017
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Alarm of the STM32L4
+STATEMENT: >>>
+The chip layer shall raise the alarm with the compare channel 1 of TIM2 on interrupt 28, at least
+1 µs and at most 2^31 µs after the time at which it sets the alarm, and shall raise it at once when
+the counter passed the compare value before the write.
+<<<
+RATIONALE: >>>
+TIM2 is position 28 of the vector table (RM0394, table 51). With the preload off, a write of
+TIMx_CCR1 takes effect at once, and a write of 1 to TIMx_EGR.CC1G sets CC1IF (RM0394, sections 27.4.6
+and 27.4.8). A compare value that the counter passed in the write would wait a full wrap.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-014
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-018
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Start-up RAM test of the STM32L4
+STATEMENT: >>>
+The start-up RAM test shall cover each 32-bit word from 0x20000100 to 0x2000FFFF.
+<<<
+RATIONALE: >>>
+The STM32L431 has 48 KB of SRAM1 at 0x2000 0000 and 16 KB of SRAM2, also mapped at 0x2000 C000 and
+contiguous with SRAM1 (DS11453, section 3.5). The range is the SRAM less the bootloader record region
+of SPH-CHIP-L4-003. The SRAM has no ECC, so no access width has a check code.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-085
+- TYPE: Parent
+  VALUE: SPH-PORT-086
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-019
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Device ID of the STM32L4
+STATEMENT: >>>
+The chip layer shall give the 96-bit unique device ID from the three words at 0x1FFF7590, 0x1FFF7594
+and 0x1FFF7598, bit 0 of the ID in bit 0 of the first word, and no ID when each bit is 0 or each bit
+is 1.
+<<<
+RATIONALE: >>>
+RM0394, section 48.1, gives the base address 0x1FFF 7590 and the three words. An erased value is not
+an ID (SPH-PORT-080).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-077
+- TYPE: Parent
+  VALUE: SPH-PORT-080
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-020
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Device ID of the emulated machine
+STATEMENT: >>>
+For the kernel image of the emulated variant, the chip layer shall give no device ID and shall not
+read the address of the unique device ID.
+<<<
+RATIONALE: >>>
+QEMU maps no system memory at 0x1FFF 7590 on the `b-l475e-iot01a` machine (QEMU
+`hw/arm/stm32l4x5_soc.c`), so a read of it is a bus fault.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-078
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-021
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Task peripheral areas of the STM32L4
+STATEMENT: >>>
+The chip layer shall permit as task areas only these blocks:
+
+| Block | Base | Size |
+| --- | --- | --- |
+| GPIOA | 0x48000000 | 0x400 |
+| GPIOB | 0x48000400 | 0x400 |
+| GPIOC | 0x48000800 | 0x400 |
+| GPIOH | 0x48001C00 | 0x400 |
+| USART1 | 0x40013800 | 0x400 |
+| USART2 | 0x40004400 | 0x400 |
+| DMA1 | 0x40020000 | 0x400 |
+| I2C1 | 0x40005400 | 0x400 |
+| CAN1 | 0x40006400 | 0x400 |
+| IWDG | 0x40003000 | 0x400 |
+| ADC of SPH-CHIP-L4-025 | 0x50040000 | 0x400 |
+| RTC of SPH-CHIP-L4-032 | 0x40002800 | 0x400 |
+| Flash interface of SPH-CHIP-L4-033 | 0x40022000 | 0x400 |
+| Factory data of SPH-CHIP-L4-034 | 0x1FFF7500 | 0x100 |
+| Bootloader records of SPH-CHIP-L4-004 | 0x20000000 | 0x100 |
+<<<
+RATIONALE: >>>
+The addresses are from RM0394, table 2. No task may own RCC, PWR, EXTI, SYSCFG or TIM2
+(SPH-SUP-010): a task that owns one can change the clock or the supply of the whole chip. DMA1 is a
+task area for a driver that owns the engine (SPH-PORT-045). The chip layer claims no DMA isolation
+(SPH-CHIP-L4-027), so a channel reaches each address that the processor reaches.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-026
+- TYPE: Parent
+  VALUE: SPH-SHIM-072
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-022
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Clocks and pins of the task peripherals
+STATEMENT: >>>
+Before the first task starts, the chip layer shall reset each peripheral that the manifest gives to
+a task and that has a reset bit, enable the clock of each such peripheral and of the GPIO port of
+each of its pins, and of no other peripheral, and shall then set the alternate function and the
+output type of each pin of those peripherals.
+<<<
+RATIONALE: >>>
+The register access of a peripheral with its clock off is not supported (RM0394, section 6.2.18).
+Earlier code can leave the clocks of the APB peripherals off, and their registers in any state.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-027
+- TYPE: Parent
+  VALUE: SPH-PORT-063
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-023
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Pins of the peripherals of the tasks on the STM32L4
+STATEMENT: >>>
+The chip layer shall accept the pins that a board declaration states for a peripheral only when they
+give each signal exactly one of these pins, with its alternate function and output type:
+
+| Peripheral | Signal | Pins | Function | Output |
+| --- | --- | --- | --- | --- |
+| USART1 | TX | PA9, PB6 | AF7 | push-pull or open-drain |
+| USART1 | RX | PA10, PB7 | AF7 | push-pull or open-drain |
+| USART2 | TX | PA2 | AF7 | push-pull or open-drain |
+| USART2 | RX | PA3 | AF7 | push-pull or open-drain |
+| USART2 | RX | PA15 | AF3 | push-pull or open-drain |
+| I2C1 | SCL | PA9, PB6, PB8 | AF4 | open-drain |
+| I2C1 | SDA | PA10, PB7, PB9 | AF4 | open-drain |
+| CAN1 | RX | PA11, PB8 | AF9 | push-pull or open-drain |
+| CAN1 | TX | PA12, PB9 | AF9 | push-pull or open-drain |
+
+It shall accept a pin only when the UFQFPN48 package has it: PA0 to PA15, PB0 to PB15, PC13 to PC15,
+PH0, PH1 and PH3.
+<<<
+RATIONALE: >>>
+DS11453, table 15 (the pins of the package), table 16 (AF0 to AF7) and table 17 (AF8 to AF15). PD5
+also carries USART2_TX, but the package has no port D. A wrong pin or a wrong function connects no signal and gives no error at run time, so the build stops
+on it (SPH-BLD-037).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-070
+- TYPE: Parent
+  VALUE: SPH-BLD-037
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-024
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Kernel clock of USART1, USART2 and I2C1
+STATEMENT: >>>
+Before the first task starts, the chip layer shall select PCLK2 as the kernel clock of USART1
+(RCC_CCIPR.USART1SEL = 00), PCLK1 as the kernel clock of USART2 (RCC_CCIPR.USART2SEL = 00) and the
+HSI16 as the kernel clock of I2C1 (RCC_CCIPR.I2C1SEL = 10) when a task owns the peripheral. For I2C1 it shall start the HSI16, wait for HSIRDY with a bound, and command
+the safe state when HSIRDY does not set within the bound.
+<<<
+RATIONALE: >>>
+The kernel clock decides the divider of each USART and the timing of I2C1 (RM0394, section 6.4.27).
+PCLK1 and PCLK2 are each 80 MHz, because the chip layer sets each APB prescaler to 1
+(SPH-CHIP-L4-009).
+The HSI16 does not depend on the PLL, and 16 MHz meets the 10 MHz minimum kernel clock of a Fast-mode
+I2C bus (ES0318, section 2.16.3). A driver then computes its timing from a fixed clock.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-027
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-025
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: ADC of the STM32L4
+STATEMENT: >>>
+The chip layer shall permit one task to own the ADC block from 0x50040000 to 0x500403FF. Before the
+first task starts, it shall reset the ADC (RCC_AHB2RSTR.ADCRST, bit 13), enable its clock
+(RCC_AHB2ENR.ADCEN, bit 13), select SYSCLK as its kernel clock (RCC_CCIPR.ADCSEL = 11) and put each of
+its pins in analog mode.
+<<<
+RATIONALE: >>>
+The ADC is the 1 KB block at 0x5004 0000 (RM0394, table 2). The registers of ADC1 are at offsets
+0x000 to 0x0B4 and the common registers at 0x300 to 0x30C (RM0394, table 76), so one block holds
+both. ADCSEL = 00 gives the ADC no clock (RM0394, section 6.4.27). SYSCLK of 80 MHz is the largest
+ADC clock in range 1 (DS11453, table 66). An analog pin needs MODER = 11 (RM0394, section 8.5.1).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-026
+- TYPE: Parent
+  VALUE: SPH-PORT-027
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-026
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Pins of the ADC
+STATEMENT: >>>
+The chip layer shall accept as pins of the ADC one or more pins that carry an ADC1 input on the
+package: PA0 to PA7 (ADC1_IN5 to ADC1_IN12) and PB0 and PB1 (ADC1_IN15 and ADC1_IN16), each with the
+function 0.
+<<<
+RATIONALE: >>>
+DS11453, table 15. The board format states a pin with an alternate function, and has no analog
+pin. The analog mode has no alternate function, so the function 0 marks an analog pin of the ADC.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-070
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-027
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test, Inspection
+TITLE: No DMA isolation on the STM32L4
+STATEMENT: >>>
+The chip layer for the STM32L4 shall claim no DMA isolation for any bus initiator.
+<<<
+RATIONALE: >>>
+The STM32L431 has no bus-level access controller for DMA1 and DMA2 (RM0394, section 2.1), so a DMA
+channel reaches each address that the processor reaches. A system on this chip is not a target for a
+safety function that a bus master can reach (SPH-PORT-062).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-062
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-028
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Peripheral reset and pin restore on the STM32L4
+STATEMENT: >>>
+When the kernel restarts a task, the chip layer shall reset each peripheral of that task that has a
+reset bit (ADC, USART1, USART2, I2C1, CAN1, DMA1) through RCC, then enable its clock and set its pins
+again. For a GPIO port of the task it shall put back only the pins that the task holds. It shall
+reset no peripheral of another task.
+<<<
+RATIONALE: >>>
+A task that faults on a peripheral that does not answer gets the peripheral in its reset state at
+its restart. A reset of a GPIO port would change the pins of other tasks, so a port keeps its other
+pins (SPH-BLD-026). The reset bits are in RM0394, sections 6.4.9 to 6.4.14. The IWDG, the RTC, the
+flash interface and the RAM and system memory areas have no reset bit that the chip layer may pulse.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SUP-011
+- TYPE: Parent
+  VALUE: SPH-BLD-026
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-029
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Pin isolation on the STM32L4
+STATEMENT: >>>
+The chip layer shall state that it isolates only whole GPIO ports.
+<<<
+RATIONALE: >>>
+The memory protection gives a task all the pin registers of a GPIO port, so a task that owns a port
+can change each pin of it. The build then refuses a port of a task that holds a pin of a task of a
+higher band (SPH-BLD-027).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-BLD-027
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-030
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Safe state of the STM32L4
+STATEMENT: >>>
+In the safe state, the chip layer shall drive each controlled pin to its inactive level, reset CAN1
+through RCC (set, then clear, RCC_APB1RSTR1.CAN1RST, bit 25) when the clock of CAN1 runs and the board
+names CAN1 as a stop, set each byte of each secret region to zero, and then halt.
+<<<
+RATIONALE: >>>
+After a reset the bxCAN is in Sleep mode, and an internal pull-up holds CANTX recessive (RM0394,
+section 45.4), so the reset stops the output at once. A request of the initialisation mode
+(CAN_MCR.INRQ) does not: the bxCAN completes the current transmission or reception first, and on a
+bus that stays dominant it never enters the mode (RM0394, section 45.4.1). A peripheral with no clock
+generates no signal.
+An independent watchdog that earlier code started keeps running and resets the chip after the halt.
+The chip layer does not start the ROM bootloader.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-061
+- TYPE: Parent
+  VALUE: SPH-PORT-071
+- TYPE: Parent
+  VALUE: SPH-PORT-100
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-031
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Self-test steps of the STM32L4
+STATEMENT: >>>
+The self-test list of the chip layer shall hold one step: the image CRC step of the shim core, with
+a part of 1024 bytes and a bound of 600 µs.
+<<<
+RATIONALE: >>>
+At 80 MHz the software CRC of 1024 bytes, at about 12 instructions for each byte, takes about 154 µs
+with no wait state. The bound holds about four times that for the wait states of the flash. It is an
+estimate, not a measurement. The CRC unit of the chip is not used: the image check runs once at
+boot.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-091
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-032
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: RTC block as an area of a safety task
+STATEMENT: >>>
+The chip layer shall permit only a safety task to own the RTC block, 0x40002800 to 0x40002BFF. It
+shall not reset the RTC through RCC, at start or at a restart of the task.
+<<<
+RATIONALE: >>>
+The RTC drives PC13 whatever the configuration of the GPIO port (RM0394, section 37.3.2), so the
+block holds a control with an effect outside its peripheral (SPH-PORT-105). The backup registers are
+not reset by a system reset (RM0394, section 37.3.14). The RTC has no reset bit in RCC, and a reset
+of the backup domain would erase the backup registers.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-105
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-033
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Flash interface as an area of a safety task
+STATEMENT: >>>
+The chip layer shall permit only a safety task to own the flash interface, 0x40022000 to
+0x400223FF, with no clock, no reset and no pin.
+<<<
+RATIONALE: >>>
+The flash interface holds FLASH_ACR, the wait states of the whole chip, beside the program and erase
+controls (RM0394, section 3.7.1), so a wrong write can stop the system (SPH-PORT-105). The chip layer
+writes FLASH_ACR only before the first task runs (SPH-CHIP-L4-012). RCC_AHB1ENR.FLASHEN resets to 1,
+and RCC_AHB1RSTR.FLASHRST acts only while the flash is in power down (RM0394, sections 6.4.9 and
+6.4.15), so the chip layer cannot reset the interface at a restart of its owner.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-105
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-034
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Factory data as a read-only area
+STATEMENT: >>>
+The chip layer shall permit one task to read the 256 bytes of system memory from 0x1FFF7500 to
+0x1FFF75FF, with no write access, and shall permit no task to own another part of system memory.
+<<<
+RATIONALE: >>>
+The area holds values that the manufacturer programs: the package data at 0x1FFF7500, the unique ID
+at 0x1FFF7590 and the flash size at 0x1FFF75E0 (RM0394, sections 48.1 to 48.3), and the calibration
+of the temperature sensor and of VREFINT (DS11453, table 9: VREFINT_CAL at 0x1FFF75AA). The unique ID
+is also the device ID that the kernel gives each task, so the area holds nothing that a task may not
+see. The area is outside the system bootloader, the OTP area and the option bytes (RM0394, section
+3.3.1, table 7). A region with no write access keeps a task from a write to system memory, which
+would set FLASH_SR.PGSERR (RM0394, section 3.7.5).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-107
+
+[REQUIREMENT]
+UID: SPH-CHIP-L4-035
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-STM32L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Flash ECC report of the STM32L4
+STATEMENT: >>>
+The chip layer shall give the report of the non-maskable interrupt of SPH-PORT-108 from ECCD, ECCC,
+SYSF_ECC and ADDR_ECC of FLASH_ECCR, and shall then clear ECCD and ECCC and keep ECCIE. The report
+shall give no address when ECCC is set, when SYSF_ECC is set, when RCC_CIFR.CSSF is set, or when
+SYSCFG_CFGR2.SPF is set.
+<<<
+RATIONALE: >>>
+A double error of the flash ECC sets ECCD and raises the non-maskable interrupt. ADDR_ECC does not
+record a new address while ECCC or ECCD is set (RM0394, section 3.3.2), so an address with ECCC set
+can come from an earlier error. The clock security system and the parity of SRAM2 also raise the
+non-maskable interrupt (RM0394, sections 6.2.10 and 2.4.1). These give no address, so the system
+enters the safe state (SPH-SHIM-081). ES0318, section 2.2.11: a reset during a program or erase,
+then a read of the same place, can corrupt FLASH_ECCR. The address is then in task data, which the
+check value of the task refuses (SPH-AC-092).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-108
+
+[[/SECTION]]

@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-chip-stm32h7x3"
+description = "Sophron chip layer for the STM32H743 and STM32H753: clocks, caches, TIM2 time base and alarm, safe state"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.helsing]
+layer = "chip"
+profile = "safety"
+support = 2
+support_target = 2
+area = "layer"
+role = "Chip layer of the STM32H743 and STM32H753"
+kani = true
+mcdc = true
+metrics = true
+arithmetic = "total"
+unsafe_budget = 9
+
+[lints]
+workspace = true
+
+[dependencies]
+hs-sophron-register = { path = "../../../kernel/register" }
+hs-sophron-shim-core = { path = "../../../kernel/shim-core" }
+hs-sophron-table = { path = "../../../kernel/table" }
+hs-sophron-task = { path = "../../../kernel/task" }
+
+[build-dependencies]
+hs-ha-lint = { path = "../../../tools/ha-lint" }

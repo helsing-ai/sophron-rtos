@@ -1,0 +1,236 @@
+[DOCUMENT]
+TITLE: Sophron libraries — QM messaging
+UID: SPH-LIB-MSG-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-LIB-MSG
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Scope
+
+[REQUIREMENT]
+UID: SPH-LIB-MSG-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: METHOD
+ALLOCATION: PROC
+VERIFICATION: Review
+TITLE: Messaging is QM and off the safety path
+STATEMENT: >>>
+The messaging crates shall carry the `QM` profile of the coding standard and shall run only in QM
+tasks. A safety task shall not depend on a messaging crate. Data from a message shall reach a
+safety task only as a fixed-layout value in a request to a safety task, which checks each field.
+<<<
+RATIONALE: >>>
+The NATS protocol and the message decoders accept variable-length input from outside the unit. In a
+QM task their defects are contained by the fault policy of the QM band. The fixed-layout boundary
+keeps them out of the trusted base.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-043
+- TYPE: Parent
+  VALUE: SPH-STK-013
+
+[REQUIREMENT]
+UID: SPH-LIB-MSG-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: METHOD
+ALLOCATION: SW
+VERIFICATION: Test, Inspection
+TITLE: The messaging client obeys the portability contract
+STATEMENT: >>>
+The NATS client crate shall be `no_std`, shall not use `alloc` and shall not use `async`. It shall do
+no input or output. It shall take received bytes as input, and give the bytes to send into a buffer
+that the caller supplies.
+<<<
+RATIONALE: >>>
+A sans-IO client runs the same in a Sophron QM task on the host and on a target, behind any network
+driver. It can be tested without a network.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-040
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: NATS client
+
+[REQUIREMENT]
+UID: SPH-LIB-MSG-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: NATS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Connect
+STATEMENT: >>>
+After the client receives the first `INFO` line from the server, it shall send one `CONNECT` line with
+`verbose` false and `pedantic` false, followed by a `PING`. The client shall report the connection as
+established when it receives the `PONG` that answers that `PING`.
+<<<
+RATIONALE: >>>
+The `PING` after `CONNECT` is the standard way to learn that the server accepted the connection, with
+no need for verbose acknowledgements.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-043
+
+[REQUIREMENT]
+UID: SPH-LIB-MSG-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: NATS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Publish
+STATEMENT: >>>
+The client shall write a `PUB` command with a subject, an optional reply subject and a payload of at
+most 1024 bytes into the caller buffer. It shall refuse a subject that is empty, longer than 128
+bytes, or holds a space, a tab, a carriage return or a line feed.
+<<<
+RATIONALE: >>>
+A subject with white space would split the protocol line and corrupt the stream. The bounds fix the
+buffer sizes of the client at compile time.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-043
+
+[REQUIREMENT]
+UID: SPH-LIB-MSG-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: NATS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Subscribe
+STATEMENT: >>>
+The client shall hold at most 8 subscriptions. A subscription shall have a subscription identifier,
+a subject and a caller tag. On each connection, the client shall write one `SUB` command for each
+subscription: after the `CONNECT` for a subscription that exists when the client writes the
+`CONNECT`, and at its creation for a subscription that the caller creates later on the connection.
+<<<
+RATIONALE: >>>
+A fixed table removes allocation. Resubscription after a reconnect makes the subscription a
+property of the client, not of one connection. A caller can create a subscription at any time after
+the `CONNECT`, also before the `PONG`, and a subscription without its `SUB` receives nothing for the
+whole connection.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-043
+
+[REQUIREMENT]
+UID: SPH-LIB-MSG-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: NATS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A refused subscription leaves nothing
+STATEMENT: >>>
+When the client refuses to create a subscription, it shall keep nothing of the subscription: the
+subscription shall take no place in the table, and the client shall write no `SUB` command for it on
+a later connection.
+<<<
+RATIONALE: >>>
+A caller that tries a refused subscription again would otherwise hold two subscriptions with one
+caller tag, and the refused subscription would receive messages after the next connection.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-043
+
+[REQUIREMENT]
+UID: SPH-LIB-MSG-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: NATS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Receive
+STATEMENT: >>>
+The client shall accept received bytes in pieces of any size. For each complete `MSG` command, it
+shall give the caller tag of the subscription, the subject, the reply subject if present, and the
+payload. It shall answer each `PING` with a `PONG`. It shall report a `-ERR` line, a line longer than
+512 bytes, a payload longer than 1024 bytes and a malformed command as a protocol error, and shall
+then be in the disconnected state.
+<<<
+RATIONALE: >>>
+TCP gives a byte stream with no message boundaries. A protocol error is a fault of the connection,
+and the only correct recovery is a new connection.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-043
+
+[REQUIREMENT]
+UID: SPH-LIB-MSG-007
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: NATS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Request and reply
+STATEMENT: >>>
+The client shall send a request as a publish with a reply subject in its own inbox, and shall give
+each request a different reply subject. It shall match a received message on that reply subject to
+the request, and shall report a request without a reply after its timeout as timed out. The client
+shall hold at most 4 open requests.
+<<<
+RATIONALE: >>>
+This is the standard NATS request pattern, which NATS services use. The time is a parameter of the
+client, as the portability contract requires.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-043
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Network access
+
+[REQUIREMENT]
+UID: SPH-LIB-MSG-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: METHOD
+ALLOCATION: SW
+VERIFICATION: Test, Inspection
+TITLE: A messaging task holds no network device
+STATEMENT: >>>
+A messaging task shall reach the network only through a network driver task (SPH-PORT-033). It shall
+use only the task interface, its cell handles and `no_std` crates.
+<<<
+RATIONALE: >>>
+The messaging task then builds without change for the host port and for a target, and the same
+executable runs over each network stack that a driver task serves (SPH-STK-040).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-040
+- TYPE: Parent
+  VALUE: SPH-LIB-MSG-001
+
+[[/SECTION]]

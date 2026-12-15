@@ -1,0 +1,1205 @@
+[DOCUMENT]
+TITLE: Sophron — Development Process
+UID: SPH-PROCESS
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-PROC
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Coding standard
+
+[REQUIREMENT]
+UID: SPH-PROC-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Inspection, Test
+TITLE: Rust code obeys the high-assurance coding standard
+STATEMENT: >>>
+All Rust code in the repository shall obey the Helsing High-Assurance Rust Coding Standard. Each
+crate shall declare its profile in its crate manifest. The profiles shall be assigned as follows:
+
+- `Safety`: each crate that goes into a target executable;
+- `Tool`: the build tool and the coding-standard checker;
+- `Baseline`: the host port and the demonstration systems.
+<<<
+RATIONALE: >>>
+IEC 61508-3 Table A.4 row 5 and Table B.1 row 1 recommend a coding standard.
+A fixed profile for each kind of crate makes the profile a fact that a reviewer checks, not a
+decision for each crate.
+<<<
+
+[REQUIREMENT]
+UID: SPH-PROC-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: The coding standard is checked when the code compiles
+STATEMENT: >>>
+Each `Safety` and `Tool` crate shall run the coding-standard checker from its build script, so that a
+violation of a machine-checkable rule stops `cargo build`. The clippy lint levels that the standard
+requires shall be in the workspace manifest.
+<<<
+RATIONALE: >>>
+A check that runs only in CI finds a violation after the code is written. A check in the build finds
+it in the editor, and no build of the product can exist that skipped it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-001
+
+[REQUIREMENT]
+UID: SPH-PROC-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PROCESS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The unsafe budget is enforced
+STATEMENT: >>>
+A Safety crate that holds `unsafe` code shall declare its budget, the number of `unsafe` sites, in
+its package metadata. The coding-standard checker shall fail the build of such a crate when an
+`unsafe` site has no `// SAFETY:` comment directly above it, or when the number of `unsafe` sites
+differs from the budget.
+<<<
+RATIONALE: >>>
+The architecture shim needs `unsafe` for the processor and the memory protection unit. A count in
+the package metadata makes each new site a visible change that a review must accept
+(HA-UNSAFE-BUDGET).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-002
+
+[REQUIREMENT]
+UID: SPH-PROC-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PROCESS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Each crate declares its integrity level
+STATEMENT: >>>
+Each crate of the repository shall declare one profile: Safety, QM, Tool or Baseline. A Safety crate
+shall depend only on Safety crates and on the pre-existing software elements that the repository
+lists for Safety crates. The check recipe shall fail when a crate declares no profile, or when a
+Safety crate has another dependency.
+<<<
+RATIONALE: >>>
+A crate of a lower integrity level that a Safety crate uses becomes part of the safety function
+without its evidence. A declared level lets a check find such a dependency; a list of crate names
+misses each new crate. The check runs before a change merges, which is where it must stop the
+change (HA-QUALIFIED-DEPS).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-002
+
+[REQUIREMENT]
+UID: SPH-PROC-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: Each target crate is linted for its own target
+STATEMENT: >>>
+The full check shall run clippy with warnings denied on each demonstration and system crate that
+builds for a microcontroller, for each target triple and each feature variant that a check or a
+bench recipe of the repository builds. A failure of a crate of level 1 shall fail the full check and
+name the crate, as SPH-PROC-042 states.
+<<<
+RATIONALE: >>>
+Code under `cfg(target_os = "none")` or `cfg(target_arch = ...)` does not compile on the host, so a
+clippy run on the host does not read it. A finding in that code would otherwise stay until a person
+reads it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-001
+
+[REQUIREMENT]
+UID: SPH-PROC-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Inspection
+TITLE: Tests are in separate source files
+STATEMENT: >>>
+No source file shall hold both implementation code and test code. The unit tests and the proof
+harnesses of a module shall be in files with a fixed name in the directory of that module.
+<<<
+RATIONALE: >>>
+Separate files let the size and complexity measurement cover only the implementation, and let a
+reviewer read the implementation and its verification as two artefacts. A fixed name lets a tool
+find the verification files without a configuration.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-001
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Traceability and verification
+
+[REQUIREMENT]
+UID: SPH-PROC-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Inspection, Test
+TITLE: Bidirectional traceability
+STATEMENT: >>>
+Each low-level requirement shall have a `Parent` relation to a high-level requirement. Each
+requirement that code can satisfy shall have at least one implementation marker and at least one
+verification marker. Each source file of a `Safety` or `Tool` crate shall carry a marker for the
+requirements that it implements.
+<<<
+RATIONALE: >>>
+IEC 61508-3 7.4.2 and Table A.9 need traceability from the requirement to the code and to the test,
+and back. Markers in the code keep the trace in the same change as the code.
+<<<
+
+[REQUIREMENT]
+UID: SPH-PROC-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: Structural coverage is measured
+STATEMENT: >>>
+A recipe shall measure the entry-point, region, branch and MC/DC coverage of the `Safety` crates
+from their host tests, and shall fail when a figure is below the threshold that the recipe states.
+<<<
+RATIONALE: >>>
+IEC 61508-3 Table B.2 rows 7a to 7d. The threshold is in the recipe so that a change to it is a
+reviewed change.
+<<<
+
+[REQUIREMENT]
+UID: SPH-PROC-063
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: PROCESS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Coverage in the merge request
+STATEMENT: >>>
+CI shall run the coverage recipe of SPH-PROC-011 for each merge request and for the default branch.
+The recipe shall write a Cobertura report of the line and branch coverage of the measured crates and
+print the total region coverage on one line of the form `Coverage: <percent>%`. CI shall give the
+report to GitLab as the coverage report of the job, read the percent from the job log, and keep the
+HTML report as an artefact. The recipe shall fail, and print no coverage line, when the report
+measures no region of a measured crate. CI and a local run shall use one pinned version of
+cargo-llvm-cov, and the recipe shall refuse an archive of it whose SHA-256 is not the pinned value.
+<<<
+RATIONALE: >>>
+A reviewer then sees which changed lines the tests run, in the diff of the merge request, and the
+change of the coverage figure against the target branch. A figure that only a local run records goes
+stale with no sign. GitLab reads a Cobertura report for the diff and a regular expression on the log
+for the figure. Region coverage is the statement coverage of IEC 61508-3 Table B.2 row 7b. The
+nixpkgs build of cargo-llvm-cov runs its own tests with an LLVM that does not match the toolchain,
+and fails on the runners. The prebuilt archive of the release needs no build, and its digest makes
+the tool of each run the same.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-011
+
+[REQUIREMENT]
+UID: SPH-PROC-013
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Inspection
+TITLE: A coverage figure names its metric and its scope
+STATEMENT: >>>
+Each published coverage figure shall name the metric that produced it, and shall name each file
+or item that the measurement excludes.
+<<<
+RATIONALE: >>>
+A coverage report is verification evidence. A figure that names a different metric, or that hides
+an exclusion, makes a claim that no tool measured.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-011
+
+[REQUIREMENT]
+UID: SPH-PROC-061
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: Each uncovered branch is a guard or a gap
+STATEMENT: >>>
+The coverage recipe shall report, for each crate, each branch that the tests do not cover in both
+directions, as a guard or as a gap: a guard is the fallback of a `let ... else` or of an `if let`, or
+a check of an index against the array length, that no test takes; a gap is any other branch.
+<<<
+RATIONALE: >>>
+The kernel and the shim core look up a task, a period or an interrupt entry with a fallback that
+returns. The invariant that the model checker and the deductive proof show keeps each index of the
+state inside the configuration, so no host test can take the fallback. The class is syntactic, so
+the justification of each crate states why its guards are not reached. A gap needs a test or a
+justification of its own, so the report names each gap by file and line.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-011
+
+[REQUIREMENT]
+UID: SPH-PROC-014
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: Bounded proof of the kernel step
+STATEMENT: >>>
+The proof recipe shall prove, with a bounded model checker, these properties of the kernel core for each configuration of up to three tasks that the validation accepts, and for each
+event:
+
+- the step function does not panic;
+- the outcome commands the safe state exactly when the kernel is halted;
+- after the safe state, each outcome commands the safe state;
+- the task to run is in the configuration and is not stopped.
+<<<
+RATIONALE: >>>
+IEC 61508-3 Table A.9 and the HA-PANIC-EVIDENCE rule of the coding standard. Tests show the
+properties for chosen cases. A bounded proof shows them for each case inside the bound. The proofs
+take longer than the full check, so they have a recipe of their own, which a release runs.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-011
+
+[REQUIREMENT]
+UID: SPH-PROC-064
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: A quick check for the inner loop
+STATEMENT: >>>
+A recipe shall run, as a quick check, each check of the full check that needs no emulator, no
+build at a capacity other than the default and no export of the documentation. The full check shall
+stay the check that CI runs on each change before it merges, and the quick check shall not replace
+it.
+<<<
+RATIONALE: >>>
+A developer runs a check after each change. The full check runs each emulator demo, the
+builds at each capacity and the StrictDoc export, and takes many minutes; a loop that runs it after
+each small change spends most of its time there. The checks that the quick check leaves out still run
+on each change in CI, before it merges.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-011
+
+[REQUIREMENT]
+UID: SPH-PROC-058
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: Each capacity is tested
+STATEMENT: >>>
+The full check shall build and test each crate that depends on the task capacity or the interrupt
+capacity at each value of SPH-KRN-087. The bounded proofs shall run at the default capacities.
+The quick check of SPH-PROC-064 need not build the capacities other than the default.
+<<<
+RATIONALE: >>>
+A defect in the width of a mask shows only at the width that has it. The tests are fast enough to
+run at each width in the full check that CI runs on each change. The bounded proofs grow with the
+width of each mask, so they run at the width that most systems use. The builds at the other widths
+take a sixth of the full check, and a change rarely touches the width of a mask, so the inner loop
+leaves them to CI.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-KRN-087
+
+[REQUIREMENT]
+UID: SPH-PROC-065
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: Real-time tests run one at a time
+STATEMENT: >>>
+The test run shall run each test that runs tasks in real time on the host port, and each test that
+needs a second thread to make progress, with no other test at the same time.
+<<<
+RATIONALE: >>>
+The host port charges wall-clock time to the task that runs. When other tests take the processor,
+the host does not run a task thread for tens of milliseconds, and a test reports a budget overrun
+or a missed step that the code under test did not cause. Any other test can take the processor, not
+only a real-time test. The test runner starts each test in its own process, so a lock in a test file
+does not keep two tests apart.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-011
+
+[REQUIREMENT]
+UID: SPH-PROC-015
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: Deductive proof of the restart policy
+STATEMENT: >>>
+A recipe shall extract the restart policy function of the supervisor to F* and prove, for every task
+count, every restart policy with a finite or an unbounded T, and every time, that the function
+restarts a task only when the task faulted, is inside the task count, and fewer than N of its
+restarts fall in the last T seconds (SPH-SUP-003).
+<<<
+RATIONALE: >>>
+A deductive proof has no bound. The restart policy is small and pure, so it is the first function
+where the project can measure the cost of a deductive leg against the bounded proof.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-011
+
+[REQUIREMENT]
+UID: SPH-PROC-016
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: Deductive proof of the cell and ring decisions
+STATEMENT: >>>
+A recipe shall extract the sequence decisions of the cell and the ring to F* and prove these
+properties, for every input word and for a word size of 32 and of 64 bits:
+
+- A publish stores an odd sequence before it writes the words, from every start sequence, also an
+  odd one (SPH-CELL-012).
+- After a publish, the sequence is even and not 0. The publish count is one more, modulo 2^31, than
+  the count of the last complete publish, and a count of 0 skips to 1 (SPH-CELL-011, SPH-CELL-012).
+- A cell read accepts a value only for an even, unchanged sequence that is not 0, and the value has
+  half the sequence as its count (SPH-CELL-010).
+- The sequence that a push stores before it writes the words is not the complete sequence of any
+  push number (SPH-CELL-023).
+- The next read of a ring reader is empty exactly when the reader has read each push. Else it is at
+  most the ring capacity behind the last push, a reader that is not more than the capacity behind
+  skips no push, and the count of lost values grows by the number of skipped pushes (SPH-CELL-021).
+<<<
+RATIONALE: >>>
+A deductive proof has no bound, so it covers each sequence value and each push number, also at the
+wrap of the word. The bounded proof covers the same decisions for one word size at a time.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-011
+
+[REQUIREMENT]
+UID: SPH-PROC-050
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: Deductive proof of the period start
+STATEMENT: >>>
+A recipe shall extract the function of the kernel core that gives the start of the current period
+of a task to F* and prove, for every start, every period and every time of 64 bits, these
+properties (SPH-KRN-052, SPH-KRN-053):
+
+- A period of 0, or a time not later than the start, gives the start.
+- Else the result is not earlier than the start and not later than the time, the result minus the
+  start is a whole number of periods, and the time minus the result is less than one period.
+- No arithmetic operation of the function overflows.
+<<<
+RATIONALE: >>>
+The period start decides when the kernel core lifts the throttle of a task. A wrong start moves the
+periods of the task, and the period budget then no longer bounds the processor time that the task
+takes in each period. A bounded proof covers only small times; a deductive proof covers each time of
+the 64-bit clock, also near its end.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-011
+- TYPE: Parent
+  VALUE: SPH-KRN-052
+- TYPE: Parent
+  VALUE: SPH-KRN-053
+
+[REQUIREMENT]
+UID: SPH-PROC-051
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: Deductive proof of the image table reader
+STATEMENT: >>>
+A recipe shall extract the image table reader to F* and prove these properties, for table bytes of
+every length and every content (SPH-KRN-003, SPH-BLD-007):
+
+- The parse and each record accessor are total: they do not panic, and no read is outside the
+  bytes.
+- A parse that succeeds gives a table whose length is the header length plus the length of each
+  task record, interrupt record and region record that the counts of the header give.
+- In a table that a parse gives, the header flags hold no unknown flag. Each task record has a
+  known band, its regions are inside the region records, and its grants word holds no unknown
+  grant.
+- For a table that a parse gives, the task, interrupt and region accessors give a record exactly
+  for an index below the count of that record kind.
+<<<
+RATIONALE: >>>
+The kernel core and the architecture shim take their configuration only from the image table, and
+read it before any other check. The bounded proof covers a table of at most one record of each
+kind. A deductive proof covers each table length and each count.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-011
+- TYPE: Parent
+  VALUE: SPH-KRN-003
+- TYPE: Parent
+  VALUE: SPH-BLD-007
+
+[REQUIREMENT]
+UID: SPH-PROC-052
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: Deductive proof of the watchdog window rules
+STATEMENT: >>>
+A recipe shall extract the check-in and the window check of the watchdog task to F* and prove these
+properties, for each task index of the default task capacity of SPH-KRN-087, every watch, every
+state, every task status and every time (SPH-SUP-020, SPH-SUP-022, SPH-SUP-023, SPH-SUP-024):
+
+- The flag that stops the service of the hardware watchdogs never goes from set to clear.
+- A check-in is early exactly when the task is watched, its anchor holds the same generation and a
+  time, and the check-in is before the window opens. An early check-in leaves the task with no
+  window.
+- The window check sets the late bit of a task exactly when the task is watched, is not stopped,
+  runs in the generation of its anchor, has an anchor, and the time is at or after the close of its
+  window.
+- After the window check, a stopped watched task has no window.
+- After the window check, each open window closes no earlier than the next wake time, and the next
+  wake time, when present, is the close time of an open window.
+<<<
+RATIONALE: >>>
+The watchdog task decides when a safety task has stopped serving, and then stops the service of the
+hardware watchdogs. The bounded proof covers the window check for three watched tasks. A deductive
+proof covers each task index of the default capacity and each time of the 64-bit clock.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-011
+- TYPE: Parent
+  VALUE: SPH-SUP-020
+- TYPE: Parent
+  VALUE: SPH-SUP-022
+- TYPE: Parent
+  VALUE: SPH-SUP-023
+- TYPE: Parent
+  VALUE: SPH-SUP-024
+- TYPE: Parent
+  VALUE: SPH-STK-047
+
+[REQUIREMENT]
+UID: SPH-PROC-059
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: Deductive proof of the kernel step
+STATEMENT: >>>
+A recipe shall extract the step function of the kernel core to F* and prove these properties, at
+the default task capacity and interrupt capacity of SPH-KRN-087, for each configuration that the
+validation accepts and for each event (SPH-KRN-001, SPH-KRN-011):
+
+- The step function does not panic, and no arithmetic operation of the step overflows.
+- The outcome commands the safe state exactly when the kernel is halted.
+- After the safe state, each outcome commands the safe state.
+- The task to run is in the configuration and is not stopped.
+- After the step, each task of the configuration is in exactly one wait state, and a task outside
+  the configuration is in none.
+<<<
+RATIONALE: >>>
+The bounded proof of SPH-PROC-014 covers configurations of up to three tasks. A defect that needs
+more tasks, or a task at a high index, is outside its bound. A deductive proof covers each
+configuration of the task capacity that a system uses.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-011
+- TYPE: Parent
+  VALUE: SPH-PROC-014
+
+[REQUIREMENT]
+UID: SPH-PROC-060
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: Deductive proof of the buffer check and the source delivery
+STATEMENT: >>>
+A recipe shall extract the buffer check and the source delivery of the shim core to F* and prove
+these properties, for a list of regions and a list of interrupt records of every length, and for
+every buffer, access mask, line, pending word, mask and held word (SPH-SHIM-010, SPH-SHIM-026,
+SPH-SHIM-048, SPH-SHIM-049):
+
+- A buffer of one byte or more passes the check exactly when one region of the list has each bit of
+  the access mask, does not have the shared attribute, and holds each byte of the buffer.
+- The delivery gives no masked record, and gives or holds a new record only when the record is a
+  source of the line and the pending word holds its source bit.
+- The delivery keeps each held record held, and does not give and hold the same new record.
+<<<
+RATIONALE: >>>
+The image table gives the regions and the interrupt records, so the lists have a length that only
+the table limits. The bounded proofs cover lists of up to three regions and four records. A
+deductive proof covers each length.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-011
+- TYPE: Parent
+  VALUE: SPH-SHIM-010
+- TYPE: Parent
+  VALUE: SPH-SHIM-026
+- TYPE: Parent
+  VALUE: SPH-SHIM-048
+- TYPE: Parent
+  VALUE: SPH-SHIM-049
+
+[REQUIREMENT]
+UID: SPH-PROC-012
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: Size and complexity are measured
+STATEMENT: >>>
+A recipe shall report, for each crate, the number of functions, the number of decisions, and the
+cyclomatic and cognitive complexity of each function, with test code excluded.
+<<<
+RATIONALE: >>>
+The decisions of the code to qualify drive the cost of qualification: each decision needs tests
+that reach both outcomes, and each compound decision needs MC/DC evidence. The number of source
+lines depends on the layout and does not show this cost. Measurement from the first commit shows
+the trend before it is expensive to change.
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Configuration and tools
+
+[REQUIREMENT]
+UID: SPH-PROC-020
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Inspection
+TITLE: The build configuration is pinned
+STATEMENT: >>>
+The Rust toolchain shall be pinned to a concrete version, and `Cargo.lock` shall be in the
+repository. Each recipe that builds or tests the code shall use the lock file without a change to
+it. The versions of StrictDoc, LikeC4 and every other tool that a recipe uses shall be stated in the
+recipe.
+<<<
+RATIONALE: >>>
+IEC 61508-3 7.4.2.13 h) and Annex D.2.4 g) need the configuration of the compilation and link system
+to be identified. A pinned configuration is also the precondition for a reproducible build.
+A pinned toolchain and lock file make the components of each build known and repeatable (IEC
+62443-4-1 SM-9).
+<<<
+
+[REQUIREMENT]
+UID: SPH-PROC-023
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: The compiler that runs is the registered compiler
+STATEMENT: >>>
+A recipe shall compare the release, the commit hash and the host of the Rust compiler that runs
+with the values in the tool register, and shall fail when a value differs. The full check shall run
+this recipe.
+<<<
+RATIONALE: >>>
+A pinned toolchain states the intent. It does not stop an environment that supplies a different
+compiler. The comparison shows which compiler produced the build and the test results, for each
+way to supply the toolchain.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-020
+
+[REQUIREMENT]
+UID: SPH-PROC-022
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: Reproducible build output
+STATEMENT: >>>
+A recipe shall run the build tool two times on each manifest in the repository, and shall fail when
+the outputs differ.
+<<<
+RATIONALE: >>>
+This is the test for SPH-BLD-008.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-BLD-008
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Layers, bill of materials and fuzzing
+
+[REQUIREMENT]
+UID: SPH-PROC-033
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: Each crate stays in its layer
+STATEMENT: >>>
+A recipe that the full check runs shall refuse a workspace crate that does not state its layer, a
+crate whose folder is not the folder of its layer, and a normal or build dependency that this table
+does not permit:
+
+| Layer | May depend on |
+| --- | --- |
+| `kernel` | `kernel`; `tool` as a build dependency |
+| `tool` | `kernel`, `tool`, `host` |
+| `host` | `kernel`, `tool`, `library` |
+| `arch` | `kernel`; `tool` as a build dependency |
+| `chip` | `kernel`; `tool` as a build dependency |
+| `driver` | `kernel`, `library`, `driver`; `tool` as a build dependency |
+| `library` | `kernel`, `library`; `tool` as a build dependency |
+| `demonstration` | each layer |
+<<<
+RATIONALE: >>>
+A dependency from a kernel crate to a chip, a driver or a library crate puts code of no safety
+evidence under the kernel. A chip layer that depends on an architecture layer cannot serve a chip
+with cores of two architectures. A check of each change keeps the layers from eroding. The host port
+holds a block device of its own, so it may use the block device library. A tool runs on the host, so
+it may read what the host port records. The build script of a Safety crate runs the coding-standard
+checker, a tool, so each layer that holds a Safety crate may depend on a tool as a build dependency.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-OV-002
+- TYPE: Parent
+  VALUE: SPH-STK-040
+
+[REQUIREMENT]
+UID: SPH-PROC-034
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: The build gives a software bill of materials
+STATEMENT: >>>
+A recipe that the full check runs shall write a software bill of materials in the SPDX 3.0 format,
+with the Software and the Security profiles. It shall give the name, the version, the source, the
+licence and the checksum of each crate that goes into a target executable.
+<<<
+RATIONALE: >>>
+The integrator and a vulnerability handler need the list of each component of the delivered image
+(IEC 62443-4-2 CR 7.8; IEC 62443-4-1 SM-9). The lock file holds the facts, so the list follows each
+change of a dependency. SPDX is an international standard (ISO/IEC 5962:2021, which is SPDX 2.2.1).
+SPDX 3.0 adds the Security profile, which records a vulnerability and its assessment against a
+component.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-020
+
+[REQUIREMENT]
+UID: SPH-PROC-035
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Inspection, Test
+TITLE: Each decoder of outside input has a fuzz target
+STATEMENT: >>>
+Each crate that decodes bytes from outside the unit shall have a fuzz target that gives arbitrary
+bytes to each of its decode functions.
+<<<
+RATIONALE: >>>
+A decoder of outside input is the first code that an attacker reaches. A unit test covers the inputs
+that the author expected; a fuzzer covers the others (IEC 62443-4-1 SVV-3).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-050
+
+[REQUIREMENT]
+UID: SPH-PROC-036
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Inspection
+TITLE: Each release runs each fuzz target
+STATEMENT: >>>
+The release recipe shall run each fuzz target for the time that the recipe states, and shall fail
+when a target finds a crash.
+<<<
+RATIONALE: >>>
+A fuzz target that does not run gives no evidence. The full check does not run the fuzz targets,
+because they need a nightly toolchain.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-035
+
+[REQUIREMENT]
+UID: SPH-PROC-037
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: The full check builds each fuzz target
+STATEMENT: >>>
+A recipe that the full check runs shall build each fuzz target against the crates of the workspace
+with the lock file of the fuzz crate unchanged, and shall fail when a target does not build.
+<<<
+RATIONALE: >>>
+The fuzz crate is outside the workspace, so the build of the workspace does not compile it. A change
+of an interface that a target uses can then break the target with no failed check, and the release
+recipe finds it only when it runs the target. A build on the stable toolchain finds the break at the
+change, and needs no nightly toolchain.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-035
+
+[REQUIREMENT]
+UID: SPH-PROC-055
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: An F* model assumes no fact
+STATEMENT: >>>
+The full check shall fail when a committed F* model holds an `admit`, an `admit_smt_queries` option
+or an `assume`. The only permitted `assume` is the declaration of a trait instance that hax writes
+for a derived trait of a type: `Clone`, `Copy`, `Debug`, `Eq`, `Hash`, `Ord`, `PartialEq`,
+`PartialOrd` or `StructuralPartialEq`.
+<<<
+RATIONALE: >>>
+F* proves each definition of a model except an `admit` or an `assume`, which it accepts with no
+proof. A lemma written by hand in the Rust source arrives in the model as written, so the check
+also covers each hand-written lemma. A derived trait states no property that a proof uses.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-015
+- TYPE: Parent
+  VALUE: SPH-PROC-016
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Support levels and availability
+
+[REQUIREMENT]
+UID: SPH-PROC-040
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: Each target component states its support level
+STATEMENT: >>>
+Each architecture layer, chip layer, board, peripheral driver, device core and demonstration system
+shall state one support level of this table in its own declaration: the level that the component
+meets. It may also state a target level, the level that the project aims for. A recipe that the
+full check runs shall refuse such a component that states no level, a level that is not in the
+table, or a target level below its level. A board or a crate that only a check uses shall state
+that it is a fixture instead of a level, and shall not be presented as a target.
+
+| Level | Name | Commitment |
+| --- | --- | --- |
+| 0 | Experimental | None. The component can fail to build or to run. |
+| 1 | Unmaintained | The component ran on its hardware on a recorded date. The full check builds and checks it. A defect that only the hardware shows is not corrected. |
+| 2 | Maintained | The full check builds and tests the component, and a release runs it on its hardware. A defect is corrected. |
+| 3 | Assured | Level 2, and the safety and security process of the project applies to each change: a hardware test of each release candidate on the board, and an independent review of each change. |
+<<<
+RATIONALE: >>>
+A user must know which components the project keeps working before the user builds on one. A
+stated level is a fact that a tool reads and a reviewer checks. The level is the state, not the
+aim, so each rule on levels reads the state. The target level shows the aim apart from it. A device core is one function of a
+crate that serves many devices, so it states its level for each device. A check fixture, such as a
+board that has no chip layer, never runs on hardware, so a level has no meaning for it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-001
+
+[REQUIREMENT]
+UID: SPH-PROC-041
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: A component does not exceed the level of its parts
+STATEMENT: >>>
+A recipe that the full check runs shall refuse each of these:
+
+- a board with a higher support level than its architecture layer or its chip layer;
+- a crate of the Safety profile with a higher support level than a workspace crate that it depends
+  on;
+- a demonstration system with a higher support level than a board that it runs on.
+<<<
+RATIONALE: >>>
+The commitment of a component is only as strong as the commitment of the parts that it runs on. A
+QM driver of a level 3 board can have level 2, because the safety function does not depend on it.
+A Safety crate is in the safety function, so its dependencies are too.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-040
+
+[REQUIREMENT]
+UID: SPH-PROC-042
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: The full check follows the support level
+STATEMENT: >>>
+The full check shall build and check each component of level 1, 2 or 3, and no component of level
+0. A failure of a component of level 1, 2 or 3 shall fail the full check, and shall name the
+component. A crate of device cores builds as one unit, so the full check shall treat it at the
+highest level of its devices.
+<<<
+RATIONALE: >>>
+A level 1 component that the full check builds is evidence only while it builds. A warning in a
+long log is not seen, so a failure that only warns lets the recorded state go out of date with no
+signal. The change that breaks a level 1 component therefore corrects it, or lowers its level to 0. A level 0 component has no commitment, so the check
+does not spend time on it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-040
+
+[REQUIREMENT]
+UID: SPH-PROC-047
+STATUS: Draft
+PRIORITY: Should
+SCOPE: QM
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: The support matrix comes from the declarations
+STATEMENT: >>>
+A recipe shall write the support matrix of the book from the support levels and the target levels
+that the components state. The full check shall fail when the matrix in the book is not the matrix
+that the recipe writes. The matrix of the public book shall not hold an internal component.
+<<<
+RATIONALE: >>>
+A matrix that a person keeps goes out of date when a level changes. A matrix that a recipe writes
+from the declarations agrees with the components that the check reads.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-040
+
+[REQUIREMENT]
+UID: SPH-PROC-048
+STATUS: Draft
+PRIORITY: Should
+SCOPE: QM
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: Each device core states what it serves
+STATEMENT: >>>
+Each device core shall state, in its own declaration, its class (a sensor, a protocol, a controller
+or a feature), what it does, and for a sensor, a protocol or a controller the part or the protocol
+name and the transport that it uses. The transport of a sensor or a protocol shall be SPI, I2C, CAN
+or serial. The transport of a controller, a part that gives the system a network link, shall be its
+management interface: SPI, I2C or MDIO.
+The support matrix shall group the device cores by class and show these facts. The recipe that
+checks the levels shall refuse a device core that does not state them, and a device core whose
+transport is not one of its class.
+<<<
+RATIONALE: >>>
+A reader looks for a device by what it is and how it connects, for example a magnetometer on I2C. A
+feature name such as `bmm350` does not tell the reader that. An Ethernet PHY and a CAN controller
+on SPI are both controllers: each is a separate part that carries the frames of a network. A PHY
+sits between the Ethernet MAC of the chip and the cable, and the MAC driver reaches it through
+MDIO. MII and RMII carry the frames between the MAC and the PHY; they are the data interface, so
+the matrix does not record them as the transport. A CAN controller on SPI carries its frames and
+its management on the same bus.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-047
+
+[REQUIREMENT]
+UID: SPH-PROC-073
+STATUS: Draft
+PRIORITY: Should
+SCOPE: QM
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: The verification scope page comes from the tree
+STATEMENT: >>>
+A recipe shall write the tables of the verification scope page of the book from the source of the
+repository. For each crate below `crates/`, the tables shall show:
+
+- each Kani harness of the crate, with the property that the doc comment of the harness states;
+- each module of the crate that the F* proof checks, with each function of the module that has an
+  `ensures` contract;
+- each fuzz target that uses the crate, with the description that the doc comment of the target
+  states;
+- whether the MC/DC measurement covers the crate.
+
+The page shall name each crate that has no host test, and each crate and each device core that
+none of these methods covers. The full check shall fail when a table of the page is not the table
+that the recipe writes.
+<<<
+RATIONALE: >>>
+A reader must know which code a proof, a fuzz target or a coverage measurement covers, and which
+code only the tests cover. A page that a person keeps goes out of date when a harness, a proved
+module or a fuzz target changes. A page that a recipe writes from the source agrees with the code
+that the recipes prove, fuzz and measure.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-011
+- TYPE: Parent
+  VALUE: SPH-PROC-035
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Vulnerability reports
+
+[REQUIREMENT]
+UID: SPH-PROC-062
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Inspection
+TITLE: The repository names the channel for vulnerability reports
+STATEMENT: >>>
+The file `SECURITY.md` at the root of the repository shall state the address to which a person
+reports a vulnerability of Sophron, and the information that a report gives. The file shall be
+public.
+<<<
+RATIONALE: >>>
+A person who finds a vulnerability must know where to report it without access to Helsing. A
+public issue discloses the vulnerability before a fix exists, so the file names the private channel
+that Helsing uses for each product.
+IEC 62443-4-1 DM-1 asks for a process that receives a report of a security issue, and CC:2022
+Part 3, ALC_FLR.2, asks for a procedure that accepts a flaw report from a user. The procedure that
+handles each report is part of the development process, not of this repository.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Issues and contributions
+
+[REQUIREMENT]
+UID: SPH-PROC-066
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Inspection
+TITLE: The public repository takes issues
+STATEMENT: >>>
+The public repository of Sophron shall accept an issue from a person outside Helsing.
+<<<
+RATIONALE: >>>
+An issue tells Helsing about a defect or a need. A vulnerability report goes to a private channel,
+not to a public issue: SPH-PROC-062 names the channel.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-067
+
+[REQUIREMENT]
+UID: SPH-PROC-067
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Inspection
+TITLE: The public repository refuses pull requests
+STATEMENT: >>>
+The public repository of Sophron shall refuse a pull request.
+<<<
+RATIONALE: >>>
+Code from outside Helsing needs the Contributor License Agreement of Helsing, signed by its author
+or by the employer of its author, and a requirement that a Helsing reviewer agrees. The public
+repository cannot enforce these conditions, so a setting of the repository refuses each pull
+request.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-068
+
+[REQUIREMENT]
+UID: SPH-PROC-068
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Review
+TITLE: Code in an issue is not used
+STATEMENT: >>>
+Helsing shall not put code into Sophron that a person outside Helsing gives in an issue.
+<<<
+RATIONALE: >>>
+An issue can hold code, for example a patch or a diff, and no setting of the repository stops it.
+That code has no signed Contributor License Agreement, so Helsing does not know that its author had
+the right to give it. A change that answers the issue starts from the defect or the need that the
+issue states, not from its code.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-068
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Licences
+
+[REQUIREMENT]
+UID: SPH-PROC-056
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Test
+TITLE: Each public file states its licence and its copyright
+STATEMENT: >>>
+Each file that git tracks outside `internal/` shall state its licence and its copyright holder, as
+the REUSE Specification 3.3 defines: in an SPDX header of the file, or in the file `REUSE.toml` for
+a file that cannot hold a header. A recipe that the full check runs shall refuse a public file with
+no licence or no copyright holder, and a licence text in `LICENSES/` that no file uses.
+<<<
+RATIONALE: >>>
+A user who takes one file must know its licence from that file. The repository also holds
+third-party code under other licences, which the header of each file shows. A check finds a new
+file with no header before it merges.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-068
+
+[REQUIREMENT]
+UID: SPH-PROC-057
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: PROCESS
+ALLOCATION: PROC
+VERIFICATION: Test, Inspection
+TITLE: The licence of each public file
+STATEMENT: >>>
+Each public file shall have the Apache-2.0 licence, with the copyright holder Helsing GmbH, unless
+the file holds third-party code.
+
+A file that holds third-party code shall keep the licence and the copyright notice of its origin,
+and shall state that Helsing changed it.
+<<<
+RATIONALE: >>>
+Apache-2.0 lets a user combine Sophron source code, requirements and documentation with material
+under another licence, and includes an explicit patent grant. Using one licence for code and
+documentation lets code samples and requirements move freely between the book, the specifications
+and the source files. The MIT, Apache-2.0 and CC-BY-4.0 licences of the third-party material
+require that each copy keeps its notice.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-056
+
+[[/SECTION]]

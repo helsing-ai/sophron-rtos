@@ -1,0 +1,109 @@
+[DOCUMENT]
+TITLE: Sophron — Task Runtime
+UID: SPH-TASK-RUNTIME
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-TGT
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Task runtime
+
+[REQUIREMENT]
+UID: SPH-TGT-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: TASK-RT
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Task runtime
+STATEMENT: >>>
+Each task executable shall start at its entry point with a task runtime that initialises the data
+and zero-initialised memory of the task inside its data region, and then calls the entry function
+of the task with the task interface and the task handles. A panic of the task shall make the panic
+system call. A return from the entry function shall make the panic system call.
+<<<
+RATIONALE: >>>
+A separately compiled task has no kernel code to set up its memory. A panic and a return both
+become task faults, so the fault policy of the band applies (SPH-KRN-060).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-BLD-010
+- TYPE: Parent
+  VALUE: SPH-KRN-060
+
+[REQUIREMENT]
+UID: SPH-TGT-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: TASK-RT
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The task code is the same on every port
+STATEMENT: >>>
+A task entry function shall be generic over the task interface, so that the same source runs on
+the host port and on a target.
+<<<
+RATIONALE: >>>
+This gives SPH-STK-040 for the entry function itself: no task code names a port.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-040
+- TYPE: Parent
+  VALUE: SPH-PORT-004
+
+[REQUIREMENT]
+UID: SPH-TGT-012
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: TASK-RT
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Volatile words of a DMA buffer
+STATEMENT: >>>
+The task runtime shall give the owner of a DMA buffer a volatile read and a volatile write of an
+aligned 32-bit word at an offset in the buffer.
+<<<
+RATIONALE: >>>
+A bus master changes the buffer while the task runs. A plain read lets the compiler keep an old
+value across a loop. The volatile access is in the task runtime, so a driver crate holds no
+`unsafe` code for it (SPH-PORT-042).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-BLD-018
+- TYPE: Parent
+  VALUE: SPH-PORT-042
+
+[REQUIREMENT]
+UID: SPH-TGT-013
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: TASK-RT
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A barrier for a DMA buffer
+STATEMENT: >>>
+The task runtime shall give the owner of a DMA buffer a data synchronisation barrier.
+<<<
+RATIONALE: >>>
+A write to memory that is not cached can wait in the write buffer of the processor. A barrier
+before the write that starts the bus master makes the earlier writes visible to it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-BLD-018
+
+[[/SECTION]]

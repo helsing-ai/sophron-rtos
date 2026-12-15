@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-pl022-spi"
+description = "Sophron driver of the Arm PrimeCell PL022 synchronous serial port as the SPI controller, for any base address, behind embedded-hal SpiBus (QM)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.helsing]
+layer = "driver"
+profile = "qm"
+support = 1
+area = "driver"
+role = "SPI controller driver of the Arm PL022"
+
+[lints]
+workspace = true
+
+[dependencies]
+embedded-hal = "1.0"
+hs-sophron-task-rt = { path = "../../../kernel/task-rt", optional = true }
+
+[features]
+# The register access through the peripheral handle that the start code gives a task (SPH-PORT-042).
+task = ["dep:hs-sophron-task-rt"]

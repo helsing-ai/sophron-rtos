@@ -1,0 +1,165 @@
+[DOCUMENT]
+TITLE: Sophron libraries — exFAT file system and formatter
+UID: SPH-LIB-EXFAT-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-LIB-EXFAT
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: File system
+
+[REQUIREMENT]
+UID: SPH-LIB-EXFAT-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: EXFAT
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Blocking exFAT file system
+STATEMENT: >>>
+An exFAT crate shall mount a volume on a block device of the interface of SPH-LIB-BLK-001, and shall
+create, append to, flush, close, enumerate, read, delete and rename files on it. Each operation
+shall be a blocking call. The crate shall not use `async`.
+<<<
+RATIONALE: >>>
+These are the operations of a flight recorder and of a configuration store. A blocking file system
+runs in a Sophron task with no executor.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-BLK-001
+
+[REQUIREMENT]
+UID: SPH-LIB-EXFAT-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: EXFAT
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The storage crates do not allocate and do not panic
+STATEMENT: >>>
+The exFAT crate and the formatting crate shall not reference the allocator, and their
+implementation source shall contain no panic, assertion, `unwrap` or `expect`. A recipe that the
+full check runs shall show both properties.
+<<<
+RATIONALE: >>>
+A card is removable and untrusted input. A panic while the recorder reads a card would stop the
+task, and an allocation would need a heap that a Sophron system does not have.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-EXFAT-001
+
+[REQUIREMENT]
+UID: SPH-LIB-EXFAT-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: EXFAT
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Blocking formatter
+STATEMENT: >>>
+A formatting crate shall partition and format a block device as an exFAT volume that the exFAT
+crate of SPH-LIB-EXFAT-001 mounts. Each operation on the device shall be a blocking call.
+<<<
+RATIONALE: >>>
+An application formats a new medium. The formatter and the file system must agree on the volume, so
+a test formats a volume and mounts it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-EXFAT-001
+
+[REQUIREMENT]
+UID: SPH-LIB-EXFAT-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: EXFAT
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Named files on a host-readable file system
+STATEMENT: >>>
+The storage crates shall store recordings as named files on a file system that a general-purpose
+host reads without special tools, and shall enumerate the files on a volume.
+<<<
+RATIONALE: >>>
+A recording is read on a laptop after the flight. A file system that the host reads with its own tools needs no special software in the field.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-EXFAT-001
+
+[REQUIREMENT]
+UID: SPH-LIB-EXFAT-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: EXFAT
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A medium does not stop the task
+STATEMENT: >>>
+No input to the storage crates, for example a corrupt, hostile, full or fragmented medium, or a
+transfer that fails, shall cause a panic. Each such condition shall give an error that the caller
+can recover from.
+<<<
+RATIONALE: >>>
+A card is removable and anything may have written it. The recorder task must survive each card, so that the system reports a bad card and does not stop.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-EXFAT-002
+
+[REQUIREMENT]
+UID: SPH-LIB-EXFAT-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: EXFAT
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A medium that cannot be mounted is formatted
+STATEMENT: >>>
+The formatting crate shall format a medium that holds no file system it recognises, and shall
+format a medium with no volume as a whole. It shall tell a medium with no file system from a
+medium whose transfers fail, and shall not format the second.
+<<<
+RATIONALE: >>>
+A blank or foreign card must become usable without a laptop. A card whose transfers fail is a failed card, and formatting it would destroy what it holds.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-EXFAT-003
+
+[REQUIREMENT]
+UID: SPH-LIB-EXFAT-007
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: EXFAT
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A partition names its file system
+STATEMENT: >>>
+When the formatting crate creates a volume in a partition, the partition entry shall name the file
+system that it created, so that a general-purpose host reads the medium with no manual step.
+<<<
+RATIONALE: >>>
+A host reads a partition only when its entry names a file system that it knows.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-EXFAT-003
+
+[[/SECTION]]

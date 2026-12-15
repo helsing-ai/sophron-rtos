@@ -1,0 +1,1249 @@
+[DOCUMENT]
+TITLE: Sophron — Arm architecture layers
+UID: SPH-ARCH-ARM-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-ARCH
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Arm architecture family
+
+[REQUIREMENT]
+UID: SPH-ARCH-ARM-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARM
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Floating-point variants of an Arm architecture layer
+STATEMENT: >>>
+Each Arm architecture layer shall have a soft-float variant and a hard-float variant, and the
+floating-point ABI of the target that builds the layer shall select the variant. The hard-float
+variant shall enable the floating-point unit for each task, and shall save and restore registers
+s16 to s31 of a task that used them. The soft-float variant shall leave the floating-point unit
+disabled.
+<<<
+RATIONALE: >>>
+Registers s0 to s15 are in the exception frame that the processor stacks, and d8 to d15 of a
+double-precision unit are the same registers as s16 to s31. A soft-float kernel on a chip with a
+floating-point unit then gives no task a register that another task wrote. A crate may hold one
+variant only, and refuses a build for the other ABI.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-029
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Architecture layer for ARMv7-M
+
+[REQUIREMENT]
+UID: SPH-ARCH-V7M-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV7M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Privilege and stacks on ARMv7-M
+STATEMENT: >>>
+Each task shall execute in unprivileged thread mode on the process stack. The kernel and the shim
+shall execute in handler mode on the main stack.
+<<<
+RATIONALE: >>>
+This is SPH-SHIM-030 in the terms of the ARMv7-M exception model.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-030
+
+[REQUIREMENT]
+UID: SPH-ARCH-V7M-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV7M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: System call entry on ARMv7-M
+STATEMENT: >>>
+A task shall make a system call with the supervisor call instruction, with the eight call words in
+registers r4 to r11, in this order. The architecture layer shall ignore the immediate value of the
+instruction, read the call words from r4 to r11 of the saved context, and write the eight result
+words into r4 to r11 of the saved context.
+<<<
+RATIONALE: >>>
+The processor pushes r0 to r3 onto the stack of the task at the exception entry, so a call word in
+that frame would be in task memory. The entry sequence saves r4 to r11 into kernel memory
+(SPH-SHIM-031). The immediate value is in the code of the task, and the kernel does not read it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-031
+
+[REQUIREMENT]
+UID: SPH-ARCH-V7M-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV7M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Context switch on ARMv7-M
+STATEMENT: >>>
+The trap entry shall save r4 to r11, the process stack pointer, CONTROL, EXC_RETURN and, for a task
+that used the floating-point unit, s16 to s31 into the context of the task in kernel memory. The
+floating-point unit shall stack s0 to s15 at each exception entry, with lazy stacking disabled.
+<<<
+RATIONALE: >>>
+The processor stacks r0 to r3, r12, LR, PC and xPSR, and with a floating-point frame s0 to s15 and
+FPSCR. The rest of the register state is in the saved context (SPH-SHIM-032). Lazy stacking would
+leave s0 to s15 of the old task in the registers when the trap switches the context.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-032
+- TYPE: Parent
+  VALUE: SPH-ARCH-ARM-001
+
+[REQUIREMENT]
+UID: SPH-ARCH-V7M-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV7M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Fault classification on ARMv7-M
+STATEMENT: >>>
+The architecture layer shall report a MemManage fault and a BusFault of a task as a memory access
+fault, a UsageFault of a task as an illegal instruction fault, and each HardFault, and each fault
+while the processor executes privileged code, as a privileged fault.
+<<<
+RATIONALE: >>>
+A HardFault means that the escalation of another fault failed, so its origin is not known
+(SPH-SHIM-033).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-033
+
+[REQUIREMENT]
+UID: SPH-ARCH-V7M-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV7M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: PMSAv7 region programming
+STATEMENT: >>>
+The architecture layer shall enable the memory protection unit with PRIVDEFENA set, so that the
+default memory map applies to privileged code only. It shall refuse a region record whose size is not
+a power of two of at least 32 bytes, or whose base is not a multiple of its size.
+<<<
+RATIONALE: >>>
+The PMSAv7 memory protection unit can only describe such regions (SPH-SHIM-034).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-034
+
+[REQUIREMENT]
+UID: SPH-ARCH-V7M-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV7M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: A shared region on ARMv7-M
+STATEMENT: >>>
+The architecture layer shall program a region record with the shared attribute as normal memory with
+TEX 001, C 0 and B 0, and with the S bit set.
+<<<
+RATIONALE: >>>
+TEX 001 with C and B clear is normal memory that is not cached (SPH-SHIM-035). Normal memory keeps
+unaligned access and word copies, which device memory forbids.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-035
+
+[REQUIREMENT]
+UID: SPH-ARCH-V7M-007
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV7M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Task entry on ARMv7-M
+STATEMENT: >>>
+When the architecture layer sets a task to its entry point, it shall write an exception frame at the
+top of the stack region with r0 the start kind, LR a value that faults, PC the entry function and
+xPSR with only the Thumb bit set, and shall set each other register of the context to zero and
+EXC_RETURN to a return to thread mode on the process stack.
+<<<
+RATIONALE: >>>
+r0 is the first argument under the Arm procedure call standard (SPH-SHIM-036). The exception return
+loads the frame, so the task starts at its entry function with a known state (SPH-SHIM-037).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-036
+- TYPE: Parent
+  VALUE: SPH-SHIM-037
+
+[REQUIREMENT]
+UID: SPH-ARCH-V7M-008
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV7M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Stack overflow on ARMv7-M
+STATEMENT: >>>
+The architecture layer shall rely on the region plan for the stack check: the address below the base
+of the stack of each task shall be outside each region of the task, so that a push below the base is
+a MemManage fault.
+<<<
+RATIONALE: >>>
+ARMv7-M has no stack limit register. The build tool places the stack at the base of the data region
+of the task (SPH-SHIM-038).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-038
+
+[REQUIREMENT]
+UID: SPH-ARCH-V7M-009
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV7M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: A privileged fault halts on ARMv7-M
+STATEMENT: >>>
+When an exception is taken from handler mode, or a fault is taken from the idle context, the fault
+entry shall branch to the halt operation, and shall not store a context or enter the shim core.
+HardFault shall go to the halt operation.
+<<<
+RATIONALE: >>>
+EXC_RETURN and CONTROL tell the fault entry the origin of the exception without a memory access
+(SPH-SHIM-039).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-039
+
+[REQUIREMENT]
+UID: SPH-ARCH-V7M-020
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV7M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The non-maskable interrupt of a task on ARMv7-M
+STATEMENT: >>>
+When the non-maskable interrupt is taken from a task in thread mode, the architecture layer shall
+store the context of the task and give the shim core a trap of the non-maskable interrupt. When it is
+taken from handler mode or from the idle context, the architecture layer shall branch to the halt
+operation. Before it returns from the trap of the non-maskable interrupt, the architecture layer
+shall complete each memory access of the trap, and shall branch to the halt operation when a
+BusFault is pending.
+<<<
+RATIONALE: >>>
+The STM32L4 raises the non-maskable interrupt on a double error of the flash ECC in a read of a task
+(RM0394, section 3.3.2). The vector table belongs to the architecture layer, so only it can give the
+interrupt to the shim core, which decides it (SPH-SHIM-081). An interrupt in handler mode or in the
+idle context comes from no read of a task, so it halts as each privileged fault does
+(SPH-ARCH-V7M-009). The trap runs at the priority of the non-maskable interrupt, so no fault of the
+trap can preempt it. An imprecise BusFault of a store of the trap stays pending until the return to
+the task, and the fault entry would then report it as a fault of that task (SPH-SHIM-070). The check
+before the return halts in its place. A synchronous fault of the trap cannot escalate, and the
+processor enters the lockup state, as on ARMv8-M (SPH-ARCH-V8M-026); the external watchdog then
+commands the safe state (SPH-AC-011).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-081
+- TYPE: Parent
+  VALUE: SPH-SHIM-039
+
+[REQUIREMENT]
+UID: SPH-ARCH-V7M-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV7M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Exception priorities on ARMv7-M
+STATEMENT: >>>
+The architecture layer shall give SVCall, PendSV, SysTick and each device interrupt one priority, and
+MemManage, BusFault and UsageFault a higher priority.
+<<<
+RATIONALE: >>>
+This is SPH-SHIM-040 in the terms of the ARMv7-M exception model.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-040
+
+[REQUIREMENT]
+UID: SPH-ARCH-V7M-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV7M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Idle on ARMv7-M
+STATEMENT: >>>
+The idle context shall execute WFI in a loop in privileged thread mode, on a stack in kernel memory.
+<<<
+RATIONALE: >>>
+This is SPH-SHIM-041 in the terms of the ARMv7-M exception model.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-041
+
+[REQUIREMENT]
+UID: SPH-ARCH-V7M-012
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV7M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Coprocessor access on ARMv7-M
+STATEMENT: >>>
+Before the first trap, the architecture layer shall write CPACR so that the floating-point unit is
+the only coprocessor that unprivileged code can use, and shall not read the value that earlier code
+left.
+<<<
+RATIONALE: >>>
+The hard-float variant gives the floating-point unit to each task (SPH-ARCH-ARM-001). Each other
+coprocessor stays closed (SPH-SHIM-044).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-044
+
+[REQUIREMENT]
+UID: SPH-ARCH-V7M-013
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV7M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Earlier state on ARMv7-M
+STATEMENT: >>>
+Before the first trap, the architecture layer shall write VTOR with the base of the kernel vector
+table and PRIMASK with zero, disable the SysTick timer, write ICSR with PENDSTCLR and PENDSVCLR, clear
+the pending bits of SVCall, MemManage, BusFault and UsageFault in SHCSR, and write all ones to each
+NVIC_ICER and NVIC_ICPR register.
+<<<
+RATIONALE: >>>
+The STM32H7 ROM bootloader can start the image with its own vector table and interrupts
+(SPH-SHIM-045). ARMv7-M has no stack limit register. SysTick and PendSV are system exceptions: their
+pending state is in ICSR, which NVIC_ICPR does not clear. The pending state of SVCall and of the
+configurable faults is in SHCSR. A disabled SysTick timer can still have a
+pending exception. The reset entry sets PRIMASK (SPH-ARCH-V7M-019), so an exception that earlier code
+left pending waits until PRIMASK clears, and then takes the kernel vector table, where SysTick and
+PendSV halt (ARMv7-M Architecture Reference Manual, B3.2.4).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-045
+
+[REQUIREMENT]
+UID: SPH-ARCH-V7M-018
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV7M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The priority masks that earlier code left on ARMv7-M
+STATEMENT: >>>
+Before the first trap, the architecture layer shall write BASEPRI and FAULTMASK with zero.
+<<<
+RATIONALE: >>>
+BASEPRI and FAULTMASK are part of the interrupt mask of the processor (SPH-SHIM-045). A bootloader
+that masks interrupts by priority, as NuttX does with CONFIG_ARMV7M_USEBASEPRI, can start the image
+with BASEPRI set. A non-zero BASEPRI of 0x80 or less masks each trap at TRAP_PRIORITY (0x80), so the
+first supervisor call escalates to a HardFault. A FAULTMASK of one masks each exception except the
+NMI. A jump to the reset vector changes neither register (ARMv7-M Architecture Reference Manual,
+B1.4.3). Zero in both registers masks nothing.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-045
+
+[REQUIREMENT]
+UID: SPH-ARCH-V7M-014
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV7M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Processor operations on ARMv7-M
+STATEMENT: >>>
+The architecture layer shall give the processor operations of SPH-SHIM-047 in this way:
+
+- the vector table: write VTOR with the base of the kernel vector table, then a DSB and an ISB;
+- the caches: when CCR shows a cache disabled and CLIDR states it, invalidate it (the instruction
+  cache with ICIALLU, the data cache by set and way with DCISW, with the geometry of CCSIDR), then
+  set its enable bit in CCR;
+- the reset: a DSB, then write AIRCR with SYSRESETREQ and the key 0x05FA;
+- the start of other code: disable the SysTick timer, write ICSR with PENDSTCLR and PENDSVCLR, clear
+  the pending bits of SHCSR, write all ones to each NVIC_ICER and NVIC_ICPR register, write BASEPRI
+  and FAULTMASK with zero, then PRIMASK with zero, write MSP with the stack pointer, an ISB, and
+  branch to the first instruction;
+- the event: a DSB, then SEV;
+- a semihosting call: BKPT 0xAB with the operation in r0 and the argument in r1.
+<<<
+RATIONALE: >>>
+These are the ARMv7-M forms of each operation (ARMv7-M Architecture Reference Manual, B2.2 and B3.2,
+and the Arm semihosting specification). The content of a disabled cache is not defined after a
+reset, so it is invalidated before it is enabled. An enabled cache can hold writes that are not yet
+in memory, so it is not invalidated. A processor with no cache, such as the Cortex-M4, states none in
+CLIDR. Other code such as a ROM bootloader expects the interrupt state of a reset: no device
+interrupt enabled or pending, and no mask. The chip layer can start it before the layer replaces the
+state that earlier code left (SPH-ARCH-V7M-013), and while VTOR holds the kernel vector table. The
+start of other code therefore disables and clears each device interrupt before it clears PRIMASK,
+which the reset entry set (SPH-ARCH-V7M-019), so that no interrupt of earlier code reaches the
+kernel.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-047
+
+[REQUIREMENT]
+UID: SPH-ARCH-V7M-022
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV7M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: An injected read on ARMv7-M
+STATEMENT: >>>
+The architecture layer shall give the chip layer an operation that writes a first 32-bit word, reads
+a second word and writes a third word, in this order, with no other memory access between the first
+write and the last write. The operation shall take no fault when the read ends with a bus error. It
+shall set FAULTMASK and CCR.BFHFNMIGN for these accesses only, and shall restore both before it
+returns. It shall clear each bit of the BusFault status that the read set, and keep each other bit.
+It shall make no access, and give zero, when one of the three addresses is not a multiple of 4.
+<<<
+RATIONALE: >>>
+A start-up test of an ECC enables an injection with the first write, reads a test word, and disables
+the injection with the last write (SPH-PORT-113). The injection inverts each read of its memory, also
+a read of the stack, so no other access can come between the two writes. A read of a double-bit
+error ends with a bus error. With BFHFNMIGN set, code at a requested priority below 0 ignores a
+precise bus fault of a load, and FAULTMASK raises the priority to -1 (ARMv7-M Architecture Reference
+Manual, B3.2). The chip layer then reads the report of the mechanism, not a fault of the processor.
+The processor records the ignored bus fault in BFSR, and the fault entry classifies a later fault from
+CFSR, so a status that the test left would describe a fault that did not happen. A chip layer holds no
+processor register (SPH-PORT-065). With FAULTMASK set, a fault that BFHFNMIGN does not ignore, such
+as a UsageFault of an unaligned access, locks up the processor and does not reach the safe state. A
+refused access gives the chip layer no report of the mechanism, so its start-up test fails and
+commands the safe state.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-065
+- TYPE: Parent
+  VALUE: SPH-PORT-113
+
+[REQUIREMENT]
+UID: SPH-ARCH-V7M-015
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV7M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The cache policy of task memory on ARMv7-M
+STATEMENT: >>>
+The architecture layer shall program a region record that is normal memory and is not shared with
+the cache policy that the kernel image selects when it takes the layer:
+
+- write-through: TEX 000, C 1, B 0, which applies when the kernel image selects no policy;
+- write-back with read and write allocation: TEX 001, C 1, B 1.
+
+The policy shall not change the encoding of a shared region or of a device region.
+<<<
+RATIONALE: >>>
+A chip can have an erratum of one policy. On the STM32H7x3, write-through memory can return old data
+(SPH-CHIP-H7-023). The kernel image names the chip layer, so it selects the policy that the chip
+needs. The default keeps the encoding of each other target.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-034
+- TYPE: Parent
+  VALUE: SPH-ARCH-V7M-005
+
+[REQUIREMENT]
+UID: SPH-ARCH-V7M-016
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV7M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Clear a pending interrupt on ARMv7-M
+STATEMENT: >>>
+The architecture layer shall clear the pending state of interrupt n (SPH-SHIM-056) with one write of
+the value 2^(n mod 32) to NVIC_ICPR(n / 32).
+<<<
+RATIONALE: >>>
+A write of one to a bit of NVIC_ICPR removes the pending state of that interrupt, and a write of zero
+changes nothing. An interrupt becomes pending while it is disabled, as on each Armv7-M and Armv8-M
+NVIC. The register does not change a level interrupt whose signal is still
+asserted, so the shim core clears the shared controller first (SPH-SHIM-055).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-056
+
+[REQUIREMENT]
+UID: SPH-ARCH-V7M-017
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV7M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The reset entry on ARMv7-M prepares the memory first
+STATEMENT: >>>
+The reset vector of the ARMv7-M layer shall be an entry that uses no stack. It shall call the memory
+preparation of the chip layer (SPH-PORT-095) with a branch with link, and then branch to the reset
+handler of the kernel image.
+<<<
+RATIONALE: >>>
+The processor loads the stack pointer from the vector table, so the reset handler of the kernel
+image can use the stack in its first instruction. An entry before it that touches no stack is the
+only point where the chip can prepare the memory of that stack.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-095
+
+[REQUIREMENT]
+UID: SPH-ARCH-V7M-019
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV7M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The reset entry on ARMv7-M masks the interrupts first
+STATEMENT: >>>
+The first instruction of the reset entry of the ARMv7-M layer shall set PRIMASK. Before the call to
+the memory preparation (SPH-ARCH-V7M-017), the entry shall write CONTROL with zero and MSP with the
+first word of the kernel vector table, with no use of a stack.
+<<<
+RATIONALE: >>>
+Earlier code that starts the image with no reset can leave device interrupts enabled, and the
+architecture layer disables them only before the first trap (SPH-ARCH-V7M-013), after the start-up
+RAM test. A PX4 bootloader on an STM32H743 starts the image with the interrupts of DMA1, DMA2 and
+OTG_FS enabled. An interrupt before the first trap goes through the kernel vector table and pushes a
+frame onto the stack that the RAM test writes. PRIMASK set masks each exception with a configurable
+priority, but not HardFault and NMI, so a fault still halts. The
+architecture layer writes PRIMASK with zero before the first trap (SPH-ARCH-V7M-013). A reset loads
+MSP from the vector table and selects the main stack, but a jump to the reset vector changes neither
+(ARMv7-M Architecture Reference Manual, B1.5.5). Earlier code can jump from thread mode on the process
+stack, or with another stack pointer, so the entry sets both before the reset handler of the kernel
+image uses a stack.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-045
+
+[REQUIREMENT]
+UID: SPH-ARCH-V7M-021
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV7M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The idle enters Sleep mode on ARMv7-M
+STATEMENT: >>>
+Before the first trap, the architecture layer shall write SCR with zero, and shall not read the value
+that earlier code left.
+<<<
+RATIONALE: >>>
+With SLEEPDEEP set, the WFI of the idle enters the deep sleep of the chip, which on an STM32H7 is
+CStop mode: the processor clock and most peripheral clocks stop, also the time base (RM0433,
+section 6.7.6). With SLEEPONEXIT set, the processor sleeps on each return from the trap to the
+idle, not only at its WFI. SEVONPEND changes no state that the kernel uses, and zero is its reset
+value. Earlier code can leave each bit set (SPH-SHIM-045). SCR is a register of the processor, so a
+chip layer does not write it (SPH-PORT-065).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-045
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Architecture layer for ARMv8-M
+
+[REQUIREMENT]
+UID: SPH-ARCH-V8M-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV8M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Secure state only
+STATEMENT: >>>
+The architecture layer for ARMv8-M shall configure the security attribution unit so that each address
+is Secure, and the kernel, the shim and each task shall execute in Secure state. No code shall
+execute in Non-secure state.
+<<<
+RATIONALE: >>>
+A system with one security state needs no Secure gateway, no Non-secure partition and no attribution
+of memory between the two states. The memory protection unit of the Secure state then isolates each
+task. A partition between the states is a separate decision.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-034
+- TYPE: Parent
+  VALUE: SPH-STK-010
+
+[REQUIREMENT]
+UID: SPH-ARCH-V8M-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV8M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Privilege and stacks on ARMv8-M
+STATEMENT: >>>
+Each task shall execute in unprivileged thread mode on the process stack. The kernel and the shim
+shall execute in handler mode on the main stack.
+<<<
+RATIONALE: >>>
+This is SPH-SHIM-030 in the terms of the ARMv8-M exception model.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-030
+
+[REQUIREMENT]
+UID: SPH-ARCH-V8M-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV8M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: System call entry on ARMv8-M
+STATEMENT: >>>
+A task shall make a system call with the supervisor call instruction, with the eight call words in
+registers r4 to r11, in this order. The architecture layer shall ignore the immediate value of the
+instruction, read the call words from r4 to r11 of the saved context, and write the eight result
+words into r4 to r11 of the saved context.
+<<<
+RATIONALE: >>>
+The system call interface is the same on ARMv7-M and ARMv8-M, so a task executable of each
+instruction set uses the same task runtime source (SPH-SHIM-031).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-031
+
+[REQUIREMENT]
+UID: SPH-ARCH-V8M-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV8M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Context switch on ARMv8-M
+STATEMENT: >>>
+The trap entry shall save r4 to r11, the process stack pointer, CONTROL, the process stack limit and
+EXC_RETURN into the context of the task in kernel memory. It shall clear the process stack limit
+before it loads the process stack pointer of the next context.
+<<<
+RATIONALE: >>>
+The soft-float variant leaves the floating-point unit disabled, so its context holds no
+floating-point register (SPH-ARCH-ARM-001). The hard-float variant also saves s16 to s31
+(SPH-ARCH-V8M-016). The order of the two writes keeps the limit of the old context from applying to
+the stack pointer of the new one (SPH-SHIM-032).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-032
+- TYPE: Parent
+  VALUE: SPH-ARCH-ARM-001
+
+[REQUIREMENT]
+UID: SPH-ARCH-V8M-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV8M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Fault classification on ARMv8-M
+STATEMENT: >>>
+The architecture layer shall report a MemManage fault and a BusFault of a task as a memory access
+fault, a UsageFault of a task, which includes a stack limit violation, as an illegal instruction
+fault, and each HardFault, each SecureFault, and each fault while the processor executes privileged
+code, as a privileged fault.
+<<<
+RATIONALE: >>>
+A SecureFault cannot come from a task in a system with one security state, so it shows a defect of
+the configuration (SPH-SHIM-033).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-033
+
+[REQUIREMENT]
+UID: SPH-ARCH-V8M-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV8M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: PMSAv8 region programming
+STATEMENT: >>>
+The architecture layer shall enable the memory protection unit of the Secure state with PRIVDEFENA
+set, and shall program each region record as one region with the base and the limit of the record and
+normal or device memory through an attribute index. It shall refuse a region record whose base or
+size is not a multiple of 32 bytes, and an image table whose region rules are not the PMSAv8 rules.
+<<<
+RATIONALE: >>>
+The PMSAv8 memory protection unit describes a region by its base and its limit (SPH-SHIM-034). A check
+of the rules of the image table refuses an image that was planned for a different unit.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-034
+
+[REQUIREMENT]
+UID: SPH-ARCH-V8M-007
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV8M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Normal memory is not cached on ARMv8-M
+STATEMENT: >>>
+The architecture layer shall give normal memory the MAIR attribute 0x44, outer and inner not cached,
+and device memory the attribute 0x00, device-nGnRnE.
+<<<
+RATIONALE: >>>
+Each normal region, the shared regions among them, is then not cached (SPH-SHIM-035). The Cortex-M33
+of the supported targets has no data cache. A cache outside the processor can take its policy from
+the attribute, so the kernel image can select another attribute for task code (SPH-ARCH-V8M-019).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-035
+
+[REQUIREMENT]
+UID: SPH-ARCH-V8M-008
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV8M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Task entry on ARMv8-M
+STATEMENT: >>>
+When the architecture layer sets a task to its entry point, it shall write an exception frame at the
+top of the stack region with r0 the start kind, LR a value that faults, PC the entry function and
+xPSR with only the Thumb bit set. It shall set the process stack limit to the base of the stack, each
+other register of the context to zero, and EXC_RETURN to a Secure return to thread mode on the
+process stack.
+<<<
+RATIONALE: >>>
+r0 is the first argument under the Arm procedure call standard (SPH-SHIM-036, SPH-SHIM-037).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-036
+- TYPE: Parent
+  VALUE: SPH-SHIM-037
+
+[REQUIREMENT]
+UID: SPH-ARCH-V8M-009
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV8M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Stack limit of a task
+STATEMENT: >>>
+When a task runs, the process stack limit register shall hold the base of the stack of the task, so
+that a push below that base faults the task before the write.
+<<<
+RATIONALE: >>>
+The stack limit register detects an overflow in hardware even when the memory below the stack is in
+a region of the task (SPH-SHIM-038).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-038
+
+[REQUIREMENT]
+UID: SPH-ARCH-V8M-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV8M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: A privileged fault halts on ARMv8-M
+STATEMENT: >>>
+When an exception is taken from handler mode, or a fault is taken from the idle context, the fault
+entry shall branch to the halt operation, and shall not store a context or enter the shim core.
+SecureFault and HardFault shall go to the halt operation.
+<<<
+RATIONALE: >>>
+EXC_RETURN and CONTROL tell the fault entry the origin of the exception without a memory access
+(SPH-SHIM-039). SPH-ARCH-V8M-026 states the path of the non-maskable interrupt.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-039
+
+[REQUIREMENT]
+UID: SPH-ARCH-V8M-026
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV8M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The non-maskable interrupt of a task on ARMv8-M
+STATEMENT: >>>
+When the non-maskable interrupt is taken from a task in thread mode, the architecture layer shall
+store the context of the task and give the shim core a trap of the non-maskable interrupt. When it is
+taken from handler mode or from the idle context, the architecture layer shall branch to the halt
+operation. Before it returns from the trap of the non-maskable interrupt, the architecture layer
+shall complete each memory access of the trap, and shall branch to the halt operation when a
+BusFault is pending.
+<<<
+RATIONALE: >>>
+The STM32U5 raises the non-maskable interrupt on a double error of the flash ECC in a read of a task
+(RM0456, section 7.3.2). This is SPH-ARCH-V7M-020 for ARMv8-M, with the same check before the
+return. A synchronous fault of the trap puts the processor in the lockup state, which a later
+non-maskable interrupt does not end (PM0264, section 2.6.4); the external watchdog then commands
+the safe state (SPH-AC-011).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-081
+- TYPE: Parent
+  VALUE: SPH-SHIM-039
+
+[REQUIREMENT]
+UID: SPH-ARCH-V8M-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV8M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Exception priorities on ARMv8-M
+STATEMENT: >>>
+The architecture layer shall give SVCall, PendSV, SysTick and each device interrupt one priority, and
+MemManage, BusFault and UsageFault a higher priority.
+<<<
+RATIONALE: >>>
+This is SPH-SHIM-040 in the terms of the ARMv8-M exception model.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-040
+
+[REQUIREMENT]
+UID: SPH-ARCH-V8M-012
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV8M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Idle on ARMv8-M
+STATEMENT: >>>
+The idle context shall execute WFI in a loop in privileged thread mode, on a stack in kernel memory.
+<<<
+RATIONALE: >>>
+This is SPH-SHIM-041 in the terms of the ARMv8-M exception model.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-041
+
+[REQUIREMENT]
+UID: SPH-ARCH-V8M-013
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV8M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Coprocessor access on ARMv8-M
+STATEMENT: >>>
+Before the first trap, the soft-float variant shall write CPACR and NSACR so that coprocessors 0 to 7
+and the floating-point unit give a fault to unprivileged code, and shall not read the value that
+earlier code left.
+<<<
+RATIONALE: >>>
+The RP2350 boot ROM leaves coprocessor 7, the redundancy coprocessor, open to unprivileged code, and
+an earlier image can leave other coprocessors open (SPH-SHIM-044). A fault of the redundancy
+coprocessor raises a non-maskable interrupt. The soft-float variant keeps the floating-point unit
+disabled (SPH-ARCH-ARM-001). SPH-ARCH-V8M-018 gives the access of the hard-float variant.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-044
+
+[REQUIREMENT]
+UID: SPH-ARCH-V8M-014
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV8M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Earlier state on ARMv8-M
+STATEMENT: >>>
+Before the first trap, the architecture layer shall write VTOR with the base of the kernel vector
+table, MSPLIM, PSPLIM, BASEPRI, FAULTMASK and PRIMASK with zero, disable the SysTick timer, write ICSR
+with PENDSTCLR and PENDSVCLR, clear the pending bits of SVCall, MemManage, BusFault and UsageFault in
+SHCSR, and write all ones to each NVIC_ICER and NVIC_ICPR register.
+<<<
+RATIONALE: >>>
+The RP2350 boot ROM enters the image with its own VTOR, stack limits and interrupts (SPH-SHIM-045). A
+stack limit of zero checks nothing, so the value that the boot ROM left cannot fault the kernel. A
+bootloader can also leave a priority mask, a running SysTick timer, or a pending system exception,
+as on ARMv7-M (SPH-ARCH-V7M-013, SPH-ARCH-V7M-018). SysTick and PendSV keep their pending state in
+ICSR, and SVCall and the configurable faults in SHCSR, which NVIC_ICPR does not clear. The reset
+entry sets PRIMASK (SPH-ARCH-V8M-023), so such an exception waits, and is then taken through the
+kernel vector table.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-045
+
+[REQUIREMENT]
+UID: SPH-ARCH-V8M-015
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV8M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Processor operations on ARMv8-M
+STATEMENT: >>>
+The architecture layer shall give the processor operations of SPH-SHIM-047 in this way:
+
+- the vector table: write VTOR with the base of the kernel vector table, then a DSB and an ISB;
+- the caches: nothing, because the layer serves the Cortex-M33, which has no cache;
+- the reset: a DSB, then write AIRCR with SYSRESETREQ and the key 0x05FA;
+- the start of other code: disable the SysTick timer, write ICSR with PENDSTCLR and PENDSVCLR, clear
+  the pending bits of SHCSR, write all ones to each NVIC_ICER and NVIC_ICPR register, write BASEPRI,
+  FAULTMASK and MSPLIM with zero, then PRIMASK with zero, write MSP with the stack pointer, an ISB,
+  and branch to the first instruction;
+- the event: a DSB, then SEV;
+- a semihosting call: BKPT 0xAB with the operation in r0 and the argument in r1.
+<<<
+RATIONALE: >>>
+These are the ARMv8-M forms of each operation (Armv8-M Architecture Reference Manual, and the Arm
+semihosting specification). A stack limit of zero checks nothing, so the stack of the other code
+does not fault against the limit of the kernel.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-047
+
+[REQUIREMENT]
+UID: SPH-ARCH-V8M-016
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV8M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Context switch of the hard-float variant on ARMv8-M
+STATEMENT: >>>
+In the hard-float variant, the trap entry shall save s16 to s31 into the context of a task in kernel
+memory when bit 4 of EXC_RETURN is zero. Before the trap entry resumes a context whose EXC_RETURN has
+bit 4 set, it shall write zero to s0 to s31 and to FPSCR.
+<<<
+RATIONALE: >>>
+The processor stacks s0 to s15 and FPSCR of a task that used the floating-point unit. The rest of
+the floating-point state is in the saved context (SPH-SHIM-032). The zero values keep a task from
+reading the floating-point registers of another task (SPH-ARCH-ARM-001). This is SPH-ARCH-V7M-003 on
+ARMv8-M.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-032
+- TYPE: Parent
+  VALUE: SPH-ARCH-ARM-001
+
+[REQUIREMENT]
+UID: SPH-ARCH-V8M-017
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV8M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Floating-point state preservation on ARMv8-M
+STATEMENT: >>>
+Before the first trap, the hard-float variant shall write FPCCR with ASPEN set, and LSPEN and TS
+clear.
+<<<
+RATIONALE: >>>
+With ASPEN set and LSPEN clear, the processor stacks s0 to s15 at each exception entry from a task
+that used the floating-point unit. Lazy stacking would leave s0 to s15 of the old task in the
+registers when the trap switches the context. With TS clear, the processor does not push s16 to s31
+onto the task stack, so the exception frame stays at 104 bytes. TS protects Secure floating-point
+state against Non-secure code, and no code runs in Non-secure state (SPH-ARCH-V8M-001).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-ARCH-ARM-001
+- TYPE: Parent
+  VALUE: SPH-SHIM-032
+
+[REQUIREMENT]
+UID: SPH-ARCH-V8M-018
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV8M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Coprocessor access of the hard-float variant on ARMv8-M
+STATEMENT: >>>
+Before the first trap, the hard-float variant shall write CPACR so that the floating-point unit is
+the only coprocessor that unprivileged code can use, and shall write NSACR with zero. It shall not
+read the values that earlier code left.
+<<<
+RATIONALE: >>>
+The hard-float variant gives the floating-point unit to each task (SPH-ARCH-ARM-001). Each other
+coprocessor stays closed (SPH-SHIM-044). No code runs in Non-secure state, so NSACR opens nothing.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-044
+- TYPE: Parent
+  VALUE: SPH-ARCH-ARM-001
+
+[REQUIREMENT]
+UID: SPH-ARCH-V8M-019
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV8M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The cache policy of task code on ARMv8-M
+STATEMENT: >>>
+The architecture layer shall program a region record that is normal memory, executable and not
+writable with the cache policy that the kernel image selects when it takes the layer:
+
+- not cached: MAIR attribute 0x44, which applies when the kernel image selects no policy;
+- write-through with read allocation: MAIR attribute 0xAA.
+
+The policy shall not change the attribute of any other region.
+<<<
+RATIONALE: >>>
+A cache outside the processor can take its cache policy from the MPU attribute. The instruction
+cache of the STM32U5 caches a fetch only when the attribute is cacheable (RM0456, section 8.4.6).
+Task code is read-only, so a write-through policy gives no coherency fault. The default keeps the
+encoding of each other target.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-034
+- TYPE: Parent
+  VALUE: SPH-ARCH-V8M-007
+
+[REQUIREMENT]
+UID: SPH-ARCH-V8M-020
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV8M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Each interrupt targets Secure state on ARMv8-M
+STATEMENT: >>>
+Before the first trap, the architecture layer shall write zero to each NVIC_ITNS register.
+<<<
+RATIONALE: >>>
+An interrupt that targets Non-secure state has no handler, because no code runs in Non-secure state
+(SPH-ARCH-V8M-001). Earlier code, such as a boot ROM or a bootloader, can leave a different value
+(SPH-SHIM-045).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-045
+- TYPE: Parent
+  VALUE: SPH-ARCH-V8M-001
+
+[REQUIREMENT]
+UID: SPH-ARCH-V8M-021
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV8M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Clear a pending interrupt on ARMv8-M
+STATEMENT: >>>
+The architecture layer shall clear the pending state of interrupt n (SPH-SHIM-056) with one write of
+the value 2^(n mod 32) to NVIC_ICPR(n / 32).
+<<<
+RATIONALE: >>>
+A write of one to a bit of NVIC_ICPR removes the pending state of that interrupt, and a write of zero
+changes nothing. An interrupt becomes pending while it is disabled (PM0264, section 4.2.11). The
+register does not change a level interrupt whose signal is still asserted (PM0264, section
+4.2.10.1), so the shim core clears the shared controller first (SPH-SHIM-055).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-056
+
+[REQUIREMENT]
+UID: SPH-ARCH-V8M-022
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV8M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The reset entry on ARMv8-M prepares the memory first
+STATEMENT: >>>
+The reset vector of the ARMv8-M layer shall be an entry that uses no stack. It shall call the memory
+preparation of the chip layer (SPH-PORT-095) with a branch with link, and then branch to the reset
+handler of the kernel image.
+<<<
+RATIONALE: >>>
+The processor loads the stack pointer from the vector table, so the reset handler of the kernel
+image can use the stack in its first instruction. An entry before it that touches no stack is the
+only point where the chip can prepare the memory of that stack.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-095
+
+[REQUIREMENT]
+UID: SPH-ARCH-V8M-023
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV8M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The reset entry on ARMv8-M masks the interrupts and sets its stack first
+STATEMENT: >>>
+The first instruction of the reset entry of the ARMv8-M layer shall set PRIMASK. Before the call to
+the memory preparation (SPH-ARCH-V8M-022), the entry shall write MSPLIM with zero, CONTROL with zero
+and MSP with the first word of the kernel vector table, with no use of a stack.
+<<<
+RATIONALE: >>>
+The reasons of SPH-ARCH-V7M-019 hold on ARMv8-M: earlier code that starts the image with no reset can
+leave device interrupts enabled, and can jump on another stack or on the process stack, while a
+reset loads MSP from the vector table and selects the main stack. ARMv8-M also has MSPLIM. A limit
+that earlier code left above the new stack pointer faults the first push, so the entry writes it
+with zero before it writes MSP.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-045
+- TYPE: Parent
+  VALUE: SPH-ARCH-V8M-022
+
+[REQUIREMENT]
+UID: SPH-ARCH-V8M-024
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV8M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The idle enters Sleep mode on ARMv8-M
+STATEMENT: >>>
+Before the first trap, the architecture layer shall write SCR with zero, and shall not read the value
+that earlier code left.
+<<<
+RATIONALE: >>>
+With SLEEPDEEP or SLEEPDEEPS set, the WFI of the idle (SPH-ARCH-V8M-012) can enter a low-power mode
+that stops the clocks of the chip, and so the time base and the debug port. With SLEEPONEXIT set, the
+processor sleeps on each return from the trap to the idle, not only at its WFI. Earlier code can
+leave each bit set (SPH-SHIM-045). SCR is a register of the processor, so a chip layer does not write
+it (SPH-PORT-065).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-045
+- TYPE: Parent
+  VALUE: SPH-ARCH-V8M-012
+
+[REQUIREMENT]
+UID: SPH-ARCH-V8M-025
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-ARMV8M
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The reset entry on ARMv8-M stops on a processor without the Security Extension
+STATEMENT: >>>
+After it sets PRIMASK and before the call to the memory preparation (SPH-ARCH-V8M-023), the reset
+entry shall read the Security field, bits 7 to 4, of ID_PFR1. When the field is zero, the entry shall
+stop the processor in a loop, with no use of a stack and with no other write.
+<<<
+RATIONALE: >>>
+Each kernel, shim and task executes in Secure state (SPH-ARCH-V8M-001). A Cortex-M33 without the
+Security Extension, or an STM32U5 with TrustZone disabled (TZEN = 0), shows zero in the field, and
+the SAU and the Secure registers then read as zero and ignore writes. The memory protection unit of
+the Secure state would then protect nothing. A stop before the memory preparation keeps each
+controlled pin in its reset state, and the debug probe reads the halted state.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-ARCH-V8M-001
+- TYPE: Parent
+  VALUE: SPH-ARCH-V8M-023
+
+[[/SECTION]]

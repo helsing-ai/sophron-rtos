@@ -1,0 +1,36 @@
+// SPDX-FileCopyrightText: 2026 Helsing GmbH
+// SPDX-License-Identifier: Apache-2.0
+// The part of <cmath> that the model calls. The task image is freestanding: it links no C library,
+// so the integration supplies each function that the model names (SPH-AC-041).
+#ifndef MODEL_TASK_CMATH
+#define MODEL_TASK_CMATH
+
+namespace std {
+
+// The larger of two values; a NaN argument gives the other argument, as ISO C fmax does.
+inline double fmax(double a, double b)
+{
+  if (a != a) {
+    return b;
+  }
+  if (b != b) {
+    return a;
+  }
+  return (a > b) ? a : b;
+}
+
+// The smaller of two values; a NaN argument gives the other argument, as ISO C fmin does.
+inline double fmin(double a, double b)
+{
+  if (a != a) {
+    return b;
+  }
+  if (b != b) {
+    return a;
+  }
+  return (a < b) ? a : b;
+}
+
+}  // namespace std
+
+#endif

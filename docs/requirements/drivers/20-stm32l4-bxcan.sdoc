@@ -1,0 +1,575 @@
+[DOCUMENT]
+TITLE: Sophron — STM32L4 bxCAN driver
+UID: SPH-DRV-STM32L4-BXCAN-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-DRV-STM32L4
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: STM32L4 bxCAN
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: bxCAN driver
+STATEMENT: >>>
+A driver crate shall send and receive classic CAN data frames with 29-bit identifiers through the
+bxCAN controller of the STM32L41x to STM32L46x parts of RM0394, which have one bxCAN with 14 filter
+banks, through the three transmit mailboxes and receive FIFO 0. It shall run the controller with
+automatic bus-off management (CAN_MCR.ABOM = 1), automatic retransmission (CAN_MCR.NART = 0),
+transmission in the order of the requests (CAN_MCR.TXFP = 1) and time-triggered communication
+disabled (CAN_MCR.TTCM = 0). The driver shall reach the registers only through a register trait.
+<<<
+RATIONALE: >>>
+RM0394 Rev 5, chapter 45: the bxCAN supports CAN 2.0A and 2.0B. On a part with a second bxCAN, CAN1
+holds the filter banks of both controllers, so a driver of one controller at its own base does not
+serve such a part. ES0318 Rev 11, section 2.21.1: the time-triggered communication mode is not
+supported. ABOM gives the recovery from the bus-off state in hardware. TXFP keeps the frames of a
+multi-frame transfer in order. A CAN node is not part of a safety function of the RTOS, so the
+driver is a QM crate.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-030
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The bxCAN bit timing is computed from the kernel clock
+STATEMENT: >>>
+The bxCAN driver shall compute the bit timing from the kernel clock, the bit rate and the requested
+sample point so that:
+
+- the bit rate has no error;
+- a bit has 8 to 25 time quanta;
+- BS2 has 2 to 8 time quanta;
+- the resynchronisation jump width is BS2 less one time quantum, and 4 time quanta at most;
+- the sample point is between 75 % and 87.5 %, and the nearest to the requested sample point;
+- of two timings with the same distance, the timing with more time quanta is used, and of two with
+  the same time quanta, the timing with the longer BS2.
+
+It shall refuse a bit rate below 125 kbit/s.
+<<<
+RATIONALE: >>>
+RM0394, section 45.7.7 (pages 1514 and 1515): a bit is one time quantum of SYNC_SEG, 1 to 16 time
+quanta of BS1 and 1 to 8 time quanta of BS2. A time quantum is BRP + 1 periods of PCLK1, and the
+jump width is 1 to 4 time quanta. The sample point is at the end of BS1. Each node of a classic CAN
+bus uses the same bit rate. Eight time quanta or more give a sample point resolution of 12.5 % or
+better. A jump width smaller than BS2 keeps the transmit point after the sample point after a
+resynchronisation. The bound of each wait (SPH-DRV-STM32L4-007) covers the longest frame at
+125 kbit/s. At a lower bit rate, the entry into initialisation mode on a busy bus can take longer
+than the bound, and the driver would report a timeout with no fault.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-001
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A bxCAN configuration that the registers cannot hold is refused
+STATEMENT: >>>
+The bxCAN driver shall refuse a configuration before its first register access when one of these
+conditions is true:
+
+- CAN_BTR cannot hold its bit timing;
+- its sample point is outside 75 % to 87.5 %;
+- its resynchronisation jump width is not smaller than BS2;
+- its filter identifier or its filter mask has a bit set above bit 28.
+<<<
+RATIONALE: >>>
+Section 45.9.1 (page 1518): an erroneous access to a configuration register can disturb the whole
+CAN network for a time. A refusal before the first access leaves the controller as it was. A CAN
+identifier has 29 bits (section 45.3.1, page 1500).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-001
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The bxCAN configuration is written in initialisation mode
+STATEMENT: >>>
+The bxCAN driver shall write its configuration to CAN_MCR, CAN_BTR, CAN_IER and the filter registers
+only while CAN_MSR.INAK reads 1 and CAN_MSR.SLAK reads 0.
+<<<
+RATIONALE: >>>
+Section 45.4.1 (pages 1501 and 1502): the software sets up CAN_BTR and CAN_MCR in initialisation
+mode. Section 45.9.1 (page 1518): CAN_BTR takes a write only in initialisation mode. Section 45.4.2
+(page 1502): the filter scale and mode must be set before the controller enters normal mode. Section
+45.4.3 (page 1502): a request for initialisation mode from Sleep mode also clears CAN_MCR.SLEEP, and
+SLAK = 0 shows that the controller left Sleep mode.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-001
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The bxCAN filters are written in filter initialisation mode
+STATEMENT: >>>
+The bxCAN driver shall write CAN_FM1R, CAN_FS1R, CAN_FFA1R and the registers of a filter bank only
+while CAN_FMR.FINIT is 1 and the filter bank is inactive.
+<<<
+RATIONALE: >>>
+Section 45.7.4 (page 1509): a filter bank must be inactive (CAN_FA1R.FACTx = 0) before its
+configuration changes. Section 45.9.4 (pages 1534 to 1536): CAN_FM1R, CAN_FS1R and CAN_FFA1R take a
+write only while FINIT is 1, and a filter bank register only while its FACT bit is 0 or FINIT is 1.
+While FINIT is 1, the controller receives no frame (section 45.4.1, page 1502), so FINIT is 0 again
+before the controller leaves initialisation mode.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-001
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The bxCAN configuration is read back before normal mode
+STATEMENT: >>>
+The bxCAN driver shall read back each configuration value that it writes, and shall clear
+CAN_MCR.INRQ only when each value that it reads back is equal to the value that it wrote.
+<<<
+RATIONALE: >>>
+A value that the controller did not take would put the node on the bus with a wrong bit timing, a
+wrong option or a wrong filter. Section 45.9.1 (page 1518): CAN_BTR ignores a write outside
+initialisation mode. The read-back finds the difference before the node takes part in bus activity.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-001
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-007
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A bxCAN wait is bounded
+STATEMENT: >>>
+The bxCAN driver shall end each wait for a status of the controller after a fixed maximum number of
+register reads that lasts at least the longest frame at 125 kbit/s, and shall then report a
+timeout. The driver shall give the largest number of
+register reads of each operation.
+<<<
+RATIONALE: >>>
+Section 45.4.2 (page 1502): the controller leaves initialisation mode only after 11 consecutive
+recessive bits on CANRX. Section 45.4.1 (page 1501): it enters initialisation mode only after the
+current transfer. A bus that stays dominant, or a CANRX pin with no signal, would hold a wait with no
+bound, and the task would miss its deadline.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-039
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-001
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-008
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A bxCAN node is off the bus after a failed start
+STATEMENT: >>>
+When a start or a restart of the bxCAN fails after its first register write, the driver shall leave
+CAN_MCR.INRQ at 1.
+<<<
+RATIONALE: >>>
+Section 45.4.1 (page 1501) and CAN_MCR.INRQ (page 1520): with INRQ at 1 the controller enters
+initialisation mode at the end of the current transfer. In initialisation mode each transfer stops
+and CANTX is recessive. A controller whose configuration failed its check must not take part in bus
+activity.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-001
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-009
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The bxCAN start does not depend on the register content
+STATEMENT: >>>
+The bxCAN driver shall write each register that its configuration depends on, and shall not depend
+on the reset value of that register. The start shall abort each pending transmit mailbox and release
+each frame of receive FIFO 0.
+<<<
+RATIONALE: >>>
+A bootloader can use the controller before it starts the application. The driver then gives the
+same configuration whether the controller was reset or not, and sends or gives no frame of the
+earlier user. Software must keep the reserved bits of CAN_FMR at their reset value 0x2A1C 0E01
+(page 1534), so the driver writes that value into them.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-001
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The bxCAN receive filter passes only extended data frames
+STATEMENT: >>>
+The bxCAN driver shall configure one filter bank in 32-bit identifier mask mode, assigned to receive
+FIFO 0, that accepts each extended data frame whose identifier matches the configured identifier in
+the bits of the configured mask, and that rejects each standard frame and each remote frame. It
+shall keep each other filter bank inactive.
+<<<
+RATIONALE: >>>
+Section 45.7.4 (pages 1508 to 1512): the 32-bit filter compares IDE and RTR with the identifier, so a
+filter that must match IDE = 1 and RTR = 0 rejects standard and remote frames in hardware, and the
+hardware discards a frame that matches no filter. Section 45.4.1 (page 1502): a filter bank that is
+not used stays inactive. A frame that the filter rejects takes no stage of the FIFO, so other
+traffic cannot fill it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-001
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: bxCAN frames are received in order and released
+STATEMENT: >>>
+The bxCAN driver shall give the frames of receive FIFO 0 in the order of reception, and shall release
+the FIFO output mailbox after it reads each frame.
+<<<
+RATIONALE: >>>
+Section 45.7.3 (pages 1507 and 1508): the output mailbox holds the oldest frame of the FIFO, and
+CAN_RF0R.RFOM0 releases it, so that the next frame becomes available. A frame that the driver does
+not release holds a stage of the FIFO.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-001
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-012
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The bxCAN receive FIFO is locked against overrun
+STATEMENT: >>>
+The bxCAN driver shall lock receive FIFO 0 against overrun (CAN_MCR.RFLM = 1).
+<<<
+RATIONALE: >>>
+Section 45.7.3 (page 1508) and CAN_MCR (page 1520): with the lock, the hardware discards a frame that
+arrives while the three stages are full, and the FIFO keeps the three oldest frames. Without the
+lock, the new frame overwrites the last frame in the FIFO. With the lock, the frames that the driver
+gives are an unbroken run of the received frames, and each lost frame comes after them.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-001
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-013
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A bxCAN overrun is reported
+STATEMENT: >>>
+The bxCAN driver shall report in its health report whether receive FIFO 0 lost a frame since the
+previous report.
+<<<
+RATIONALE: >>>
+Section 45.7.3 (page 1508) and CAN_RF0R.FOVR0 (page 1524): FIFO 0 holds three frames, and the
+hardware sets FOVR0 when it loses one. At 1 Mbit/s an extended data frame with no data takes 64 bit
+times, and 67 with the intermission (figure 496, page 1516). On a full bus, a poll period longer than
+201 µs can lose frames. The owner must see the loss.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-001
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-014
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A received bxCAN frame gives only its own bytes
+STATEMENT: >>>
+The bxCAN driver shall give at most 8 data bytes for a received frame, whatever its DLC, and shall
+give zero for each byte after the length.
+<<<
+RATIONALE: >>>
+CAN_RDTxR.DLC (pages 1532 and 1533) has 4 bits, and a data frame holds 0 to 8 bytes. A transmitter can
+send a DLC of 9 to 15, which classic CAN reads as 8 bytes. Zero bytes after the length make the frame
+independent of old mailbox content.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-001
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-015
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A bxCAN frame that the filter rejects is a controller fault
+STATEMENT: >>>
+The bxCAN driver shall release a received standard frame or remote frame, give it to no owner, and
+report it as a controller fault.
+<<<
+RATIONALE: >>>
+The filter of SPH-DRV-STM32L4-010 rejects these frames. Such a frame in FIFO 0 shows a filter that does
+not hold its configuration. The release keeps the FIFO free for the frames that follow.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-010
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-016
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: bxCAN frames go only into an empty transmit mailbox
+STATEMENT: >>>
+The bxCAN driver shall write a frame only into a transmit mailbox that CAN_TSR reports as empty, and
+shall report a full transmitter when no mailbox is empty.
+<<<
+RATIONALE: >>>
+Section 45.9.1 (page 1518) and section 45.9.3 (page 1528): a transmit mailbox takes a write only
+while it is empty (CAN_TSR.TMEx = 1). CAN_TSR.CODE gives the number of the next empty mailbox (page
+1522). The owner keeps a frame that it could not send and sends it later, so the frames go out in
+the order of the requests.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-001
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-017
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A transmitted bxCAN frame is an extended data frame
+STATEMENT: >>>
+The bxCAN driver shall send each frame as a data frame with a 29-bit identifier and 0 to 8 data
+bytes.
+<<<
+RATIONALE: >>>
+CAN_TIxR (page 1529): IDE = 1 selects the extended identifier, and RTR = 0 selects a data frame.
+CAN_TDTxR.DLC (page 1530) holds 0 to 8 bytes. The bxCAN supports CAN 2.0A and 2.0B only (section
+45.2, page 1499), so it cannot send a CAN FD frame.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-001
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-018
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The bxCAN error state is reported
+STATEMENT: >>>
+The bxCAN driver shall report on request:
+
+- the transmit error counter and the receive error counter;
+- the error warning, error passive and bus-off flags;
+- the last error code since the previous report;
+- whether the controller is off the bus.
+<<<
+RATIONALE: >>>
+Section 45.7.6 (pages 1513 and 1514) and CAN_ESR (pages 1526 and 1527): TEC, REC, EWGF, EPVF, BOFF and
+LEC. LEC keeps the last error until a transfer with no error clears it, and software can set it to
+7, so a 7 shows that no error and no transfer came since the previous report. The owner logs the
+report to find faults of the bus.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-001
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-019
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A bxCAN node off the bus restarts on request
+STATEMENT: >>>
+The bxCAN driver shall, on request, put a controller that is off the bus back on the bus with the
+configuration of its start.
+<<<
+RATIONALE: >>>
+A controller is off the bus after a failed start or restart (SPH-DRV-STM32L4-008), and after a
+software master reset, which puts it in Sleep mode (CAN_MCR.RESET, page 1519). The restart gives the
+node the bus again with no reset of the processor.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-001
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-020
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: No bxCAN restart in normal mode
+STATEMENT: >>>
+The bxCAN driver shall refuse a restart while the controller is in normal mode.
+<<<
+RATIONALE: >>>
+Section 45.7.6 (page 1514): with CAN_MCR.ABOM = 1 the controller leaves the bus-off state by itself
+after 128 occurrences of 11 consecutive recessive bits on CANRX. In initialisation mode it does not
+monitor CANRX and cannot complete that sequence. A bus-off does not enter initialisation mode, so the
+refusal keeps a restart from stopping the recovery of the hardware.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-019
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-021
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The bxCAN normal mode is reported
+STATEMENT: >>>
+The bxCAN driver shall tell its owner whether the controller is in normal mode.
+<<<
+RATIONALE: >>>
+Section 45.4 (page 1501): the controller is in normal mode when CAN_MSR.INAK and CAN_MSR.SLAK are both
+0. An owner that drives the silent pin of a transceiver can then release the transceiver only after
+the controller has left initialisation mode, so that a stopped node does not hold the bus.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-001
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-022
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Only the bxCAN receive interrupt can be enabled
+STATEMENT: >>>
+The bxCAN driver shall keep each interrupt source of the controller disabled, except the message
+pending interrupt of receive FIFO 0 (CAN_IER.FMPIE0), which it shall enable when the configuration
+asks for it.
+<<<
+RATIONALE: >>>
+CAN_IER (RM0394, pages 1524 to 1526) enables the interrupt requests of the controller, and a
+bootloader can leave them enabled. FMPIE0 raises the FIFO 0 interrupt while FIFO 0 holds a frame
+(section 45.8), so the owner can wake on a received frame and empty the FIFO before a burst of four
+frames fills its three stages, with no poll period shorter than the frame time. The owner takes the
+interrupt as a notification and drains the FIFO with the receive operation; the driver does not
+handle the interrupt itself.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-001
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-023
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The bxCAN time stamps are not used
+STATEMENT: >>>
+The bxCAN driver shall not use the TIME field of a mailbox.
+<<<
+RATIONALE: >>>
+ES0318 Rev 11, section 2.21.1 (page 39): the time-triggered communication mode is not supported, so
+time stamp values are not available, and CAN_MCR.TTCM must stay 0. The TIME fields of CAN_TDTxR and
+CAN_RDTxR (pages 1530 and 1532) hold the time stamp.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-001
+
+[[/SECTION]]

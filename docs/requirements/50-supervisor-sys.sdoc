@@ -1,0 +1,500 @@
+[DOCUMENT]
+TITLE: Sophron — Supervisor and System Task
+UID: SPH-SUPERVISOR-SYS
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-SUP
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Supervisor
+
+[REQUIREMENT]
+UID: SPH-SUP-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SUPERVISOR
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Restart policy
+STATEMENT: >>>
+On a fault notification, the supervisor shall read the faulted tasks (SPH-KRN-064). It shall restart
+each faulted QM task and each faulted unclaimed task, defer its restart, or leave it stopped, as the restart policy of that task
+gives (SPH-SUP-003).
+<<<
+RATIONALE: >>>
+A stopped QM task does not affect the safety band.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-021
+
+[REQUIREMENT]
+UID: SPH-SUP-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SUPERVISOR
+ALLOCATION: SW
+VERIFICATION: Review, Test
+TITLE: The restart policy is a pure function
+STATEMENT: >>>
+The supervisor shall make the restart decision in a function that takes the fault record, the
+restart history of each task and the current time. The function shall give the tasks to restart,
+the tasks to leave stopped, and the earliest time of a deferred restart. It shall make no system
+call.
+<<<
+RATIONALE: >>>
+As for the kernel core, a pure decision builds for a host and is available to unit tests and to the
+model checker. The time is an input, so that a test and a proof control it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-041
+
+[REQUIREMENT]
+UID: SPH-SUP-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SUPERVISOR
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Restart policy
+STATEMENT: >>>
+The supervisor shall restart a faulted QM task or unclaimed task at most N times in any interval of T seconds of real
+time, where the manifest gives N and T for that task and T can be unbounded. The supervisor shall
+restart the task at the first whole second of its clock at which this bound holds in real time.
+<<<
+RATIONALE: >>>
+One rule covers each policy. N of 0 means that the task stays stopped after its first fault. An
+unbounded T is a limit of N restarts in the life of the system. A finite T is a rate. A system can
+run for days, and a task with an occasional hardware fault must not stop permanently. The task
+recovers without a reset of the system when the cause of the faults goes away. The supervisor is a
+safety task, so the bound also limits the processor time that a QM task in a restart loop takes from
+the safety band. The supervisor reads the time in whole seconds, and two times in different seconds
+can be less than one second further apart in real time than their seconds show. A deferred restart
+therefore waits until T + 1 seconds of the clock after the oldest of the last N restarts.
+The limit on restarts keeps a task that an attacker can make fault from consuming the processor (CC
+FPT_RCV.4, FRU_RSA.1).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-021
+
+[REQUIREMENT]
+UID: SPH-SUP-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SUPERVISOR
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Bounds of the restart policy
+STATEMENT: >>>
+The restart policy of a task shall have N of 8 or fewer. A finite T shall be 86 400 seconds
+(24 hours) or less. An unbounded T shall be a value that is different from each finite T.
+<<<
+RATIONALE: >>>
+The bound on N gives each task a restart history of fixed size, and keeps the proof small. The bound
+on a finite T lets the policy fit the task record of the image table, and keeps each time calculation
+inside a fixed-width integer. An unbounded T that is a large finite number would permit one more
+restart after that time, on a system that runs for a long time.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SUP-003
+
+[REQUIREMENT]
+UID: SPH-SUP-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SUPERVISOR
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A clock fault only delays a restart
+STATEMENT: >>>
+The supervisor shall use as the current time the latest time that it has read. A reading that is
+earlier than a previous reading shall not change the current time.
+<<<
+RATIONALE: >>>
+A fault of the clock then can only delay a restart. It cannot permit more restarts than the bound of
+SPH-SUP-003.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SUP-003
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Watchdog task
+
+[REQUIREMENT]
+UID: SPH-SUP-020
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: WATCHDOG
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Watch windows
+STATEMENT: >>>
+An optional watchdog task shall watch each task that the manifest gives a watch window. A watched
+task shall check in with the watchdog task at least once in each window. A window shall open the
+minimum time after the previous check-in, and close the maximum time after it. The first window of
+a task shall start when the watchdog task first finds the task running after it started or
+restarted, and a check-in that the watchdog task receives then starts the window.
+<<<
+RATIONALE: >>>
+The window is a property of the design of each task, so the manifest states it (SPH-STK-001). A minimum of zero is a window that only detects a late task. The watchdog
+task cannot know the time of a restart; it finds the restart at its next activation, which comes
+before the next service of the hardware watchdogs.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-047
+
+[REQUIREMENT]
+UID: SPH-SUP-021
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: WATCHDOG
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Check-in
+STATEMENT: >>>
+A watched task that is not the supervisor shall check in with an empty request to the watchdog
+task, which shall reply at once. The supervisor shall check in with a post. The watchdog task shall
+have a higher priority than each watched task except the supervisor.
+<<<
+RATIONALE: >>>
+No QM task may post to a safety task (SPH-KRN-007), and a task sends only to a task of higher
+priority. A request is the one path from a QM task to a safety task. A task has at most one request
+open, so a faulty task cannot flood the watchdog task. The supervisor is above each task, so it
+posts.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SUP-020
+- TYPE: Parent
+  VALUE: SPH-KRN-040
+
+[REQUIREMENT]
+UID: SPH-SUP-022
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: WATCHDOG
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A check-in outside its window is a fault
+STATEMENT: >>>
+When a watched task checks in before its window opens, or does not check in before its window
+closes, the watchdog task shall report a fault of that task (SPH-KRN-080).
+<<<
+RATIONALE: >>>
+The kernel then applies the policy of the band: the supervisor restarts a QM task under its
+restart policy (SPH-SUP-003), and a safety task commands the safe state. The restart policy also
+bounds a task that misses its window again and again.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SUP-020
+- TYPE: Parent
+  VALUE: SPH-KRN-080
+
+[REQUIREMENT]
+UID: SPH-SUP-023
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: WATCHDOG
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A stopped task has no window
+STATEMENT: >>>
+The watchdog task shall not watch a task while the task is stopped. It shall start a new window
+when the generation of the task changes (SPH-KRN-081).
+<<<
+RATIONALE: >>>
+A task that the supervisor defers or leaves stopped cannot check in. A second report of the same
+stopped task would be a false fault.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SUP-020
+- TYPE: Parent
+  VALUE: SPH-KRN-081
+
+[REQUIREMENT]
+UID: SPH-SUP-024
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: WATCHDOG
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Hardware watchdogs
+STATEMENT: >>>
+The watchdog task shall own each hardware watchdog of the system, internal or external, and shall
+arm it. It shall service each hardware watchdog inside the window of that watchdog. After it finds a
+watched safety task outside its window, it shall service no hardware watchdog again. A watched QM
+task or unclaimed task outside its window shall not stop the service.
+<<<
+RATIONALE: >>>
+A hardware watchdog then shows that the kernel, the scheduler, the watchdog task and each watched
+safety task run. The fault report of a safety task commands the safe state at once; the hardware
+watchdog is the path to a reset when the processor can no longer run the safe-state operation. A QM
+task outside its window is a contained fault: the supervisor restarts it (SPH-SUP-022), and a reset
+of the system would break the containment of SPH-STK-021. One task services each watchdog, so
+internal and external watchdogs serve the same rule.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SUP-020
+- TYPE: Parent
+  VALUE: SPH-AC-011
+
+[REQUIREMENT]
+UID: SPH-SUP-025
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: WATCHDOG
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Watchdog interface
+STATEMENT: >>>
+A hardware watchdog shall present to the watchdog task an interface that arms it with a timeout and
+an optional earliest service time, and services it. A watchdog of the chip shall present the
+interface through a driver of its chip family, and an external watchdog through its driver.
+<<<
+RATIONALE: >>>
+The watchdog task then holds no detail of one watchdog. A watchdog that a pin services, one that
+an SPI question and answer services, and the watchdog of the chip are different drivers behind one
+interface.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SUP-024
+- TYPE: Parent
+  VALUE: SPH-PORT-030
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Shared hardware
+
+[REQUIREMENT]
+UID: SPH-SUP-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Shared register blocks
+STATEMENT: >>>
+The chip layer shall be the only code with write access to a register block that serves the
+peripherals or the lines of more than one task, except a block that a safety task owns under
+SPH-PORT-105. A task shall reach a shared control only through its own peripheral handles
+(SPH-PORT-041), through a line of a shared controller (SPH-PORT-029), or through requests to the
+task that owns a shared port (SPH-PORT-040).
+<<<
+RATIONALE: >>>
+The clock and reset control, the external interrupt control and the pin selection serve each task.
+The chip layer sets them from the manifest at reset and on a restart (SPH-SUP-011). A port whose pins
+serve several functions has one owner task. A block of SPH-PORT-105, for example the flash interface,
+holds a control that the chip layer writes only before the first task runs, so after that the safety
+task that owns it is its only writer, as SPH-STK-014 permits.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-014
+
+[REQUIREMENT]
+UID: SPH-SUP-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Peripheral reset on QM task restart
+STATEMENT: >>>
+When the kernel restarts a QM task or an unclaimed task, the shim core shall ask the chip layer to reset the peripherals
+of that task, before the task runs again. The chip layer shall:
+
+- reset each peripheral that the manifest gives to the task and that is not a GPIO port, then set
+  its clock and its pins again (SPH-PORT-027, SPH-CHIP-H7-010);
+- for each GPIO port that the manifest gives to the task, put each pin that the task holds
+  (SPH-BLD-026) back to the state that the pin had before the first task ran, and not change the
+  other pins of the port;
+- reset no other peripheral.
+<<<
+RATIONALE: >>>
+A restarted task starts from a known state only if its peripherals do too: a peripheral that the
+dead task left busy, or with its interrupt raised, would otherwise reach the new instance. The reset
+is in the step that resets the task context, so no other task runs between the two. A GPIO port can
+hold the pins of the peripherals of other tasks, the chip selects that its owner drives for its
+clients, and the pins of interrupt lines. A reset of the whole port would take those pins from their
+functions, so a GPIO driver task that restarts keeps the pin levels of its clients (SPH-PORT-040)
+and the peripherals of other tasks keep their pins. Between QM tasks the isolation
+covers memory and pins, not time: a restart of a driver task delays its clients.
+A restarted task finds no state that its earlier run left in its peripherals (CC FDP_RIP.1,
+FPT_RCV.2).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-014
+- TYPE: Parent
+  VALUE: SPH-SUP-002
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Health task
+
+[REQUIREMENT]
+UID: SPH-SUP-030
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: HEALTH
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Health reports
+STATEMENT: >>>
+An optional health task shall take a health report from each task that the manifest gives a health
+policy. A task shall report with an empty request to the health task, whose operation code is the
+health word. The health task shall reply at once, and shall take the task and its generation from
+the sender identity of the request.
+<<<
+RATIONALE: >>>
+The kernel gives the sender identity, so a task reports only its own health (IEC 62443-4-2 CR 2.1).
+The request format of the kernel does not change. A task has one request open, so it cannot flood
+the health task.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-055
+
+[REQUIREMENT]
+UID: SPH-SUP-031
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: HEALTH
+ALLOCATION: SW
+VERIFICATION: Test, Inspection
+TITLE: The health word
+STATEMENT: >>>
+A health word of zero shall mean pass. Each other value shall mean a failure, with the value as a
+code that the reporting task defines. A code shall not hold data that the task received.
+<<<
+RATIONALE: >>>
+Two states are enough for the reaction. A code that is an enumeration gives a reader of the record
+no data of a task input (IEC 62443-4-2 CR 4.1).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SUP-030
+
+[REQUIREMENT]
+UID: SPH-SUP-032
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: HEALTH
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Health policy
+STATEMENT: >>>
+When a task with the health policy `fault` reports a failure, the health task shall report a fault
+of that task (SPH-KRN-080). When a task with the policy `record` reports a failure, the health task
+shall only record it.
+<<<
+RATIONALE: >>>
+The kernel then applies the fault policy of the band: the supervisor restarts a QM task, and a
+safety task commands the safe state. A finding of a test is data until a task makes it a fault.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SUP-030
+- TYPE: Parent
+  VALUE: SPH-KRN-080
+
+[REQUIREMENT]
+UID: SPH-SUP-033
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: HEALTH
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Health record
+STATEMENT: >>>
+The health task shall publish in one cell, for each task with a health policy, the last health
+word, the time of its report, the generation of the task at the report, and the number of failures
+that the task reported.
+<<<
+RATIONALE: >>>
+A log or telemetry task then reads the state of each test in one format, through the cell grant of
+the manifest.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SUP-030
+
+[REQUIREMENT]
+UID: SPH-SUP-034
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: HEALTH
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The health decisions are pure functions
+STATEMENT: >>>
+The health task shall make each decision of SPH-SUP-032 and SPH-SUP-033 in a function of the
+policy, the record, the sender and the health word, with no system call.
+<<<
+RATIONALE: >>>
+Each decision is then testable and provable on the host, as the watch window rules are.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SUP-030
+
+[REQUIREMENT]
+UID: SPH-SUP-035
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A destructive test runs only for a listed sender
+STATEMENT: >>>
+A task that owns a peripheral shall run a test that changes the bus or the outputs of the
+peripheral only on a request from a task that the manifest lists for it in `destructive_test_from`.
+<<<
+RATIONALE: >>>
+A destructive test takes the peripheral from its function. Without the list, each task with send
+permission could use it to deny the service (IEC 62443-4-2 CR 7.1, CR 2.1).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-055
+
+[[/SECTION]]

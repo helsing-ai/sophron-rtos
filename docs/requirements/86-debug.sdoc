@@ -1,0 +1,385 @@
+[DOCUMENT]
+TITLE: Sophron — Debug and Trace Aids
+UID: SPH-DEBUG
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-DBG
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Scope
+
+[REQUIREMENT]
+UID: SPH-DBG-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: METHOD
+ALLOCATION: SW
+VERIFICATION: Test, Inspection
+TITLE: Debug aids stay off the safety path
+STATEMENT: >>>
+A debug aid shall not change a decision of the kernel core, and shall not unlock the debug port of a
+target. A debug aid shall not add code to a Safety crate or to a qualified tool. When a debug aid
+cannot avoid code in a Safety crate or a qualified tool, that code shall be in the debug build
+profile only, or behind a Cargo feature that is off by default. The qualified build shall be a
+release build without the feature.
+<<<
+RATIONALE: >>>
+The debug aids are development tools. They make a fault easier to find, and they must not become a
+new source of faults, a way past the lock of a fielded unit, or a part of the qualification
+surface. A feature that is off, or the debug profile, keeps the code out of the build that the
+evidence covers.
+A debug aid adds no function to the qualified build and does not unlock the debug port (IEC
+62443-4-2 CR 7.7, EDR 2.13).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-041
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Host port
+
+[REQUIREMENT]
+UID: SPH-DBG-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: HOST
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Each task thread has the name of its task
+STATEMENT: >>>
+The host port shall give each task thread the name of its task in the image table.
+<<<
+RATIONALE: >>>
+A host debugger, for example gdb or lldb, then shows each task by its name, with no other tool.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-043
+
+[REQUIREMENT]
+UID: SPH-DBG-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: HOST
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The host port records a scheduler trace
+STATEMENT: >>>
+When the integrator requests a trace, the host port shall record these trace records, and shall give
+them at the end of the run:
+
+- one record for each step of the kernel core, with the time, the event, and the task that the
+  kernel core selects to run or the idle context;
+- one record for each task that an outcome resets;
+- one record for each task fault, with its kind, when the fault record of a system call or the halt
+  reason first reports it.
+
+When the integrator does not request a trace, the host port shall record no trace record.
+<<<
+RATIONALE: >>>
+Each scheduling decision is one step of the kernel core, so the pair of event and outcome is enough
+to rebuild which task runs when. The kernel core decides a budget overrun and a system call
+violation itself, and reports them only in the fault record and the halt reason. The records are
+made outside the kernel core from values that the host port already has, so the kernel core and
+its proofs do not change.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-043
+- TYPE: Parent
+  VALUE: SPH-DBG-001
+
+[REQUIREMENT]
+UID: SPH-DBG-012
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: HOST
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The trace holds the diagnostic log
+STATEMENT: >>>
+When the integrator requests a trace, the trace shall hold each diagnostic log event of a task, with
+its time, its task, its label and its value.
+<<<
+RATIONALE: >>>
+The log events of a task then show in the trace at the time that the task wrote them, next to the
+scheduling decisions around them.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DBG-011
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Trace converter
+
+[REQUIREMENT]
+UID: SPH-DBG-020
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The converter writes a Perfetto trace
+STATEMENT: >>>
+The trace converter shall write the trace records of a run in the Chrome JSON trace event format,
+which the Perfetto user interface opens. The trace shall have:
+
+- one track for each task, named with the task name of the image table, and one track for the idle
+  context;
+- one slice on the track of a task for each interval in which the task runs;
+- one instant event for each interrupt, each fault, each restart and each budget overrun;
+- one instant event for each diagnostic log event, with its label and its value.
+<<<
+RATIONALE: >>>
+The trace then shows the use of the processor by each task, and the cause of each change of task.
+The JSON format needs no schema and no encoder, and it gives each item of the list. The converter
+only presents records, and makes no output that goes into an image, so it needs no qualification.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DBG-011
+
+[REQUIREMENT]
+UID: SPH-DBG-021
+STATUS: Draft
+PRIORITY: Should
+SCOPE: QM
+COMPONENT: TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The trace shows requests and posts as flows
+STATEMENT: >>>
+The trace converter should show a flow from each send to the receive that takes it and to its reply,
+and from each post to the task that it makes runnable.
+<<<
+RATIONALE: >>>
+A flow shows which task waits for which, so a priority problem or a slow driver task is visible.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DBG-020
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Debug information of an image
+
+[REQUIREMENT]
+UID: SPH-DBG-031
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: BUILD
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A debug executable holds the code of the flashed image
+STATEMENT: >>>
+The release build shall give the executable of the kernel and of each task with line tables and
+function names. The image that the target runs shall be that executable without its debug
+sections. A check shall show that the loadable content of each executable is equal with and
+without its debug sections.
+<<<
+RATIONALE: >>>
+The debugger then shows the code that flies, not a different build of it. Debug information with
+variables and types changes the generated code, and line tables with function names do not, so the
+release holds only these. The build tool does not change.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DBG-001
+
+[REQUIREMENT]
+UID: SPH-DBG-032
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The debug proxy holds the layout of the kernel state
+STATEMENT: >>>
+The debug proxy shall find the saved context of each task and the pointer to the current context by
+their symbols in the kernel executable, and shall read them with a layout that the proxy holds. It
+shall select the layout from the architecture layer, which the symbol path gives, and from the
+floating-point ABI in the ELF header of the kernel executable. It shall refuse a kernel executable
+when the size of a symbol differs from the size that its layout gives. It shall find the name and the index of each task from the image table in the kernel
+executable.
+<<<
+RATIONALE: >>>
+The kernel then exports no symbol and holds no layout description for the debugger, and the release
+needs no full debug information. The knowledge of the layout stays in a tool whose output goes into
+no image. The saved contexts
+have a C layout that the trap entry fixes; the state of the kernel core has no fixed layout, so the
+proxy does not read it. A size check
+refuses most changes of the layout, and a test of the proxy against the emulated kernel refuses
+the others.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DBG-001
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: System monitor
+
+[REQUIREMENT]
+UID: SPH-DBG-060
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: SHIM
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The shim records the system status
+STATEMENT: >>>
+When the monitor feature is on, the shim shall record in a status block, for each task: its state,
+the number of activations, the run time, the number of faults of each kind, the number of restarts
+and the number of budget overruns. It shall record the number of each interrupt. The shim shall not
+change an event that it gives the kernel core, or an outcome that it gets from the kernel core,
+because of the record. When the monitor feature is off, the shim shall hold no code of the record.
+<<<
+RATIONALE: >>>
+The shim sees each decision of the kernel core and takes part in none, so it can record them with no
+change to the kernel core. A fault of a task that the supervisor does not restart is then visible
+without a debug probe. The feature is off in the qualified build (SPH-DBG-001).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DBG-001
+
+[REQUIREMENT]
+UID: SPH-DBG-061
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Only the monitor task reads the status block
+STATEMENT: >>>
+When the manifest names a monitor task, the build tool shall give that task one region that holds
+the status block, with read access and no write access. It shall give no other task access to the
+status block.
+<<<
+RATIONALE: >>>
+The status block is kernel memory. A read-only region lets one QM task report it, and a task that
+can write it could make the report false.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DBG-060
+
+[REQUIREMENT]
+UID: SPH-DBG-063
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: MONITOR
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The monitor library gives the changes between two reads
+STATEMENT: >>>
+The monitor library shall give, from two reads of the status block, each task that faulted,
+restarted, entered the throttled state or left it between the two reads. It shall give no task
+whose only change is between the ready and the waiting state.
+<<<
+RATIONALE: >>>
+A monitor task that reports each change makes a fault, a restart or a throttle visible with no debug
+probe. A task that changes between ready and waiting at its own rate is normal operation, and a
+report of each such change would hide the changes that matter.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DBG-061
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Debug proxy
+
+[REQUIREMENT]
+UID: SPH-DBG-040
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The debug proxy shows each task as a thread
+STATEMENT: >>>
+The debug proxy shall be a gdb remote serial protocol server, and a client of a gdb remote serial
+protocol server of an emulator or a debug probe. When the core is halted, the proxy shall give one
+thread for each task of the image table, with the task name as the thread name.
+<<<
+RATIONALE: >>>
+A debugger then shows the tasks of a target by name, the same on an emulator and on hardware. A
+server of the gdb protocol works with gdb and with each front end that speaks the protocol.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DBG-001
+
+[REQUIREMENT]
+UID: SPH-DBG-041
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The debug proxy gives the registers of each task
+STATEMENT: >>>
+The debug proxy shall give the registers of the running task from the core. It shall give the
+registers of each other task from its saved context and its exception frame on its stack, as the
+architecture layer stored them, at the addresses that the layout gives (SPH-DBG-032).
+<<<
+RATIONALE: >>>
+The debugger then shows the stack and the variables of a blocked task at the point where it
+waits.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DBG-040
+- TYPE: Parent
+  VALUE: SPH-DBG-032
+
+[REQUIREMENT]
+UID: SPH-DBG-042
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The debug proxy reads the kernel state only when the core is halted
+STATEMENT: >>>
+The debug proxy shall read the kernel state only when the core is halted. It shall pass each
+other request to the server below it without a change.
+<<<
+RATIONALE: >>>
+A read while the core runs can see the kernel state in the middle of a change. Memory access,
+breakpoints, steps and continue then behave as the server below gives them.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DBG-040
+
+[[/SECTION]]
+

@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# The board family of the target check image: an ARMv7-M part with an 8-region MPU.
+instruction_set = "thumbv7em"
+float_abi = "hard"
+region_rules = "pmsav7"
+task_regions = 8
+
+[task_code]
+base = 0x08000000
+size = 0x00100000
+
+[task_data]
+base = 0x20000000
+size = 0x00080000

@@ -1,0 +1,404 @@
+[DOCUMENT]
+TITLE: Sophron — S32K3 demonstrations
+UID: DEMO-S32K3-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: DEMO-S32K3
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: FRDM-A-S32K358
+
+[REQUIREMENT]
+UID: DEMO-S32K3-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The FRDM-A-S32K358 in the check recipe
+STATEMENT: >>>
+The repository shall declare the FRDM-A-S32K358 and its family, and shall build a demonstration
+system for it in the check recipe.
+<<<
+RATIONALE: >>>
+The check recipe has no board, so it shows that the image builds and links cleanly.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+
+[REQUIREMENT]
+UID: DEMO-S32K3-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Bench evidence on the FRDM-A-S32K358
+STATEMENT: >>>
+A bench recipe shall write the demonstration system of the FRDM-A-S32K358 to the program flash as
+one image through the debug port with the on-board PEmicro probe, reset the board, and run it for a
+time that the recipe states. In the debug session that started the system, it shall then read the
+RTT up-buffer of the console task through the debug port. It shall fail when the console does not show
+the start line of the hello task and each fault of the faults task in order, followed by the end
+line of the faults task.
+<<<
+RATIONALE: >>>
+The debug port writes the flash memory and gives the evidence of the other bench requirements. The
+console shows that the tasks ran and that the supervisor restarted the faults task after each fault.
+A connection of the PEmicro server with a reset runs the reset script of the server, which writes
+the SRAM. A second session with a reset therefore does not read the state of the running system.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-010
+- TYPE: Parent
+  VALUE: DEMO-S32K3-001
+- TYPE: Parent
+  VALUE: DEMO-S32K3-006
+
+[REQUIREMENT]
+UID: DEMO-S32K3-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Memory protection and fault evidence on the FRDM-A-S32K358 bench
+STATEMENT: >>>
+After the faults task ends, the bench recipe shall halt the core through the debug port and read
+MPU_CTRL, the base and attribute word of each MPU region, and the configurable fault status register.
+It shall fail when the MPU is not enabled, when no region is enabled, when the fault status shows a
+bus fault, or when it does not show the undefined-instruction fault that the faults task commits
+last.
+<<<
+RATIONALE: >>>
+This is the hardware evidence that the MPU holds a configuration and that the processor reported the
+task faults to the kernel. A bus fault would show an access of the kernel to an address that the
+chip does not serve.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: DEMO-S32K3-002
+- TYPE: Parent
+  VALUE: SPH-PROC-010
+
+[REQUIREMENT]
+UID: DEMO-S32K3-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Controlled pins and safe state on the FRDM-A-S32K358 bench
+STATEMENT: >>>
+The bench recipe shall read the output buffer enable of the pad configuration register and the
+output level of the pin data output register of each controlled pin that the board declaration
+names, and the safe-state word, in two states: after the system ran for the time that the recipe
+states, and after a fault of the supervisor in the build that commits one. In each state, the recipe
+shall halt the core before it reads. Each read shall show the output buffer enabled and the
+level low. The safe-state word shall be zero in the first state and 0x5AFE5AFE in the second.
+<<<
+RATIONALE: >>>
+This is the hardware evidence for SPH-PORT-059 and SPH-PORT-061 on this board. The recipe reads
+each pin from the board declaration, so the board file is the single source of the pin list. The
+debug probe reads no memory while the core runs. A halt changes no pad configuration, no pin output
+and no word in memory, so the reads give the state that the run left.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-059
+- TYPE: Parent
+  VALUE: SPH-PORT-061
+- TYPE: Parent
+  VALUE: DEMO-S32K3-002
+
+[REQUIREMENT]
+UID: DEMO-S32K3-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The time base on the FRDM-A-S32K358 bench
+STATEMENT: >>>
+While the core is halted through the debug port, the bench recipe shall read STM_0_CR, and shall
+read STM_0_CNT two times with a delay that the host clock measures. It shall fail when FRZ in
+STM_0_CR is set, or when the count against the host clock differs from 1 MHz by more than 1 %.
+<<<
+RATIONALE: >>>
+STM_CR[FRZ] stops the timer in debug mode. A time base that stops when a debugger halts the core
+would give a time that depends on the bench. The 1 % limit holds the delay of the debug probe
+between the two reads. This is the hardware evidence for SPH-CHIP-S32K3-005.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-005
+- TYPE: Parent
+  VALUE: DEMO-S32K3-002
+
+[REQUIREMENT]
+UID: DEMO-S32K3-014
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Memory error evidence on the FRDM-A-S32K358 bench
+STATEMENT: >>>
+After the system ran for the time that the recipe states, with the core halted, the bench recipe
+shall read the status registers ERM_0 SR0 to SR2. It shall fail when a status register shows a
+non-correctable event on a channel that the chip layer enables.
+<<<
+RATIONALE: >>>
+A non-correctable event on an enabled channel commands the safe state. The read shows that no
+memory of the system gave such an event during the run. The recipe starts the system through a
+reset of the debug probe. After that reset, an image with no initialisation of the ITCM read no
+error on channel 10, and after a power-on reset it read one. DEMO-S32K3-015 therefore also starts
+the system with a power-on reset.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-025
+- TYPE: Parent
+  VALUE: DEMO-S32K3-002
+
+[REQUIREMENT]
+UID: DEMO-S32K3-015
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: A start after a power-on reset on the FRDM-A-S32K358 bench
+STATEMENT: >>>
+With the release build in the program flash, the bench recipe shall remove the power of the board
+and apply it again. It shall then connect to the board through the debug port with no reset, halt
+the core, and read the RTT up-buffer of the console task, ERM_0 SR0 to SR2 and the safe-state word.
+It shall fail when the console does not show the start line of the hello task and the end line of
+the faults task, when a status register shows a non-correctable event on a channel that the chip
+layer enables, or when the safe-state word is not zero.
+<<<
+RATIONALE: >>>
+A reset of the debug probe can initialise memories that no power-on reset initialises. After that
+reset, an image with no initialisation of the ITCM read no error, and after a power-on reset it
+entered the safe state. A start after a power-on reset with no debug probe connected is the start
+of the board in use. A connection with no reset runs no initialisation of the probe, so the reads
+give the state that the start left.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-030
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-025
+- TYPE: Parent
+  VALUE: DEMO-S32K3-002
+
+[REQUIREMENT]
+UID: DEMO-S32K3-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-S32K3
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The console of the FRDM-A-S32K358 demonstration is an RTT up-buffer
+STATEMENT: >>>
+The console task of the demonstration system of the FRDM-A-S32K358 shall write the bytes of each
+write request of the other tasks into an RTT up-buffer in its own data region (SPH-LIB-RTT-001). It
+shall own no peripheral.
+<<<
+RATIONALE: >>>
+The debug port reads the up-buffer with no other instrument, so the bench needs only the debug
+probe of the board. The serial port of LPUART6 is a function of the on-board probe.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-RTT-001
+- TYPE: Parent
+  VALUE: DEMO-S32K3-001
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Network
+
+[REQUIREMENT]
+UID: DEMO-S32K3-007
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The network task of the FRDM-A-S32K358 demonstration
+STATEMENT: >>>
+The demonstration system of the FRDM-A-S32K358 shall hold a QM network task that owns `eth`,
+interrupt 224 and one DMA buffer with master `eth`.
+<<<
+RATIONALE: >>>
+One buffer holds the descriptor rings and the frame buffers, so the task uses one region for them.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: DEMO-S32K3-001
+- TYPE: Parent
+  VALUE: SPH-PORT-033
+
+[REQUIREMENT]
+UID: DEMO-S32K3-008
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Addresses of the FRDM-A-S32K358 demonstration
+STATEMENT: >>>
+The network task shall use the MAC address that it derives from the device ID, and the IPv4 address
+of the manifest, which the demonstration gives as 192.168.77.3/24.
+<<<
+RATIONALE: >>>
+The host adapter has 192.168.77.1 and the NUCLEO-H753ZI 192.168.77.2, so the boards and the host
+can share one network.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: DEMO-S32K3-007
+- TYPE: Parent
+  VALUE: SPH-LIB-NET-003
+- TYPE: Parent
+  VALUE: SPH-BLD-043
+
+[REQUIREMENT]
+UID: DEMO-S32K3-009
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: ICMP echo on the FRDM-A-S32K358
+STATEMENT: >>>
+The network task shall answer each ICMP echo request to its address.
+<<<
+RATIONALE: >>>
+An echo request is the simplest test of the receive path, the transmit path and the address of the
+board from a host, with a standard tool. The network stack learns the hardware address of a host only
+from an ARP packet. When it has no entry for the sender, it sends an ARP request and drops the reply
+to that echo request. The first echo request after a start can therefore have no reply, when the
+host keeps the address of the board across the start.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: DEMO-S32K3-007
+
+[REQUIREMENT]
+UID: DEMO-S32K3-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: UDP echo on the FRDM-A-S32K358
+STATEMENT: >>>
+The network task shall send back each UDP datagram that it receives on port 7 to its sender.
+<<<
+RATIONALE: >>>
+RFC 862 gives the echo service on port 7.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: DEMO-S32K3-007
+
+[REQUIREMENT]
+UID: DEMO-S32K3-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Link state on the console of the FRDM-A-S32K358
+STATEMENT: >>>
+The network task shall write a console line at its start with the MAC address, the IPv4 address,
+the prefix length and the PHY part that it found, and a console line at each change of the link,
+with the speed and the duplex.
+<<<
+RATIONALE: >>>
+The PHY interrupt does not reach the processor, so the console is the sign of a link that the PHY
+reports.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: DEMO-S32K3-007
+- TYPE: Parent
+  VALUE: DEMO-S32K3-006
+
+[REQUIREMENT]
+UID: DEMO-S32K3-012
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: One advertised ability on the FRDM-A-S32K358
+STATEMENT: >>>
+The network task shall advertise the link that the board declaration states (BOARD-FRDM-S32K3-008),
+and no other ability.
+<<<
+RATIONALE: >>>
+The chip layer sets the receive and the transmit clocks of the GMAC for the link of the board
+(SPH-CHIP-S32K3-019). A link at another speed needs other dividers, which a task cannot write.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: DEMO-S32K3-007
+- TYPE: Parent
+  VALUE: BOARD-FRDM-S32K3-008
+
+[REQUIREMENT]
+UID: DEMO-S32K3-013
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Network bench evidence of the FRDM-A-S32K358
+STATEMENT: >>>
+A bench recipe shall flash the demonstration through the on-board PEmicro probe that the user
+names, read the start line and the link line on the RTT console, send one ICMP echo request, then
+send 20 ICMP echo requests and 100 UDP datagrams to port 7 through a host interface that the user
+names, and fail when a reply to the 20 echo requests or to the datagrams is missing or differs.
+<<<
+RATIONALE: >>>
+The recipe reaches no address beyond the network of the host interface. The first echo request
+gives the board the hardware address of the host, which the board does not keep across a start
+(DEMO-S32K3-009). Its reply is not checked.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: DEMO-S32K3-009
+- TYPE: Parent
+  VALUE: DEMO-S32K3-010
+- TYPE: Parent
+  VALUE: SPH-PROC-010
+
+[[/SECTION]]

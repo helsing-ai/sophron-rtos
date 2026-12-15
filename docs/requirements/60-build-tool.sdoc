@@ -1,0 +1,1669 @@
+[DOCUMENT]
+TITLE: Sophron — Build Tool
+UID: SPH-BUILD-TOOL
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-BLD
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Manifest
+
+[REQUIREMENT]
+UID: SPH-BLD-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Manifest content
+STATEMENT: >>>
+The build tool shall read one manifest file in TOML. The manifest shall declare:
+
+- the board family, and one or more boards of that family;
+- each task: name, entry function, band, priority, budget in microseconds, period and period budget
+  in microseconds, stack size, size of its static data, size of its code, the restart policy of a QM
+  task or an unclaimed task (SPH-SUP-003), the tasks it may send to and post to, and optionally the bases of its code region and its data region and
+  the SHA-256 of its executable;
+- the supervisor task, and the notification bits for a fault report;
+- each cell and ring: name, value type, size of the value in 32-bit words, slot count for a ring,
+  writer task, reader tasks, and optionally its base;
+- each interrupt: number, owner task and notification bits;
+- each peripheral: name, base, size, and owner task.
+<<<
+RATIONALE: >>>
+One file is the complete configuration (SPH-STK-001). TOML is a format that the build tool
+parses with an existing parser, and that a reviewer reads without a tool.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-001
+
+[REQUIREMENT]
+UID: SPH-BLD-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Manifest validation
+STATEMENT: >>>
+The build tool shall refuse a manifest, with a message that names the defect, when one of these is
+true:
+
+- a rule of SPH-KRN-004 is false;
+- a name is used two times, or a reference names an item that the manifest does not declare;
+- a cell or ring has a writer that is also one of its readers;
+- a task reads a cell or ring that a task of a lower band writes;
+- a task is the owner of a peripheral, a cell or an interrupt that a task of a higher band also
+  uses;
+- a QM task or an unclaimed task declares no restart policy, or a safety task declares one;
+- a restart policy is outside the bounds of SPH-SUP-004, or has a T of 0;
+- a restart policy has N of 0 and also gives a T;
+- a field is unknown.
+<<<
+RATIONALE: >>>
+The build tool is the first place a defect can be found, and the cheapest. A safety task that reads
+QM data directly bypasses the validated channel that the safety argument depends on; that data must
+come through a request to a safety task, which checks it. The same holds for a QM task and the data
+of an unclaimed task. Each QM task and each unclaimed task states its restart policy, so
+that no task gets a policy that the author did not select. A T with N of 0 has no effect, so it
+shows a misunderstanding. A fault of a safety task stops the system,
+so a restart policy on a safety task has no effect and shows a misunderstanding.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-012
+- TYPE: Parent
+  VALUE: SPH-STK-013
+- TYPE: Parent
+  VALUE: SPH-STK-010
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Outputs
+
+[REQUIREMENT]
+UID: SPH-BLD-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Region plan
+STATEMENT: >>>
+For a target with a memory protection unit, the build tool shall give each task a region plan. The
+plan shall hold one region for each of: the task code, the task data and stack, each cell or ring
+that the task writes (read and write), each cell or ring that the task reads (read only), and each
+peripheral that the task owns (read and write, device memory, no execute). Each region shall obey
+these region rules:
+
+- `pmsav7`: a size that is a power of two, at least 32 bytes, and a base aligned to its size;
+- `pmsav8`: a size that is a multiple of 32 bytes, at least 32 bytes, and a base that is a multiple
+  of 32;
+- `napot`: a size that is a power of two, at least 32 bytes, and a base aligned to its size.
+
+The build tool shall plan each region of a task with the region rules of the core of the task
+(SPH-PORT-068), and shall refuse a plan where a task needs more regions than the region limit of its
+core.
+<<<
+RATIONALE: >>>
+These are the rules of the memory protection units of ARMv7-M (PMSAv7) and ARMv8-M (PMSAv8), and of the
+RISC-V physical memory protection unit in NAPOT mode with a granule of 32 bytes. The `napot` rules give
+the same shapes as the `pmsav7` rules, and the image table names them on their own, so that an
+architecture layer refuses an image planned for another unit. Region
+pressure (several readers of several cells) is a property of the system design, so the build tool
+reports it as a defect of the manifest and does not merge regions, which would widen a grant.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-010
+
+[REQUIREMENT]
+UID: SPH-BLD-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Linker script and Rust configuration
+STATEMENT: >>>
+The build tool shall write a linker script that places the code, data, stack and each cell and ring
+at the addresses of the region plan. It shall write a Rust source file that gives the task code
+typed handles for its cells, rings, peers and notification bits, with no handle for an item that the
+manifest does not grant to that task.
+<<<
+RATIONALE: >>>
+A handle that does not exist cannot be used. A task that is not a reader of a cell then fails to
+compile, before the memory protection unit has to stop it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-010
+- TYPE: Parent
+  VALUE: SPH-STK-001
+
+[REQUIREMENT]
+UID: SPH-BLD-007
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Image table
+STATEMENT: >>>
+The build tool shall write the image table as a byte array in a fixed little-endian layout, which the
+build places in an ELF section named `.sophron.table`. A macOS host build places it in the Mach-O
+section `__DATA,__sophron_tbl`. The layout shall hold a magic number, a
+format version, the region rules of the core of the table part, the task table, the interrupt table,
+the region plan and the image CRCs of SPH-BLD-049, and shall be defined in a crate that the kernel and the build tool share.
+<<<
+RATIONALE: >>>
+A table in the ELF is what the kernel actually runs with. A documented byte layout lets downstream
+tools and the kernel parse it unambiguously. The region rules in the table let the architecture
+layer apply the rules that the image was planned with.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-001
+
+[REQUIREMENT]
+UID: SPH-BLD-008
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Deterministic output
+STATEMENT: >>>
+Two runs of the build tool on the same manifest shall write files with identical content.
+<<<
+RATIONALE: >>>
+A reproducible output lets a reviewer compare a build with the build that was checked, and lets the
+configuration index name one output for one manifest.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-001
+
+[REQUIREMENT]
+UID: SPH-BLD-009
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Image metadata record
+STATEMENT: >>>
+The build tool shall write the image metadata record (SPH-LIB-IMG-004) into each kernel image, with the image name, the image version, the security version and the source revision from the manifest, the board of the kernel image, and the SHA-256 of the manifest text. It shall place the record at the fixed offset of SPH-LIB-IMG-007 from the start of the kernel image.
+<<<
+RATIONALE: >>>
+The record is derived from the build inputs, so the identity of an image matches its source. A task image carries no record, so that one task image runs on each board of a family (SPH-STK-046).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-IMG-004
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Separate task images
+
+[REQUIREMENT]
+UID: SPH-BLD-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: One image for each task
+STATEMENT: >>>
+For a target with a memory protection unit, the build tool shall build each task as its own
+executable. A task executable shall hold the code and the data of that task and of the libraries
+that it uses, and no code or data of the kernel or of another task. Its entry point shall be the
+base of its code region.
+<<<
+RATIONALE: >>>
+A task executable that does not change when another part of the system changes keeps its
+verification evidence. A qualified task binary then goes into a new system without a new
+compilation. An entry point at a fixed position needs no symbol from the task build.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-010
+- TYPE: Parent
+  VALUE: SPH-STK-001
+
+[REQUIREMENT]
+UID: SPH-BLD-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Task images reach the kernel only through the system call
+STATEMENT: >>>
+A task executable shall reach the kernel only through the system call instruction and the call
+words. It shall not hold an address of the kernel.
+<<<
+RATIONALE: >>>
+An address of the kernel would tie the task binary to one kernel build, and would let the task
+depend on kernel internals.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-040
+
+[REQUIREMENT]
+UID: SPH-BLD-012
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Pinned region bases
+STATEMENT: >>>
+The manifest shall be able to give the base of each region of a task, and the base of each cell
+and ring. The build tool shall place each item with a given base at that base, and shall place the
+other items around them. It shall refuse a
+manifest where given bases overlap or break the rules of SPH-BLD-005.
+<<<
+RATIONALE: >>>
+The addresses of a qualified task binary must not move when another task is added or removed. A task
+binary holds the addresses of its own regions and of the cells that it uses, so the manifest states
+all of them, and the planner treats them as fixed.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-001
+
+[REQUIREMENT]
+UID: SPH-BLD-013
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The start code of a task depends only on its own grants
+STATEMENT: >>>
+The build tool shall write the start code and the linker script of each task from the regions,
+the cells, the peers and the notification bits of that task only.
+<<<
+RATIONALE: >>>
+If the start code of a task depended on another task, a change to that task would change the task
+binary, and its evidence would be lost.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-001
+- TYPE: Parent
+  VALUE: SPH-BLD-006
+
+[REQUIREMENT]
+UID: SPH-BLD-014
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The kernel image holds the image table
+STATEMENT: >>>
+The build tool shall link the kernel, the architecture shim and the image table of the system into
+one kernel executable. A change of the system shall change only the kernel executable and the task
+executables whose manifest entries changed.
+<<<
+RATIONALE: >>>
+The image table is the configuration of the kernel (SPH-KRN-003), so the kernel executable is
+linked for each system. The task executables keep their evidence.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-KRN-003
+
+[REQUIREMENT]
+UID: SPH-BLD-015
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Device constants and pin grants
+STATEMENT: >>>
+The build tool shall give the start code of the task that owns the bus of a device the constants
+of that device. It shall give the start code of the task that owns the GPIO port of a chip select the
+grant of that pin to the owner of the bus. It shall refuse a device whose bus or chip-select port the
+board does not declare.
+<<<
+RATIONALE: >>>
+Task code then holds no pin number and no address of a device, and a change of the wiring is a
+change of the board declaration only.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-028
+- TYPE: Parent
+  VALUE: SPH-PORT-040
+
+[REQUIREMENT]
+UID: SPH-BLD-058
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Output pins in the start code
+STATEMENT: >>>
+The build tool shall give the start code of the task that owns the GPIO port of an output pin of the
+board (SPH-PORT-104) that pin, with its initial level, its output type and its client. The client is
+the task that the manifest names for the pin, or no task. It shall give the start code of the client
+a handle of the pin, which names the task that owns the port, the port and the pin. The build shall fail, with a message that
+names the pin, when:
+
+- the manifest gives the port of an output pin to no task;
+- the manifest names a pin that the board does not declare, or names one pin two times;
+- the board declares two output pins with one name, or two output pins on one pin of one port;
+- the name of an output pin is not a Rust identifier of 1 to 16 bytes, is the name of a task, a
+  cell, a peripheral, a buffer, a device or another field of the start code of its client, or begins
+  with the name of a peripheral and an underscore;
+- an output pin is also a chip select, the pin of an interrupt line of the board, a controlled pin
+  or a pin of a peripheral that the manifest gives to a task;
+- the client may not send to the task that owns the port.
+<<<
+RATIONALE: >>>
+Task code then holds no pin number, and a change of the wiring is a change of the board declaration.
+An output pin that no task drives does not reach its level, so its port must have an owner. A pin has
+one function, so a second use of it is a defect of the declaration. A pin with no client keeps its
+initial level for as long as the system runs (SPH-PORT-040).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-104
+- TYPE: Parent
+  VALUE: SPH-BLD-016
+
+[REQUIREMENT]
+UID: SPH-BLD-016
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Resource conflicts stop the build
+STATEMENT: >>>
+The build shall fail, with a message that names the resource, when:
+
+- a GPIO pin is granted to more than one task;
+- a granted pin is also a pin of a peripheral that the manifest gives to a task;
+- two devices on one SPI bus have the same chip select;
+- two devices on one I2C bus have the same address;
+- a pin grant has a client that may not send to the task that owns the port.
+<<<
+RATIONALE: >>>
+The compiler proves exclusive use inside one task executable only (SPH-PORT-041). Between tasks, a
+resource has one owner, and the other tasks reach it through requests (SPH-PORT-031). Each conflict
+is then visible before the system runs. A task sends only to a task of higher priority, and each
+safety task is above each QM task, so a GPIO driver task with a safety client is a safety task, which
+the supervisor does not restart.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-BLD-015
+- TYPE: Parent
+  VALUE: SPH-PORT-041
+
+[REQUIREMENT]
+UID: SPH-BLD-017
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The notification bit of the timer
+STATEMENT: >>>
+The build tool shall give the start code of each task the notification bit of its timer: the
+lowest bit that the manifest gives to no interrupt of the task and that is not the fault bit. It
+shall refuse a task with no free bit.
+<<<
+RATIONALE: >>>
+A task then cannot name a timer bit that is also the bit of one of its interrupts.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-013
+
+[REQUIREMENT]
+UID: SPH-BLD-018
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: DMA buffers
+STATEMENT: >>>
+The manifest shall declare each DMA buffer of a task, with its size and the bus master that uses it.
+The build tool shall place the buffer in the task data area as a region of the task with the shared
+attribute. It shall refuse a buffer whose bus master the family does not declare for the task data
+area, and a buffer that the area cannot hold.
+<<<
+RATIONALE: >>>
+The region with the shared attribute is not cached (SPH-ARCH-V7M-006), so the task and the bus master see
+the same bytes without cache maintenance, which only privileged code can do. Each other region stays
+cached.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-043
+- TYPE: Parent
+  VALUE: SPH-BLD-005
+
+[REQUIREMENT]
+UID: SPH-BLD-056
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Bus masters in one access domain have one owner
+STATEMENT: >>>
+The family shall state each group of bus masters that share one bus-level access domain. The
+build tool shall refuse a manifest that gives the peripherals or the DMA buffers of one group to
+more than one task.
+<<<
+RATIONALE: >>>
+A bus-level access controller gives each domain one set of permissions. Two bus masters in one
+domain reach the DMA buffers of each other. If two tasks own them, each task can program its bus
+master to read or write the buffers of the other task (CC FDP_ACC.2).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-057
+- TYPE: Parent
+  VALUE: SPH-PORT-045
+
+[REQUIREMENT]
+UID: SPH-BLD-019
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The buffer table of a DMA task
+STATEMENT: >>>
+The build tool shall give the start code of the task that owns a DMA engine a table of the DMA
+buffers of each client of that engine: the client, the buffer name, the base and the size.
+<<<
+RATIONALE: >>>
+The DMA task then checks each request against the declarations of the manifest, and a client names
+a buffer, never an address (SPH-PORT-044).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-BLD-018
+- TYPE: Parent
+  VALUE: SPH-PORT-044
+
+[REQUIREMENT]
+UID: SPH-BLD-061
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A DMA engine serves its owner or its clients
+STATEMENT: >>>
+The build shall fail, with a message that names the DMA engine and the two tasks, when the buffers
+of a DMA engine (SPH-PORT-044) belong to the task that owns the engine and to another task. A DMA
+buffer belongs to its owner, and a block buffer to its block driver task (SPH-BLD-030).
+<<<
+RATIONALE: >>>
+A driver task may own a DMA engine whole, for the transfers of its own peripherals, and then serves
+no other task (SPH-PORT-045). A DMA task serves the buffers of its clients (SPH-PORT-044). An engine
+with buffers of its owner and of another task is neither: the owner programs the transfers of its own
+buffers with no check, and also holds the buffers of a client through the buffer table of SPH-BLD-019.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-045
+
+[REQUIREMENT]
+UID: SPH-BLD-020
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The owner of a bus master is recorded
+STATEMENT: >>>
+The build tool shall record, in the region report, each task that owns a peripheral that the board
+declares as a bus master.
+<<<
+RATIONALE: >>>
+On a target without a bus-level access controller, such a task can write each memory area that its
+bus master reaches. The record is the evidence for the integrator (SPH-AC-020).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-AC-020
+
+[REQUIREMENT]
+UID: SPH-BLD-021
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Shared interrupt lines
+STATEMENT: >>>
+The build tool shall give the chip layer the setting of each line of a shared interrupt controller
+that the manifest gives to a task. It shall refuse a line whose pin is a pin of a peripheral of a
+task or a pin that the system grants to a task, and two lines of one interrupt that belong to
+different tasks.
+<<<
+RATIONALE: >>>
+The chip layer sets each line at reset, as it sets the pins of a peripheral (SPH-CHIP-H7-010). A pin
+has one function (SPH-BLD-016). Several lines can share one interrupt, for example lines 5 to 9 of
+the STM32H7; the kernel posts the bits of an interrupt to one owner, so the lines of one interrupt
+belong to one task.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-029
+- TYPE: Parent
+  VALUE: SPH-BLD-016
+
+[REQUIREMENT]
+UID: SPH-BLD-022
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: VBUS sensing of a USB peripheral
+STATEMENT: >>>
+The board declaration of a USB peripheral shall state `vbus_detect = 0` or `vbus_detect = 1`. The
+build tool shall give the value to the start code of the task that owns the peripheral. The build
+shall fail, with a message that names the peripheral, when:
+
+- a USB peripheral does not state `vbus_detect`;
+- a peripheral states a value other than 0 or 1;
+- a peripheral that is not a USB peripheral states `vbus_detect`;
+- two boards of the manifest state different values for one peripheral.
+<<<
+RATIONALE: >>>
+Whether VBUS reaches the sensing input of the core is a fact of the wiring of the board, so the
+driver takes it from the board declaration (SPH-DRV-DWC2-001). The chip layer knows which peripherals
+are USB peripherals, so the build tool gives the kernel build a check that the compiler evaluates.
+A default value would let a board declaration that omits the fact build a device that the host does
+not see, or that does not detect the removal of the cable. One task executable serves each board of
+the manifest (SPH-PORT-023), so the boards agree on the value.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-DWC2-001
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+
+[REQUIREMENT]
+UID: SPH-BLD-023
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Privileged grants
+STATEMENT: >>>
+A task of the manifest shall be able to state `grants` with `fault_report` (SPH-KRN-080),
+`task_state` (SPH-KRN-081), `self_test` (SPH-KRN-086), or a combination of them, and `debug_grants`
+with the same names. The build tool shall
+record each grant of `grants` in the image table, and each grant of `debug_grants` only in a debug
+build. It shall mark the image table of a debug build. It shall stop the build when a release build
+grants the fault report to a QM task, when an unclaimed task states the fault report in `grants` or
+in `debug_grants`, or when a task states another grant.
+<<<
+RATIONALE: >>>
+The grant is a fact of the system configuration, like the send permissions (SPH-STK-001). The
+build tool refuses the grant that the kernel refuses (SPH-KRN-082), so the defect is visible before
+the system runs. A debug grant lets one manifest give a debug aid, for example fault injection from
+the console of a demonstration system, and still build a release image without it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-KRN-080
+- TYPE: Parent
+  VALUE: SPH-KRN-081
+- TYPE: Parent
+  VALUE: SPH-KRN-082
+
+[REQUIREMENT]
+UID: SPH-BLD-024
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Watch windows in the manifest
+STATEMENT: >>>
+The manifest shall give a watched task its window as `watch_min_ds` and `watch_max_ds`, in tenths
+of a second. The build tool shall stop the build, with a message that names the task, when:
+
+- a task gives one of the two values without the other;
+- the minimum is not less than the maximum;
+- the manifest gives a watch window and names no watchdog task;
+- a watched task other than the supervisor may not send to the watchdog task, or the supervisor may
+  not post to it;
+- the watchdog task does not have the fault report and the task state query.
+
+The manifest shall name the watchdog task with `watchdog`. The build tool shall give the watchdog
+task the window of each watched task, and shall give the watchdog task and the supervisor the
+notification bit of the check-in of the supervisor.
+<<<
+RATIONALE: >>>
+Tenths of a second are coarse enough for a system without a periodic tick, and fine enough for a
+safety task with a short deadline. The timing of a hardware watchdog, which can be finer, is a fact
+of the part, and its driver holds it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SUP-020
+- TYPE: Parent
+  VALUE: SPH-SUP-021
+- TYPE: Parent
+  VALUE: SPH-BLD-001
+
+[REQUIREMENT]
+UID: SPH-BLD-025
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Card detect of a card controller
+STATEMENT: >>>
+The board declaration of a card controller peripheral shall state `card_detect_port` and
+`card_detect_pin` when the board connects a card detect switch to a pin, and neither when it does
+not. The build tool shall give the task that owns the peripheral a region of the port with read
+access and no write access, and give its start code the pin. It shall give the kernel build the pin,
+and the chip layer shall set it as an input with its pull-up enabled. The build shall fail, with a message that names the peripheral, when
+the board declares one of the two keys without the other, when the port is not a GPIO port of the
+board, when the manifest gives the port to a task, or when the pin is a pin of a peripheral of a
+task.
+<<<
+RATIONALE: >>>
+Whether the switch is connected is a fact of the wiring of the board, so the driver takes it from
+the board declaration (SPH-DRV-STM32H7-004). The pin has one function (SPH-BLD-016). The task reads the level
+of the pin with no system call and no request, and a region with no write access cannot change the
+other pins of the port; a port that a task owns would give two tasks access to it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-004
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+
+[REQUIREMENT]
+UID: SPH-BLD-026
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The pins that a task holds on a port
+STATEMENT: >>>
+For each GPIO port that the manifest gives to a task, the build tool shall give the kernel build
+the pins of the port that the task holds. A task holds each pin of its port that is not one of
+these:
+
+- a pin of a peripheral that the manifest gives to a task;
+- a VBUS sensing pin or a card detect pin;
+- the chip select of a device;
+- an output pin of the board (SPH-PORT-104);
+- the pin of an interrupt line.
+<<<
+RATIONALE: >>>
+A restart of the task puts back the pins that it holds, and only those (SPH-SUP-011). The other pins
+of the port serve another function, which the restart must not stop.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SUP-011
+
+[REQUIREMENT]
+UID: SPH-BLD-027
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Pin isolation between the bands
+STATEMENT: >>>
+The chip layer shall state whether it isolates each pin of a GPIO port, or only the whole port. On a
+chip layer that isolates only the whole port, the kernel build shall fail, with a message that names
+the port, when the manifest gives the port to a task and the port holds a pin of a peripheral or of
+an interrupt line of a task of a higher band.
+<<<
+RATIONALE: >>>
+When the memory protection gives a task all the pin registers of a port, the task can change the
+function of each pin of the port. A QM task must not be able to change a pin of a safety task, and a
+safety task must not depend on a QM task for its pins. A port of a safety task can hold a pin of a
+QM task: the safety task has the integrity of the higher band, and a QM task depends on it by the
+band rules (SPH-STK-012). The chip layer sets the pin of the QM peripheral before the first task
+runs and on a restart of either owner (SPH-SUP-011). A chip that isolates each pin removes the
+constraint.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-014
+- TYPE: Parent
+  VALUE: SPH-STK-010
+
+[REQUIREMENT]
+UID: SPH-BLD-031
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The controlled pins in the kernel build
+STATEMENT: >>>
+The build tool shall give the kernel build of each board the controlled pins of the board, with
+their inactive states, and the peripherals that the safe-state operation stops (SPH-PORT-054). The
+build shall fail, with a message that names the pin or the peripheral, when:
+
+- the chip layer has no such port or pin, or no such level or pull;
+- two entries name one pin;
+- the chip layer cannot stop a peripheral that the board names.
+<<<
+RATIONALE: >>>
+The inactive state is a step of the initialisation of the chip, and is independent of the ownership
+of the pin: a task or a peripheral that owns the pin takes it over when it starts. The checks run
+before the system runs, so a fault in a board declaration does not reach a board.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-054
+
+[REQUIREMENT]
+UID: SPH-BLD-028
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An interrupt or a polling period for a peripheral
+STATEMENT: >>>
+The manifest may give a peripheral a polling period `poll_us`. The build tool shall give the start
+code of the owner of the peripheral the polling period, and the interrupt of the peripheral with its
+notification bit when the manifest gives the interrupt to the owner. The build shall fail, with a message that
+names the peripheral, when the manifest gives the peripheral both a polling period and the interrupt
+that the board declares for it, or a polling period of zero.
+<<<
+RATIONALE: >>>
+A driver task that does not wait for its device (SPH-PORT-051) learns the end of an operation from
+the interrupt or from its timer. The application chooses: an interrupt gives the lowest latency, a
+polling period keeps the interrupt off. One driver serves both, so the choice is in the manifest and
+not in the code.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-051
+
+[REQUIREMENT]
+UID: SPH-BLD-029
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The clients of a block driver task
+STATEMENT: >>>
+The manifest shall name the clients of each block driver task, with the first block and the number
+of blocks of each client. The build tool shall give the block driver task the table of its clients.
+The build shall fail, with a message that names the clients, when:
+
+- the ranges of two clients overlap;
+- a client may not send to the block driver task;
+- a client is of a higher band than the block driver task.
+<<<
+RATIONALE: >>>
+The table is the only place where the ownership of the blocks is stated, so a review of the
+manifest shows which task can change which data. A task sends only to a task of a higher priority,
+and each safety task is above each QM task.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-036
+
+[REQUIREMENT]
+UID: SPH-BLD-030
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Shared block buffers
+STATEMENT: >>>
+The manifest shall declare each shared block buffer with its client, its block driver task and its
+number of blocks. The build tool shall place the buffer as a region of both tasks with the shared
+attribute, and as a DMA buffer of the bus master of the device of the block driver task when the
+device has one (SPH-BLD-018). The build shall fail, with a message that names the buffer, when the
+client and the block driver task are of different bands, or when the client is not a client of the
+block driver task (SPH-BLD-029).
+<<<
+RATIONALE: >>>
+A buffer that two tasks share is memory that each can change, so the build allows it only between
+tasks of one band. The number of memory regions of a task is a limit of the memory protection of
+each target; the build tool refuses a system whose tasks need more regions than the target has.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-053
+- TYPE: Parent
+  VALUE: SPH-BLD-018
+
+[REQUIREMENT]
+UID: SPH-BLD-048
+STATUS: Draft
+PRIORITY: Should
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An unclaimed task owns no bus master
+STATEMENT: >>>
+The build shall fail, with a message that names the task, when an unclaimed task owns a DMA buffer,
+is the client or the block driver task of a shared block buffer, or owns a peripheral that the board
+declares with a bus master.
+<<<
+RATIONALE: >>>
+Each of these gives the task a bus master that writes memory without the memory protection unit.
+The build refuses it before a target layer has to claim DMA isolation for code about which nothing
+is claimed.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-053
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Chip support
+
+[REQUIREMENT]
+UID: SPH-BLD-032
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A place for the boot block of the chip
+STATEMENT: >>>
+The kernel linker script shall place the section `.sophron.boot_block` directly after the image
+metadata record. When the board declaration states a boot area, the link shall fail when the end of
+the section is past the end of that area.
+<<<
+RATIONALE: >>>
+Some boot ROMs, for example that of the RP2350, enter an image only when a block of their own format
+is in the first 4 KiB of flash. The chip layer gives the bytes, because the format is a chip fact.
+The build tool gives the place, so that no system package carries a linker fragment of its own.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-024
+
+[REQUIREMENT]
+UID: SPH-BLD-040
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A boot block at the base of the kernel code
+STATEMENT: >>>
+When the board declaration states that the boot block is first, the kernel linker script shall place
+the section `.sophron.boot_block` at the base of the kernel code, and the vector table, aligned to
+its size, after it. The image metadata record shall stay at its fixed offset from the base.
+<<<
+RATIONALE: >>>
+The boot ROM of the S32K3 reads its image header at the base of a flash block, and the header gives
+the address of the vector table (SPH-CHIP-S32K3-002). The metadata record keeps its offset, so that
+a tool reads it at the same place on each board (SPH-LIB-IMG-007).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-BLD-032
+- TYPE: Parent
+  VALUE: SPH-BLD-014
+
+[REQUIREMENT]
+UID: SPH-BLD-041
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The external oscillator in the kernel build
+STATEMENT: >>>
+The build tool shall give the kernel build of each board the external oscillator of the board, or
+none. The build shall fail, with a message that names the board, when the chip layer does not serve
+the frequency or the mode.
+<<<
+RATIONALE: >>>
+The chip layer derives its clock settings from the oscillator (SPH-PORT-075). A check in a constant
+of the kernel build stops a declaration that the chip layer cannot serve before the system runs.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-075
+
+[REQUIREMENT]
+UID: SPH-BLD-063
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The fault pins in the kernel build
+STATEMENT: >>>
+The build tool shall give the kernel build of each board each fault pin of the board declaration, as
+its signal, its port and its pin. It shall refuse, with a message that names the pins, a board
+declaration in which:
+
+- two fault pins name one signal or one pin;
+- a fault pin names a pin that a controlled pin, an output pin, a pin of a peripheral, the chip
+  select of an SPI device or the card detect switch of a peripheral also names.
+<<<
+RATIONALE: >>>
+A chip that signals a fault on a pin takes the pad of the signal from the board (SPH-PORT-115,
+SPH-CHIP-S32K3-050). The build tool gives the pins as data that names no type of a chip layer, so a
+chip layer with no fault pin needs no code for them, and the kernel build of a chip with fault pins
+checks them in a constant. A fault pin with a second function loses the fault signal when the other
+function writes the pad: the safe state writes each controlled pin, and the preparation of a
+peripheral writes each pin of the peripheral.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-115
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-050
+
+[REQUIREMENT]
+UID: SPH-BLD-057
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The task memory areas in the kernel build
+STATEMENT: >>>
+The build tool shall give the kernel build of each core the task memory areas that the family
+assigns to that core: the task code area, the task data area of the core, and the shared area when
+the family has one.
+<<<
+RATIONALE: >>>
+The shim core refuses at boot a region of a task outside these areas (SPH-SHIM-072). The family
+declaration is the one source of the areas (SPH-PORT-020, SPH-MC-043), so the kernel build takes
+them from it and not from a second declaration.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-072
+- TYPE: Parent
+  VALUE: SPH-PORT-020
+
+[REQUIREMENT]
+UID: SPH-BLD-059
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Peripheral areas of a safety task and read-only areas
+STATEMENT: >>>
+The board declaration of a peripheral shall state `read_only = 1` when the peripheral lies in a
+read-only area of the chip layer (SPH-PORT-107). The build tool shall give the owner a region with
+read access and no write access over such a peripheral. The build shall fail, with a message that
+names the peripheral, when:
+
+- a peripheral states `read_only = 1`, and no read-only area of the chip layer holds it;
+- a peripheral shares a byte with a read-only area of the chip layer, and does not state
+  `read_only = 1`;
+- a peripheral states a value other than 0 or 1;
+- two boards of the manifest state different values for one peripheral;
+- the manifest gives a peripheral that shares a byte with an area of a safety task (SPH-PORT-105)
+  to a task that is not a safety task.
+<<<
+RATIONALE: >>>
+The build tool encodes the image table on the host and does not link the chip layer, so the board
+declaration states the access. The kernel build checks each peripheral against the areas of the
+chip layer, which states each area one time. A board declaration therefore cannot make a factory
+area writable, or give a block with an effect on the whole chip to a QM task. The shim core refuses
+the same regions at boot (SPH-SHIM-072), so a defect of the build tool stops the system before the
+first task runs.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-105
+- TYPE: Parent
+  VALUE: SPH-PORT-107
+
+[REQUIREMENT]
+UID: SPH-BLD-062
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Task memory areas of a board in the kernel build
+STATEMENT: >>>
+The build tool shall give the owner of a task memory area of the board (SPH-PORT-111) one device
+region over the area, with read access, and with write access only when the area is not read-only.
+It shall give the kernel build of each core the task memory areas of the board with their kinds. The
+build shall fail, with a message that names the area, when:
+
+- the area lies outside each memory area of a board of the manifest;
+- the area shares a byte with the kernel code area or the kernel data area of a board, or with a
+  task area of the family;
+- the area shares a byte with a peripheral or another task memory area of the board;
+- the area states a value other than 0 or 1 for a kind;
+- two boards of the manifest state the area at another base, size or kind, whether or not a task
+  owns it;
+- the manifest gives an area of a safety task to a task that is not a safety task;
+- the manifest gives the area to a task of a core other than core 0.
+<<<
+RATIONALE: >>>
+The board declaration is the one source of the layout of the product (SPH-PORT-021), so the kernel
+build takes the areas from it. The shim core applies the kinds at boot (SPH-SHIM-072), and the
+build tool validates the place and kinds at build time. One manifest builds one region plan for all
+its boards, so the boards agree on each area.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-111
+- TYPE: Parent
+  VALUE: SPH-SHIM-072
+
+[REQUIREMENT]
+UID: SPH-BLD-060
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Analog pins and plain pins in the kernel build and the start code
+STATEMENT: >>>
+The build tool shall give the kernel build each analog pin (SPH-PORT-109) of a peripheral that the
+manifest gives to a task, and each plain pin (SPH-PORT-110) of a port that the manifest gives to a
+task. It shall give the start code of the owner of the port each of its plain pins by name. The build
+shall fail, with a message that names the pin, when:
+
+- the chip layer does not support the pin, the mode, the pull or the output type;
+- the manifest gives the port of a plain pin to no task;
+- the pin is also a pin of another function of the board (SPH-BLD-016);
+- the name of a plain pin is not a Rust identifier of 1 to 16 bytes, or is the name of another field
+  of the start code of the owner.
+<<<
+RATIONALE: >>>
+The chip layer sets each pin before the first task runs and on a restart of the owner (SPH-SUP-011),
+so the pin needs no request and no code of the owner to reach its state. A plain pin of a port with no
+owner has no task that can use it. A pin has one function.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-109
+- TYPE: Parent
+  VALUE: SPH-PORT-110
+
+[REQUIREMENT]
+UID: SPH-BLD-042
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The DMA buffers of each bus master in the kernel build
+STATEMENT: >>>
+The build tool shall give the kernel build of core 0 the list of the DMA buffers of the manifest,
+in manifest order, as one byte array in an ELF section named `.sophron.dma`. The kernel build of
+each other core shall hold an empty list. The array shall have this little-endian layout:
+
+- a header of 8 bytes: the magic `SPHD` as a `u32` (0x44485053), the layout version 1 as a `u16`,
+  and the entry count as a `u16`;
+- one entry of 24 bytes for each DMA buffer: the name of its bus master in 16 bytes of ASCII,
+  padded with zero bytes, then the base and the size of its region as `u32` values.
+
+The build tool shall refuse a bus master name of more than 16 bytes. The kernel shall take the DMA
+buffers that it gives the chip layer from this array, and from no other copy.
+<<<
+RATIONALE: >>>
+The chip layer programs the bus-level access controller from this list (SPH-PORT-076). The build
+tool places the buffers, so it gives their addresses; the chip layer holds no address of a system.
+The list is in the linked executable, in a documented layout, so the bytes in `.sophron.dma` are
+the exact bytes that the kernel uses.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-076
+- TYPE: Parent
+  VALUE: SPH-BLD-018
+
+[REQUIREMENT]
+UID: SPH-BLD-046
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The DMA isolation of the board in the kernel build
+STATEMENT: >>>
+The board declaration shall state `dma_isolation = true` when the chip layer of the board confines
+each bus master to its DMA buffers, and the default shall be false. The kernel build shall fail,
+with a message that names the board, when the declaration differs from the claim of the chip
+layer.
+<<<
+RATIONALE: >>>
+The chip layer states the claim (SPH-PORT-062). The declaration then states the claim of the chip
+layer as plain data, so that a reader of the board declaration sees it without the code of the chip
+layer. A check in a constant of the kernel build makes them agree.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-062
+- TYPE: Parent
+  VALUE: SPH-PORT-076
+
+[REQUIREMENT]
+UID: SPH-BLD-047
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The start code calls the entry through the task trait
+STATEMENT: >>>
+The manifest key `entry` shall name the type that implements the task trait (SPH-PORT-093). The
+start code that the build tool writes shall call the entry function of that type through the trait,
+with the generated handle type of the task as the associated type, so that the build fails when the
+type does not implement the trait or states other handles.
+<<<
+RATIONALE: >>>
+A call through the trait makes the compiler hold each Rust task to the one entry contract. A
+manifest that named a free function would let a task leave the trait out.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-093
+
+[REQUIREMENT]
+UID: SPH-BLD-037
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The pins of each peripheral in the kernel build
+STATEMENT: >>>
+The build tool shall give the kernel build of each board, for each peripheral that the manifest gives
+to a task, the pins that the board declaration states for that peripheral (SPH-PORT-070). The build
+shall fail, with a message that names the peripheral and the pin, when one of these conditions is
+true:
+
+- the chip layer does not support the port, the pin, the alternate function or the output type;
+- the chip layer does not accept the pins for the peripheral;
+- two pins of the declaration name one pin of a port;
+- a pin of a peripheral names a peripheral that the declaration does not give.
+
+All boards of a manifest shall state the same pins for each peripheral that the manifest gives to a
+task.
+<<<
+RATIONALE: >>>
+The kernel enables and sets the pins of each peripheral of a task before the first task runs
+(SPH-PORT-027). One manifest builds one set of task peripherals for all its boards, so the pins
+are the same on each board. A pin with two functions drives a signal that one of its owners does
+not expect.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-070
+- TYPE: Parent
+  VALUE: SPH-BLD-016
+
+[REQUIREMENT]
+UID: SPH-BLD-038
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The end of the debug safe state in the kernel build
+STATEMENT: >>>
+The build tool shall give the kernel build of each board whether the safe state of a debug build
+ends in the ROM bootloader (SPH-PORT-071). The board declaration states it with the key
+`debug_safe_state`, with the value `halt` or `bootloader`; the value `halt` applies when the key is
+absent. The build shall fail, with a message that names the board, when the value is `bootloader`
+and the chip layer cannot start its ROM bootloader.
+<<<
+RATIONALE: >>>
+The chip layer applies the choice in its safe state. A check in a constant of the kernel build stops
+a choice that the chip layer cannot serve before the system runs.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-071
+
+[REQUIREMENT]
+UID: SPH-BLD-033
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A pin is a pin of a bank
+STATEMENT: >>>
+The board declaration and the manifest shall name a pin by its GPIO peripheral and its number, with
+the number of pins of that peripheral from the chip layer. The build tool shall refuse a pin number
+at or above that count.
+<<<
+RATIONALE: >>>
+A GPIO port of the STM32H7 has 16 pins, and the GPIO bank of the RP2350B has 48. A pin model fixed at
+16 cannot name a pin of the RP2350 bank.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+- TYPE: Parent
+  VALUE: SPH-BLD-015
+
+[REQUIREMENT]
+UID: SPH-BLD-034
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The build tool checks the chip layer of each kernel executable
+STATEMENT: >>>
+The build tool shall refuse a system whose kernel executable for a board does not link the chip layer
+that the board declaration names.
+<<<
+RATIONALE: >>>
+Each demonstration package held this check in its own build script, with its own table of boards. A
+system package outside the repository would have no check.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-024
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Sources of a shared interrupt line
+
+[REQUIREMENT]
+UID: SPH-BLD-035
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An owner for each source of a line
+STATEMENT: >>>
+The build tool shall accept an interrupt entry of the manifest for each source of a line that the
+board declaration divides (SPH-PORT-066), and shall write each as an interrupt record of the image
+table with the source number. It shall refuse an interrupt entry for the line itself when the line
+has sources, a source number that is a line of the processor, and two sources with one bit.
+<<<
+RATIONALE: >>>
+Each source then has one owner, as each interrupt has one owner (SPH-BLD-021), and a task cannot own
+the whole line beside the owners of its sources.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-066
+- TYPE: Parent
+  VALUE: SPH-BLD-021
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Images of one core
+
+[REQUIREMENT]
+UID: SPH-BLD-036
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The images of one core
+STATEMENT: >>>
+The build tool shall give the build inputs of the task executables and the kernel executable of one
+core of the manifest, so that a package that holds only the executables of that core builds them for
+the instruction set of that core.
+<<<
+RATIONALE: >>>
+A build for one target builds each executable of a package for that target. The executables of a
+core of another architecture do not build for it, so a system of two architectures builds the
+executables of each architecture in a package of their own (SPH-PORT-068).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-068
+- TYPE: Parent
+  VALUE: SPH-BLD-010
+- TYPE: Parent
+  VALUE: SPH-PORT-024
+
+[REQUIREMENT]
+UID: SPH-BLD-043
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The network address of a system
+STATEMENT: >>>
+The build tool shall accept an IPv4 address with a prefix length in the manifest, refuse an address
+that is not a unicast host address of its prefix, and write the address and the prefix length as
+constants for the task that owns `eth`.
+<<<
+RATIONALE: >>>
+One board in two systems needs two addresses, so the address is a fact of the system, not of the
+board. A network address or a broadcast address of the prefix cannot be the address of a host.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-BLD-002
+
+[REQUIREMENT]
+UID: SPH-BLD-045
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The link of a network peripheral
+STATEMENT: >>>
+The build tool shall read the link of a peripheral from the board declarations, and shall refuse a
+speed other than 10 or 100 Mbit/s, a duplex other than `full` or `half`, a speed without a duplex,
+a duplex without a speed, and two boards of one system that state different links. It shall give
+the link to the check of the chip layer in the kernel build, and to the owner of the peripheral as
+a field of its peripheral handles.
+<<<
+RATIONALE: >>>
+The chip layer then refuses a link that it cannot serve before the image exists (SPH-PORT-084), and
+the task takes the speed and the duplex from the board, not from a constant of its own source.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-084
+- TYPE: Parent
+  VALUE: SPH-BLD-002
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Built-in test
+
+[REQUIREMENT]
+UID: SPH-BLD-049
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Image CRCs in the image table
+STATEMENT: >>>
+After the link, the build tool shall write these values into the image table of each kernel
+executable:
+
+- the start address, the length and the CRC-32C of the kernel image: the loadable content from its
+  lowest load address to the start of the image table;
+- the length and the CRC-32C of each task image: the loadable content from the base of its code
+  region;
+- the CRC-32C of the image table: the bytes before its CRC field, which is the last field of the
+  table.
+
+The build tool shall place the image table after each other loadable content of the kernel
+executable, and shall refuse to write the values when the loadable content of an image has a gap,
+when a byte of the loadable content of an image is in no section of its executable, or when a kernel
+executable holds loadable content after its image table. CRC-32C shall have these
+parameters:
+
+- the polynomial 0x1EDC6F41;
+- the initial value 0xFFFFFFFF;
+- a reflected input and a reflected output;
+- a final XOR with 0xFFFFFFFF.
+
+With these parameters, the CRC-32C of the nine ASCII bytes `123456789` is 0xE3069283.
+<<<
+RATIONALE: >>>
+The shim core compares the images with these values at boot (SPH-SHIM-058). The values depend on the
+linked images, so the build tool writes them after the link, not into the generated source. The
+kernel image ends at the image table, because the table holds the CRC of the kernel image. Flash in
+a gap holds no defined value, so a CRC over a gap cannot agree on the target. A tool that writes the
+sections of an executable, as an Intel HEX converter does, does not write a byte that is in no
+section. Flash keeps its erased value there, and the CRC does not agree. A CRC of 32 bits is a
+signature of a double word in IEC 61508-2 Table A.5, with high diagnostic coverage. The polynomial of
+IEEE 802.3 keeps a Hamming distance of 4 only up to 91 607 bits (P. Koopman, "32-Bit Cyclic
+Redundancy Codes for Internet Applications", DSN 2002), which is shorter than an image. CRC-32C
+keeps a Hamming distance of 4 up to 2 147 483 615 data bits, about 256 MiB, and of 6 only up to
+5 243 bits (P. Koopman, "CRC Polynomial Zoo", 32-bit table, entry 0x8f6e37a0). Each image of a
+microcontroller flash is shorter than 256 MiB, so the check detects each error of 1, 2 or 3 bits in
+an image. The polynomial has the factor x+1, so the check also detects each error of an odd number of
+bits. The choice of polynomial depends on no chip: a chip layer uses a CRC unit only when the unit
+computes this CRC (SPH-PORT-101). The parameters and the check value are stated in full because the
+variants of CRC-32 differ in each of them. A CRC detects a random fault, not a change by an attacker.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-054
+
+[REQUIREMENT]
+UID: SPH-BLD-050
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Health policies in the manifest
+STATEMENT: >>>
+The manifest shall name the health task with `health`, and give a task its policy as `health` with
+the value `fault` or `record`. The build tool shall stop the build, with a message that names the
+task, when:
+
+- a task gives a policy and the manifest names no health task;
+- the health task is not a safety task;
+- a task with a policy may not send to the health task;
+- a task gives the policy `fault` and the health task does not have the fault report.
+
+The build tool shall give the health task the policy of each task.
+<<<
+RATIONALE: >>>
+The policy is a property of the design of each task, so the manifest states it (SPH-STK-001).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SUP-030
+
+[REQUIREMENT]
+UID: SPH-BLD-051
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Senders of a destructive test
+STATEMENT: >>>
+The build tool shall accept `destructive_test_from` with a list of tasks for a task, write the list
+as a constant for that task, and stop the build when the list holds a QM task or an unclaimed task
+and the owner is a safety task, or a task that may not send to the owner.
+<<<
+RATIONALE: >>>
+A task of a lower band must not take a peripheral of a safety function from its function
+(SPH-STK-012).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SUP-035
+
+[REQUIREMENT]
+UID: SPH-BLD-052
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The self-test grant
+STATEMENT: >>>
+A task of the manifest shall be able to state `self_test` in `grants`. The build tool shall record
+the grant in the image table, and shall stop the build, with a message that names the task, when a
+task that is not a safety task states it in `grants` or in `debug_grants`.
+<<<
+RATIONALE: >>>
+The build tool refuses the grant that the kernel refuses (SPH-KRN-086), so the defect is visible
+before the system runs.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-KRN-086
+- TYPE: Parent
+  VALUE: SPH-BLD-023
+
+[REQUIREMENT]
+UID: SPH-BLD-054
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The capacities in the image table
+STATEMENT: >>>
+The build tool shall write the task capacity and the interrupt capacity of SPH-KRN-087 into the
+image table. It shall write each send permission and each post permission as a mask of the width of
+the task capacity.
+<<<
+RATIONALE: >>>
+The kernel compares the capacities of the table with its own (SPH-KRN-088), so a table from a build
+with another setting does not boot.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-KRN-088
+
+[REQUIREMENT]
+UID: SPH-BLD-055
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Alignment fill inside a section
+STATEMENT: >>>
+The linker script of each kernel and of each task shall put each alignment fill between two
+loadable sections inside the first of the two sections.
+<<<
+RATIONALE: >>>
+Then the loadable content of each image is the content of its sections, and each flash tool writes
+the bytes that the seal step covers (SPH-BLD-049).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-BLD-049
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Bootloader slots
+
+[REQUIREMENT]
+UID: SPH-BLD-053
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A system image is linked for its slot
+STATEMENT: >>>
+When the manifest names a bootloader slot of the board declaration (SPH-BOOT-010), the build tool
+shall place the kernel image, its image table and each task image inside that slot, and shall refuse
+a system image that does not fit in it. At the seal step, it shall write the base of the slot as the
+load address, and the length of the system image as the length, into the image metadata record
+(SPH-LIB-IMG-011).
+<<<
+RATIONALE: >>>
+The bootloader runs an image in its slot (SPH-BOOT-011), so the image must be linked for the
+addresses of the slot. The length is known only after each image is linked, which is when the seal
+step runs (SPH-BLD-049).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-IMG-011
+- TYPE: Parent
+  VALUE: SPH-BOOT-011
+
+[[/SECTION]]

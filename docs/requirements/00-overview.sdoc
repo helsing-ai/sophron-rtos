@@ -1,0 +1,178 @@
+[DOCUMENT]
+TITLE: Sophron — Overview and Conventions
+UID: SPH-OVERVIEW
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-OV
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Purpose and scope
+
+[REQUIREMENT]
+UID: SPH-OV-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: METHOD
+ALLOCATION: PROC
+VERIFICATION: Review
+TITLE: What Sophron is
+STATEMENT: >>>
+Sophron is a static, MPU-isolated task executor for a single-core microcontroller. It lets
+safety-related tasks and quality-managed (QM) tasks share one processor, with freedom from
+interference between the two.
+
+Sophron consists of these elements:
+
+- the **kernel**: a pure core state machine and one architecture shim for each target;
+- the **cell library**: single-writer latest-value cells and single-writer rings;
+- the **build tool**: it turns the system manifest into the task table, the memory region plan
+  and the linker script;
+- the **host port**: an architecture shim for POSIX hosts, for development and experiment.
+<<<
+RATIONALE: >>>
+A named element list bounds the trusted base. An element that is not in this list is application
+code, and the kernel does not grow when applications are added.
+<<<
+
+[REQUIREMENT]
+UID: SPH-OV-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: METHOD
+ALLOCATION: PROC
+VERIFICATION: Review
+TITLE: Document structure
+STATEMENT: >>>
+The specification has two levels:
+
+- **High level** (`SPH-STK`): the properties that an integrator of Sophron relies on.
+- **Low level**: one document for each element. The prefixes are:
+  - `SPH-KRN`: kernel core.
+  - `SPH-CELL`: cell library.
+  - `SPH-PORT`: portability contract, and the contract of each chip layer.
+  - `SPH-SUP`: supervisor.
+  - `SPH-BLD`: build tool.
+  - `SPH-HOST`: host port.
+  - `SPH-SHIM`: shim core, and the contract of each architecture layer.
+  - `SPH-TGT`: task runtime.
+  - `SPH-DBG`: debug and trace aids.
+  - `SPH-PERF`: performance measurement.
+  - `SPH-PROC`: development process.
+  - `SPH-AC`: application conditions, the items that the integrator supplies.
+  - `SPH-MC`: optional multicore extension.
+
+Each low-level requirement shall have a `Parent` relation to at least one high-level requirement.
+
+Three further sets of documents are separate from the RTOS specification:
+
+- **Libraries** (`SPH-LIB-<area>`): generic libraries that a Sophron system can use, with no
+  knowledge of an application. Examples are the block device interface, exFAT, MCAP, sector
+  encryption, the SD card protocol, the device protocol cores, messaging and the update image
+  format.
+- **Applications** (`APP-<area>`): the requirements of one application, for example a recorder.
+- **Demonstrations** (`DEMO-<system>`): the requirements of one demonstration system on one host or
+  board.
+
+Four further sets refine the RTOS contracts for one target. Each requirement of these sets has a
+`Parent` relation to the contract rule that it refines:
+
+- **Architecture layers** (`SPH-ARCH-<architecture>`): how one processor architecture meets the
+  architecture layer contract (`SPH-SHIM`).
+- **Chip layers** (`SPH-CHIP-<chip>`): how one chip meets the chip layer contract (`SPH-PORT`).
+- **Peripheral drivers** (`SPH-DRV-<design>`): the drivers of one peripheral design.
+- **Boards** (`BOARD-<board>`): the facts of the wiring of one board.
+
+A requirement of the RTOS specification shall not depend on a library, an application or a
+demonstration requirement.
+<<<
+RATIONALE: >>>
+The integrator reads the high level. The implementer and the verifier read the low level. The
+`Parent` relation lets a reviewer find the reason for each low-level rule.
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Field conventions
+
+[REQUIREMENT]
+UID: SPH-OV-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: METHOD
+ALLOCATION: PROC
+VERIFICATION: Review, Inspection
+TITLE: SCOPE and standard clauses
+STATEMENT: >>>
+- `SCOPE` states whether a requirement is part of the safety design (`SAFETY`) or of the
+  quality-managed design (`QM`).
+- A requirement names a clause, an objective or an interface of a standard with a `Parent` relation
+  to the node of that clause in a standard document (`STD-<standard>-<clause>`). A standard
+  document paraphrases each clause and gives its section number.
+- A requirement on code that goes into the executable carries `SCOPE: SAFETY`.
+- A requirement on a tool whose output goes into the executable, or on a tool that can fail to
+  detect a defect, carries `SCOPE: SAFETY`.
+- A requirement on the host port carries `SCOPE: QM`. The host port does not go into a target
+  executable.
+<<<
+RATIONALE: >>>
+The scope shows the requirements that the safety design depends on. A tool can put a defect into
+the executable, or let a defect pass, so the requirements of such a tool are part of the safety
+design.
+<<<
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Glossary
+
+[REQUIREMENT]
+UID: SPH-OV-020
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: METHOD
+ALLOCATION: PROC
+VERIFICATION: Review
+TITLE: Terms
+STATEMENT: >>>
+| Term | Meaning |
+| --- | --- |
+| Task | A unit of execution with its own stack, memory regions and priority. The manifest declares every task. |
+| Band | The set of tasks with one scope. The safety band holds the safety tasks. The QM band holds the QM tasks. The unclaimed band holds the unclaimed tasks. The order of the bands from the highest is safety, QM, unclaimed. |
+| Unclaimed task | A task about whose code Sophron and the integrator claim nothing, for example a third-party operating system. |
+| Manifest | The one build input that declares the tasks, memory, cells, interrupts, peripherals and IPC permissions. |
+| Activation | The interval from the moment a task becomes runnable after a receive, to the moment it next blocks in a receive. |
+| Budget | The maximum processor time that a task can use in one activation. |
+| Period | The fixed interval at which the kernel refills the period budget of a task. Periods start at boot. |
+| Period budget | The maximum processor time that a task can use in one period. |
+| Notification | One bit in a 32-bit set that each task holds. A post sets bits. A receive clears the bits that it returns. |
+| Cell | A statically allocated memory object with one writer task and one or more reader tasks. It holds the latest value. |
+| Ring | A statically allocated memory object with one writer task and one or more reader tasks. It holds a stream of values. |
+| Plain type | A type that gives a total conversion to a fixed number of 32-bit words, and a total conversion back. Each word pattern gives a valid value. |
+| Safe state | The state that the integrator declares. The kernel commands it through the architecture shim. |
+| Supervisor | The one task that the manifest names to receive fault reports and to restart QM tasks and unclaimed tasks. |
+| Region plan | The list of memory protection regions for each task, as the build tool allocates them. |
+| Tick | The period of the kernel time base. |
+| System image | A kernel image with its image table, and the task images of its kernel. |
+| Slot | A region of flash that the board declaration gives to one system image, for the bootloader to start. |
+| Selection record | The record in flash that names the slot that the bootloader starts. |
+| Start path | The part of the bootloader that runs after each reset and starts a slot. |
+| Update path | The part of the bootloader that receives an image, and that runs only on an update trigger. |
+<<<
+RATIONALE: >>>
+One word has one meaning in the tree. The definitions of activation and budget decide what the
+overrun monitor measures, so they are fixed here and not in each requirement.
+<<<
+
+[[/SECTION]]

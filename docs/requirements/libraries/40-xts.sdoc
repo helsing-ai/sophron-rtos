@@ -1,0 +1,82 @@
+[DOCUMENT]
+TITLE: Sophron libraries — Sector encryption
+UID: SPH-LIB-XTS-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-LIB-XTS
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Sector encryption
+
+[REQUIREMENT]
+UID: SPH-LIB-XTS-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: XTS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: AES-256-XTS sector encryption
+STATEMENT: >>>
+With the `fde` feature, the driver crate shall encrypt and decrypt a sector with AES-256-XTS under a 512-bit key, with the sector number as the tweak, and with the block cipher behind an interface so that a hardware cipher can replace the software one. Without the feature, the crate shall not depend on a cipher. The crate shall not store the key.
+<<<
+RATIONALE: >>>
+XTS is the length-preserving mode for random-access storage. Only some systems encrypt their medium, and the key comes from the system, not from the medium.
+The encryption keeps the data on a removed medium confidential (IEC 62443-4-2 CR 4.1; CC FDP_SDC.2).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-XTS-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: XTS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Encrypting block device
+STATEMENT: >>>
+With the `fde` feature, the driver crate shall give a block device that wraps another block device, encrypts each block on write and decrypts it on read, with the block address as the sector number. A volume on the wrapped device shall hold no plaintext of the files, and shall not mount without the wrapper.
+<<<
+RATIONALE: >>>
+The file system above and the card below do not change: encryption is a layer between them.
+The encryption keeps the data on a removed medium confidential (IEC 62443-4-2 CR 4.1; CC FDP_SDC.2).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-XTS-001
+- TYPE: Parent
+  VALUE: SPH-LIB-BLK-001
+
+[REQUIREMENT]
+UID: SPH-LIB-XTS-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: XTS
+ALLOCATION: SW
+VERIFICATION: Inspection, Test
+TITLE: Copies of the key are overwritten
+STATEMENT: >>>
+With the `fde` feature, the driver crate shall overwrite each copy of the key and of each key
+schedule that it makes, with a write that the compiler does not remove, when the copy is no longer
+used.
+<<<
+RATIONALE: >>>
+A copy of the key on the stack stays there after the function returns. A fault record, a restart
+without a clear, or a residual-data defect can then expose it (CC FCS_CKM.6).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-XTS-001
+
+[[/SECTION]]

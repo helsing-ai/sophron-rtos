@@ -1,0 +1,52 @@
+[package]
+name = "hs-sophron-usbd-serial"
+description = "USB CDC-ACM serial port class for usb-device, vendored for Sophron"
+version = "0.2.2"
+edition = "2021"
+license = "MIT"
+publish.workspace = true
+
+# Vendored from usbd-serial 0.2.2 (https://github.com/mvirkkunen/usbd-serial, MIT, see LICENSE).
+# The `embedded-hal` 0.2 `serial` impls and the `nb` dependency are removed. `embedded-io` is the
+# version of the rest of the tree, so the error type also implements `core::error::Error`, which
+# needs the 2021 edition (SPH-DRV-USB-001). The three `unsafe` sites have safe forms of the same
+# behaviour: `copy_within` for the buffer copy, and a `match` for each enum conversion. The unit
+# tests of the buffer are in `buffer/tests.rs` (HA-SEPARATE-TESTS). The constructors give the
+# error of an endpoint allocation that fails, because the vendored usb-device gives it and does not
+# panic (SPH-DRV-USB-002). Each other line is as upstream.
+[package.metadata.helsing]
+layer = "library"
+profile = "baseline"
+area = "usb"
+role = "Vendored USB CDC-ACM class"
+
+# The upstream crate documentation holds an example that is not complete code.
+[lib]
+name = "usbd_serial"
+doctest = false
+
+[dependencies]
+embedded-io = { version = "0.7", default-features = false }
+usb-device = { path = "../usb-device", package = "hs-sophron-usb-device" }
+
+# The upstream code stays as it is, so that a new upstream version is a mechanical diff. These lints
+# of the workspace table fire on upstream code; each is a style lint, not a defect.
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.rustdoc]
+redundant_explicit_links = "allow"
+
+[lints.clippy]
+# HA-NO-PANIC: the stack of a task image has no reachable panic (SPH-DRV-USB-002).
+indexing_slicing = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+unreachable = "deny"
+todo = "deny"
+unimplemented = "deny"
+arithmetic_side_effects = "deny"
+excessive_nesting = "allow"
+manual_inspect = "allow"
+useless_conversion = "allow"

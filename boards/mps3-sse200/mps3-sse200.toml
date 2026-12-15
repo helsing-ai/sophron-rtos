@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# Board family `mps3-sse200`: the Arm MPS3 boards with the SSE-200 subsystem, as QEMU emulates them,
+# in Secure state only. CPU0 of the SSE-200 has no floating-point unit, so the images are built for
+# the soft-float target thumbv8m.main-none-eabi. The task areas are the Secure aliases of the block
+# RAM and of the SRAM, and fit the smallest board of the family, mps3-an524.
+instruction_set = "thumbv8m"
+float_abi = "soft"
+region_rules = "pmsav8"
+task_regions = 8
+
+[task_code]
+base = 0x10040000
+size = 0x00040000
+
+[task_data]
+base = 0x30010000
+size = 0x00010000

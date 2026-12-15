@@ -1,0 +1,289 @@
+[DOCUMENT]
+TITLE: Sophron — Cells and Rings
+UID: SPH-CELLS
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-CELL
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Common rules
+
+[REQUIREMENT]
+UID: SPH-CELL-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CELL
+ALLOCATION: SW
+VERIFICATION: Review, Test
+TITLE: Plain types only
+STATEMENT: >>>
+A cell or a ring shall hold only a plain type, as the glossary defines it. The cell library shall
+refuse at compile time a type that does not declare that it is plain, or that declares a number of
+words different from the number of words of the cell or ring.
+<<<
+RATIONALE: >>>
+A reader can see the words of a value while the writer changes them. A total conversion from words
+means that a torn read gives a wrong value that the sequence check detects, never undefined
+behaviour. The conversion is safe Rust, so the cell library needs no `unsafe` code.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-032
+- TYPE: Parent
+  VALUE: SPH-STK-033
+
+[REQUIREMENT]
+UID: SPH-CELL-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CELL
+ALLOCATION: SW
+VERIFICATION: Review, Analysis
+TITLE: No kernel involvement and no lock
+STATEMENT: >>>
+A publish and a read shall make no system call, shall take no lock and shall disable no interrupt.
+Each memory access to shared cell or ring memory shall be an atomic access.
+<<<
+RATIONALE: >>>
+A reader that cannot block cannot cause priority inversion. Atomic accesses keep the concurrent
+access defined in the Rust memory model, so the model checker and the compiler agree on what the
+code does.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-032
+- TYPE: Parent
+  VALUE: SPH-STK-013
+
+[REQUIREMENT]
+UID: SPH-CELL-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CELL
+ALLOCATION: SW
+VERIFICATION: Inspection, Test
+TITLE: Writer handles come only from generated code
+STATEMENT: >>>
+Only the start code that the build tool generates for the writer task of a cell or ring shall
+create a writer handle for it. A restarted writer task shall get its writer handle from the same
+start code.
+<<<
+RATIONALE: >>>
+The single-writer property rests on the manifest, the generated handles and the memory protection
+unit, not on a run-time flag. A run-time flag would refuse the writer to a restarted task, whose
+previous instance can never release it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-032
+- TYPE: Parent
+  VALUE: SPH-STK-033
+
+[REQUIREMENT]
+UID: SPH-CELL-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CELL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Zero initial value
+STATEMENT: >>>
+A cell or ring shall be constructible at compile time, with each byte of its storage set to zero.
+<<<
+RATIONALE: >>>
+Compile-time construction places cells in static memory that the build tool allocates, with no
+start-up code to run before the first task.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-002
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Cells
+
+[REQUIREMENT]
+UID: SPH-CELL-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CELL
+ALLOCATION: SW
+VERIFICATION: Test, Analysis
+TITLE: Cell read returns a complete value or nothing
+STATEMENT: >>>
+A cell read shall return either a value that one publish wrote completely, together with the count
+of publishes up to that value, or no value. It shall return no value when no publish has
+completed, or when four attempts in sequence each overlapped a publish.
+<<<
+RATIONALE: >>>
+A bound on the attempts gives the read a bounded execution time whatever the writer does. A reader
+that gets no value treats the data as not fresh, which the stage must handle in any case. The count
+lets the reader detect a value that did not change.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-032
+
+[REQUIREMENT]
+UID: SPH-CELL-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CELL
+ALLOCATION: SW
+VERIFICATION: Test, Analysis
+TITLE: Cell publish
+STATEMENT: >>>
+A publish shall write the value and increment the publish count. It shall complete in a number of
+steps that depends only on the size of the type.
+<<<
+RATIONALE: >>>
+The writer is often the higher-priority stage. Its worst-case execution time must not depend on its
+readers.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-032
+
+[REQUIREMENT]
+UID: SPH-CELL-012
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CELL
+ALLOCATION: SW
+VERIFICATION: Test, Analysis
+TITLE: A publish that a writer did not complete is never read
+STATEMENT: >>>
+When a writer task stops during a publish and the kernel restarts it, a cell read shall not return
+the words of the publish that the writer did not complete. Until the restarted writer completes a
+publish, a cell read shall return no value. After that publish, a cell read shall return the value
+of that publish, with a count one more than the count of the last complete publish.
+<<<
+RATIONALE: >>>
+The kernel can stop a QM writer task at any instruction, also between the writes of one publish.
+The restart does not change a cell that the task writes, so the cell keeps the words of the
+incomplete publish. A reader that accepted these words would get a value that no publish wrote
+completely, with no indication of an error. A writer that stops outside a publish leaves a complete
+value, which the readers keep after the restart.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-032
+- TYPE: Parent
+  VALUE: SPH-CELL-010
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Rings
+
+[REQUIREMENT]
+UID: SPH-CELL-020
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: RING
+ALLOCATION: SW
+VERIFICATION: Test, Analysis
+TITLE: Ring push
+STATEMENT: >>>
+A ring shall hold a fixed number of slots, from 2 to 65536. A push shall write the value into the
+slot after the last pushed value, and shall overwrite the oldest value when the ring is full. A push
+shall complete in a number of steps that depends only on the size of the type.
+<<<
+RATIONALE: >>>
+A writer that never waits for its readers keeps its own timing independent of them (SPH-STK-033).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-033
+
+[REQUIREMENT]
+UID: SPH-CELL-021
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: RING
+ALLOCATION: SW
+VERIFICATION: Test, Analysis
+TITLE: Ring reader cursor
+STATEMENT: >>>
+Each reader shall hold its own cursor and its own count of lost values, in the memory of the reader.
+A read shall return the next value in push order that the writer has not overwritten. When the
+writer has overwritten values that the reader did not read, the read shall add their number to the
+count of lost values and continue from the oldest value that the ring still holds.
+<<<
+RATIONALE: >>>
+A cursor in the memory of the reader means that the ring memory is read-only for readers, so the MPU
+can stop a reader from changing what another reader sees.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-033
+- TYPE: Parent
+  VALUE: SPH-STK-010
+
+[REQUIREMENT]
+UID: SPH-CELL-022
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: RING
+ALLOCATION: SW
+VERIFICATION: Test, Analysis
+TITLE: Ring read is bounded
+STATEMENT: >>>
+A ring read shall return a value, or "empty" when no new value exists, or "retry" when four attempts
+in sequence each overlapped a push into the slot that it read. A read shall not return a value that
+two pushes wrote in part.
+<<<
+RATIONALE: >>>
+As for the cell read, the bound on attempts gives the read a bounded execution time.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-033
+
+[REQUIREMENT]
+UID: SPH-CELL-023
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: RING
+ALLOCATION: SW
+VERIFICATION: Test, Analysis
+TITLE: A push that a writer did not complete is never read
+STATEMENT: >>>
+When a writer task stops during a push and the kernel restarts it, a ring read shall not return the
+words of the push that the writer did not complete. Until the restarted writer completes a push, a
+read of the slot of that push shall return "retry". The first complete push of the restarted writer
+shall have the push number of the push that the writer did not complete.
+<<<
+RATIONALE: >>>
+The kernel can stop a QM writer task at any instruction, also between the writes of one push. The
+restart does not change a ring that the task writes, so the slot keeps the words of the incomplete
+push. A reader that accepted these words would get a value that no push wrote completely, with no
+indication of an error. A push number that the restarted writer used again shows the readers no gap
+and no false loss.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-033
+- TYPE: Parent
+  VALUE: SPH-CELL-022
+
+[[/SECTION]]

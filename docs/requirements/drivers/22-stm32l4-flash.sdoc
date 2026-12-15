@@ -1,0 +1,128 @@
+[DOCUMENT]
+TITLE: Sophron — STM32L4 flash driver
+UID: SPH-DRV-STM32L4-FLASH-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-DRV-STM32L4
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: STM32L4 flash
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-050
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Flash program and erase driver
+STATEMENT: >>>
+A driver crate shall erase one 2 KB page and program one aligned 64-bit double word at a time in
+the main flash of the STM32L4 family, shall check the error flags of FLASH_SR after each operation,
+and shall refuse an address outside the range of pages that its owner states. It shall refuse a
+range of pages that is empty or that does not end inside the flash of the part, whose number of
+pages its owner states, and a part with more than 256 pages. The driver shall
+reach the flash interface and the flash memory only through a trait, and shall report a program as
+failed when that trait does not take the write of a word.
+<<<
+RATIONALE: >>>
+RM0394 Rev 5, sections 3.3.6 and 3.3.7: the flash programs only aligned double words and erases by
+page. A double word that is not erased cannot be written again. A task that stores data in flash
+owns a range of pages, and the driver keeps each operation in that range, so that it cannot erase
+the code. The parts of RM0394 have 64 KB to 512 KB of flash, so 32 to 256 pages, and FLASH_CR.PNB
+has 8 bits (section 3.7.6). The chip layer knows the size of the part. The flash interface also holds the wait states of the whole chip, so a chip layer gives it
+only to a safety task (SPH-PORT-105). A peripheral handle of a task gives no access outside its
+region (SPH-PORT-041), so a handle that does not hold the whole range would drop a write with no
+error, and the program would report success with nothing written.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-030
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-051
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The flash operation follows the reference sequence
+STATEMENT: >>>
+Before each program or erase, the flash driver shall check that FLASH_SR.BSY is 0, clear each error
+flag of FLASH_SR, and unlock FLASH_CR with KEY1 0x45670123 then KEY2 0xCDEF89AB when FLASH_CR.LOCK
+is 1. After the operation it shall clear FLASH_CR.PG or FLASH_CR.PER and set FLASH_CR.LOCK.
+<<<
+RATIONALE: >>>
+RM0394, sections 3.3.5 to 3.3.7: an error flag of an earlier operation sets PGSERR and stops the next
+one; a write to FLASH_CR while BSY is 1 stalls the bus; a wrong key sequence locks FLASH_CR until the
+next reset and raises a hard fault. A locked FLASH_CR between operations keeps a stray write from
+starting one.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-050
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-052
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A flash operation that fails or does not end is reported
+STATEMENT: >>>
+The flash driver shall report an operation as failed when FLASH_SR.BSY does not clear within the
+maximum time of the operation, or when an error flag of FLASH_SR (PROGERR, SIZERR, PGAERR, PGSERR,
+MISERR, FASTERR, WRPERR) is set after it. It shall report a timeout only when BSY still reads 1 at a
+read of FLASH_SR that starts after the maximum time.
+<<<
+RATIONALE: >>>
+RM0394, section 3.7.5: BSY clears when the operation ends or fails, and the error flags give the
+cause. FLASH_SR.EOP sets only with EOPIE, so the driver does not use it. DS11453, table 53: a page
+erase takes at most 24.47 ms and a double word program at most 90.76 µs. The wait is bounded
+(SPH-PORT-039). A task of a higher priority can run between the read of BSY and the read of the
+clock, so a time check that follows the read of BSY can report a timeout for an operation that ended
+in the meantime. The caller then repeats a program that succeeded, and the repeat fails with
+PROGERR.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-039
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-050
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-053
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The flash data cache is reset after a page erase
+STATEMENT: >>>
+After a page erase, the flash driver shall reset the data cache of the flash interface, so that no
+read gives a value that the page held before the erase. When an erase ends with a timeout, the
+driver shall reset the data cache before its next read, program or erase that finds BSY at 0.
+<<<
+RATIONALE: >>>
+RM0394, section 3.3.5, "Programming and caches": an erase does not update the data cache, and the
+manual recommends a reset of the cache with FLASH_ACR.DCRST while FLASH_ACR.DCEN is 0. FLASH_ACR
+resets with DCEN set (section 3.7.1). A program updates the cache, so it needs no reset. An erase
+that times out can still end later, and the cache then holds the old content of the page.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-050
+
+[[/SECTION]]

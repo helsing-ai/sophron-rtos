@@ -1,0 +1,262 @@
+[DOCUMENT]
+TITLE: Sophron — ST B-U585I-IOT02A
+UID: BOARD-U5-IOT-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: BOARD-U5-IOT
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: B-U585I-IOT02A
+
+[REQUIREMENT]
+UID: BOARD-U5-IOT-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOARD-U5-IOT
+ALLOCATION: HW+SW
+VERIFICATION: Test, Inspection
+TITLE: Image placement on the B-U585I-IOT02A
+STATEMENT: >>>
+The board declaration of the ST B-U585I-IOT02A shall be the only board of the family `disco-u5`. It
+shall name the architecture layer `armv8m-hf` and the chip layer `stm32u5`, and shall give these
+areas:
+
+- the kernel code from 0x0C000000, with a size of 128 KiB;
+- the task code from 0x0C020000, with a size of 896 KiB;
+- the kernel data from 0x30000000, with a size of 64 KiB;
+- the task data from 0x30010000, with a size of 704 KiB.
+
+It shall state support level 2.
+<<<
+RATIONALE: >>>
+SECBOOTADD0 is 0x0C000000 with TZEN = 1, so the chip starts the image there. SRAM1 to SRAM3 are
+contiguous, and MPCBB1 to MPCBB3 hold each of their blocks (SPH-CHIP-U5-008). Bank 2 stays free.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+- TYPE: Parent
+  VALUE: SPH-PROC-040
+
+[REQUIREMENT]
+UID: BOARD-U5-IOT-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOARD-U5-IOT
+ALLOCATION: HW+SW
+VERIFICATION: Test, Inspection
+TITLE: The option bytes of the B-U585I-IOT02A
+STATEMENT: >>>
+The board shall have TZEN = 1, RDP level 0, SECBOOTADD0 = 0x0C000000, BOOT_LOCK = 0, the whole flash
+Secure through the secure watermarks of both banks, NSBOOTADD1 = 0x0BF90000, and the ECC of SRAM2 and
+SRAM3 off (SRAM2_ECC = 1, SRAM3_ECC = 1). The board declaration shall state these values in a
+comment.
+<<<
+RATIONALE: >>>
+The chip layer needs TZEN = 1 (SPH-CHIP-U5-001). BOOT_LOCK = 0 and NSBOOTADD1 at the RSS keep the
+regression to TZEN = 0 possible (AN5347, section 9.1.2). RDP level 0 keeps the debug port open for
+the bench. The SRAM ECC stays off until a product decides its option bytes: an ECC on SRAM2 and
+SRAM3 needs an option byte change, and erratum 2.2.23 of ES0499 applies to its error flags. With
+these values, the Secure alias of the flash registers reads FLASH_OPTR 0x9FEFF8AA,
+FLASH_SECBOOTADD0R 0x0C00007C, and FLASH_SECWM1R1 and FLASH_SECWM2R1 0xFFFFFF80.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-U5-001
+
+[REQUIREMENT]
+UID: BOARD-U5-IOT-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOARD-U5-IOT
+ALLOCATION: HW+SW
+VERIFICATION: Test, Inspection
+TITLE: No oscillator on the B-U585I-IOT02A
+STATEMENT: >>>
+The board declaration shall state no external oscillator.
+<<<
+RATIONALE: >>>
+X1 is not fitted (UM2839, section 7.3). The factory program runs from MSIS, not from the MCO of the
+debug probe. The chip layer runs from HSI16 (SPH-CHIP-U5-006), so the state of SB5 has no effect.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-075
+
+[REQUIREMENT]
+UID: BOARD-U5-IOT-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOARD-U5-IOT
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The console of the B-U585I-IOT02A
+STATEMENT: >>>
+The board declaration shall give USART1, with its registers at 0x50013800, a size of 1 KiB and
+interrupt 61, as the console port, with the pins TX PA9 and RX PA10, alternate function 7 and
+push-pull outputs.
+<<<
+RATIONALE: >>>
+USART1 on PA9 and PA10 is the virtual COM port of the debug probe (UM2839, section 7.7). The factory
+program uses the same pins.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-070
+- TYPE: Parent
+  VALUE: SPH-CHIP-U5-018
+
+[REQUIREMENT]
+UID: BOARD-U5-IOT-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOARD-U5-IOT
+ALLOCATION: HW+SW
+VERIFICATION: Test, Inspection
+TITLE: The bench controlled pin and the LEDs of the B-U585I-IOT02A
+STATEMENT: >>>
+The board declaration shall name PH6, the red LED LD6, as a controlled pin, with the level that
+turns LD6 off as its inactive level. It shall not give GPIOH as a peripheral that a task can own. It
+shall give GPIOE as a peripheral that a task can own, and its comment shall state that PE13 drives
+the blue LED LD2, which is on when PE13 is high.
+<<<
+RATIONALE: >>>
+A controlled pin on an LED shows the reset state and the safe state to the eye and to a register read
+(DEMO-U5-IOT-003). UM2839 Table 23 states that LD6 is on when PH6 is low, and section 7.10 states the
+other level. Table 23 is correct: with PH6 high, LD6 is off. The inactive level of PH6 is therefore
+high.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-054
+- TYPE: Parent
+  VALUE: DEMO-U5-IOT-003
+
+[REQUIREMENT]
+UID: BOARD-U5-IOT-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOARD-U5-IOT
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The user button of the B-U585I-IOT02A
+STATEMENT: >>>
+The board declaration shall give GPIOC as a peripheral that a task can own, and an interrupt line
+`button` on PC13 with both edges and interrupt 24. Its comment shall state that the blue button B3
+drives PC13.
+<<<
+RATIONALE: >>>
+UM2839 Table 23 connects B3 to PC13. EXTI13 has its own interrupt (RM0456, table 186). Erratum 2.2.1
+of ES0499 does not apply to the UFBGA package of the board.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+- TYPE: Parent
+  VALUE: SPH-PORT-029
+
+[REQUIREMENT]
+UID: BOARD-U5-IOT-007
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOARD-U5-IOT
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The debug port of the B-U585I-IOT02A
+STATEMENT: >>>
+A debug build of the board shall keep the SWD port open, and its safe state shall halt. The board
+declaration shall state, in a comment, the chip name `STM32U585AIIx` that `probe-rs` uses.
+<<<
+RATIONALE: >>>
+The on-board STLINK-V3E connects over SWD (UM2839, section 7.1.1). It writes the flash memory and
+reads the halted state for the bench (SPH-PORT-071).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-071
+- TYPE: Parent
+  VALUE: SPH-DBG-001
+
+[REQUIREMENT]
+UID: BOARD-U5-IOT-008
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOARD-U5-IOT
+ALLOCATION: HW+SW
+VERIFICATION: Test, Inspection
+TITLE: The sensor bus of the B-U585I-IOT02A
+STATEMENT: >>>
+The board declaration shall give I2C2 as a peripheral that a task can own, with its event interrupt
+57, SCL on PH4 and SDA on PH5, each with alternate function 4 and an open-drain output. Its comment
+shall state the error interrupt 58. It shall name these devices on I2C2, each with its 7-bit address:
+
+- `imu`, the ISM330DHCX, at 0x6B;
+- `magnetometer`, the IIS2MDC, at 0x1E;
+- `barometer`, the LPS22HH, at 0x5D;
+- `hygrometer`, the HTS221, at 0x5F.
+
+Its comments shall state the other devices on I2C2 and their addresses: the light sensor at 0x10, the
+STSAFE-A110 at 0x20, the VL53L5CX at 0x29, the TCPP03 at 0x34, the memory of the M24256-DRE EEPROM
+at 0x56 and its identification page at 0x5E.
+<<<
+RATIONALE: >>>
+UM2839 section 7.9 and the MB1551 schematic, sheets 9 and 12, connect these devices to I2C2 on PH4
+and PH5. Resistors R27 and R28 of 3.3 kOhm on sheet 3 pull the two lines up. I2C2_EV is interrupt 57
+and I2C2_ER is interrupt 58 (RM0456, table 186). A board peripheral holds one interrupt. The I2C
+driver enables neither interrupt, because it waits for each byte with a bounded read of the status,
+so the declaration gives the event interrupt. The comment lets a scan of the bus be checked against
+the board. The EEPROM answers at two addresses: DocID027418 section 3.5 gives the device type
+identifier 1010b for the memory and 1011b for the identification page, with the same chip enable
+bits. Sheet 12 gives its write address 0xAC, so E2 to E0 are 110b, and the identification page is at
+0x5E. A scan of I2C2 finds both addresses.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-028
+
+[REQUIREMENT]
+UID: BOARD-U5-IOT-009
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOARD-U5-IOT
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The data-ready lines of the B-U585I-IOT02A
+STATEMENT: >>>
+The board declaration shall give these interrupt lines, each on its rising edge:
+
+- `imu_ready` on PE11, INT1 of the ISM330DHCX, interrupt 22;
+- `magnetometer_ready` on PD10, INT/DRDY of the IIS2MDC, interrupt 21;
+- `barometer_ready` on PG2, INT_DRDY of the LPS22HH, interrupt 13.
+
+It shall not give GPIOD or GPIOG as a peripheral that a task can own.
+<<<
+RATIONALE: >>>
+The MB1551 schematic, sheet 12, connects these outputs to these pins. Each EXTI line from 0 to 15 has
+its own interrupt, at 11 plus the line (RM0456, table 186). Each output is active high at reset, so
+the rising edge is a new sample. The DRDY output of the HTS221 is not connected. A task that owned
+GPIOD or GPIOG could change the pin of a line of another task (SPH-BLD-027). PG2 is a VDDIO2 pin
+(SPH-CHIP-U5-027). UM2839 section 9 gives VDDIO2 on balls H12 and A6, and the MB1551 schematic,
+sheet 5, connects both to VDD_MCU.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-029
+
+[[/SECTION]]

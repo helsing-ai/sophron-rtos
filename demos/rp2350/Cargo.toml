@@ -1,0 +1,128 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-demo-rp2350"
+description = "Sophron demonstration system on the RP2350-PiZero (ARMv8-M, Secure state, core 0): the tasks of the QEMU demonstration and a console that a debugger reads over SWD"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[package.metadata.helsing]
+layer = "demonstration"
+profile = "baseline"
+support = 1
+
+[lints]
+workspace = true
+
+[features]
+# The supervisor faults at its start, so that the bench recipe sees the safe state of the target.
+safety-fault = []
+# The kernel of core 1 writes a word of the memory of core 0 at its start, so that the bench recipe
+# sees ACCESSCTRL refuse it (DEMO-RP2350-007).
+core1-write = []
+
+[dependencies]
+hs-sophron-arch-armv8m = { path = "../../crates/targets/arch/armv8m" }
+hs-sophron-chip-rp2350 = { path = "../../crates/targets/chip/rp2350" }
+hs-sophron-table = { path = "../../crates/kernel/table" }
+hs-sophron-cell = { path = "../../crates/kernel/cell" }
+embedded-io = { version = "0.7", default-features = false }
+hs-sophron-io = { path = "../../crates/lib/io" }
+hs-sophron-rtt = { path = "../../crates/lib/rtt" }
+hs-sophron-pl022-spi = { path = "../../crates/drivers/arm/pl022-spi", features = ["task"] }
+hs-sophron-sd = { path = "../../crates/lib/sd", features = ["spi-card"] }
+hs-sophron-block-device = { path = "../../crates/lib/block-device" }
+hs-sophron-rp2350-usb = { path = "../../crates/drivers/raspberrypi/rp2350-usb", features = ["task"] }
+hs-sophron-usbd-msc = { path = "../../crates/lib/usbd-msc" }
+usb-device = { path = "../../crates/lib/usb-device", package = "hs-sophron-usb-device" }
+embedded-hal = "1.0"
+hs-sophron-shim-core = { path = "../../crates/kernel/shim-core" }
+hs-sophron-supervisor = { path = "../../crates/kernel/supervisor" }
+hs-sophron-task = { path = "../../crates/kernel/task" }
+hs-sophron-task-rt = { path = "../../crates/kernel/task-rt" }
+
+[build-dependencies]
+hs-sophron-build = { path = "../../crates/tools/build" }
+
+[dev-dependencies]
+hs-sophron-build = { path = "../../crates/tools/build" }
+
+# One kernel binary for the board, which names its chip layer (SPH-PORT-024, SPH-BLD-034). The task
+# binaries share their source and their names with the QEMU demonstration, because the build tool
+# names a task by the file name of its executable.
+[[bin]]
+name = "kernel-rp2350-pizero"
+path = "src/kernel.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "kernel-rp2350-pizero-core1"
+path = "src/kernel_core1.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "supervisor"
+path = "../qemu/src/supervisor.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "console"
+path = "src/console.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "hello"
+path = "../qemu/src/hello.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "faults"
+path = "../qemu/src/faults.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "card"
+path = "src/card.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "usb"
+path = "src/usb.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "server"
+path = "src/server.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "warden"
+path = "src/warden.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "compute"
+path = "src/compute.rs"
+test = false
+bench = false
+doc = false

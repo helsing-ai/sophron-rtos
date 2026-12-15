@@ -1,0 +1,305 @@
+[DOCUMENT]
+TITLE: Sophron — STM32L4 USART driver
+UID: SPH-DRV-STM32L4-USART-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-DRV-STM32L4
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: STM32L4 USART
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-030
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: USART driver
+STATEMENT: >>>
+A driver crate shall receive a byte stream on the USART of the STM32L4 family, with 8 data bits, no
+parity, one stop bit and oversampling by 16, through a DMA channel in circular mode. It shall report
+the framing errors, the noise errors and the overruns of the receiver to its owner, and shall
+recover from each with no loss of later bytes. It shall send short commands with a bounded blocking
+write. The kernel clock, the baud rate, the base address of the USART, the DMA channel and its
+request selection shall be parameters, and the driver shall reach the registers and the buffer only
+through traits.
+<<<
+RATIONALE: >>>
+A sensor with a serial link, for example a range finder at 460 800 Bd, sends a continuous stream.
+The USART of the STM32L4 has no receive FIFO (RM0394 Rev 5, section 39.4, table 213), so an overrun
+is a real case. The driver serves each USART of the family at each base address (SPH-PORT-030). A
+serial sensor is not part of a safety function of the RTOS, so the driver is a QM crate.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-030
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-031
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: USART reception goes through a DMA channel in circular mode
+STATEMENT: >>>
+The USART driver shall move each received byte from USART_RDR to a circular buffer of N bytes with a
+DMA channel in circular mode. At each drain it shall give the owner the bytes that the channel wrote
+after the last byte that the owner took, in the order of reception. Before it gives the buffer back
+to its owner, the driver shall stop the DMA channel and the USART.
+<<<
+RATIONALE: >>>
+USART_RDR is one buffer between the bus and the shift register (RM0394, section 39.5.3), and RXNE
+must be cleared before the end of the next character. At 460 800 Bd one character of 10 bits takes
+21.7 µs, so a task poll of 1 ms reads at most one byte in 46. A Sophron task takes an interrupt as a
+notification and unmasks it with a system call, so one interrupt for each byte costs two kernel
+entries, which take more time than one character. With USART_CR3.DMAR = 1 the DMA moves each byte at
+RXNE with no processor time (section 39.5.15). In circular mode the channel reloads DMA_CNDTRx after
+the last transfer and goes on (section 11.4.5). The task that owns the USART owns the DMA engine
+whole (SPH-PORT-045). A channel that still runs after the owner takes the buffer back writes data
+that the owner then uses for another purpose.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-030
+- TYPE: Parent
+  VALUE: SPH-PORT-045
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-032
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The USART configuration keeps the error reports and the DMA
+STATEMENT: >>>
+The USART driver shall configure the USART with the three-sample majority vote (USART_CR3.ONEBIT
+= 0), DMA reception (USART_CR3.DMAR = 1), no DMA stop on a reception error (USART_CR3.DDRE = 0),
+overrun detection on (USART_CR3.OVRDIS = 0), the transmitter and the receiver on, and each other bit
+of USART_CR1, USART_CR2 and USART_CR3 at 0.
+<<<
+RATIONALE: >>>
+RM0394, section 39.8.3: with ONEBIT = 1 the noise flag is off. With DDRE = 0 a byte with a framing,
+noise or parity error is not given to the DMA, and the next correct bytes are; with DDRE = 1 the DMA
+stops until software clears the flag, which loses each byte until the next drain. With OVRDIS = 1 a
+new byte overwrites USART_RDR and no overrun is reported. The bits at 0 keep auto baud rate
+detection, the receiver timeout and RTS off, which ES0318 Rev 11, sections 2.17.4, 2.17.2 and 2.17.1
+concern. ES0318, section 2.17.5 does not apply with ONEBIT = 0.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-030
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-033
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The USART DMA channel configuration
+STATEMENT: >>>
+The USART driver shall configure its DMA channel to read 8 bits from the address of USART_RDR and
+write 8 bits to the buffer, with memory increment, no peripheral increment, circular mode, the
+priority level very high, no channel interrupt, a count of N, and the request selection that the
+owner gives in DMA_CSELR.
+<<<
+RATIONALE: >>>
+RM0394, sections 11.4.5, 11.6.3, 11.6.4 and 11.6.7. The channel serves one byte for each RXNE
+(section 39.5.15), so the transfer width is one byte. The very high priority lets the arbiter
+serve the request before a channel of a lower level (section 11.4.4). The request of USART1_RX is
+selection 0010 on DMA1 channel 5 and on DMA2 channel 7 (tables 45 and 46). The owner polls, so the
+driver needs no interrupt of the channel.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-030
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-034
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A USART configuration is checked before the first register write
+STATEMENT: >>>
+The USART driver shall refuse, before its first register write, a configuration whose baud rate
+error is above 1 %, whose USARTDIV is below 16 or above 65 535, whose DMA channel is outside 1 to 7,
+whose request selection is above 15, or whose buffer holds fewer than 2 bytes or more than 65 535
+bytes.
+<<<
+RATIONALE: >>>
+RM0394, section 39.5.4: USARTDIV is at least 16, and USART_BRR holds 16 bits. Section 39.5.5,
+table 217: the receiver tolerates a total deviation of 3.33 % with 8 data bits, oversampling by
+16, ONEBIT = 0 and the low four bits of USART_BRR not 0. An error of at most 1 % leaves 2.33 % for
+the clock of the transmitter and the line. A kernel clock of 80 MHz gives USARTDIV = 174 for
+460 800 Bd, an error of -0.22 %. Each DMA controller has 7 channels (section 11.3.1), a selection
+field has 4 bits (section 11.6.7), and DMA_CNDTRx holds 16 bits (section 11.6.4). The late drain of
+SPH-DRV-STM32L4-036 needs N of 2 or more.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-030
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-035
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The USART reception errors are counted and cleared
+STATEMENT: >>>
+At each drain, the USART driver shall read FE, NF and ORE in USART_ISR, clear each flag that is
+set through USART_ICR, add one to the count of that flag, and keep the DMA channel and the receiver
+running.
+<<<
+RATIONALE: >>>
+RM0394, sections 39.8.8 and 39.8.9: each flag stays set until software writes its clear bit. With
+DDRE = 0, a byte with FE or NF does not reach the buffer, and the next correct bytes do (section
+39.8.3). ORE means that at least one byte was lost (section 39.5.3). A drain sees a flag, not the
+number of events, so two errors between two drains count as one. A checksum of the protocol above
+finds a missing byte, and also a byte that a glitch in the stop bit corrupts with no flag (ES0318,
+section 2.17.3).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-030
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-036
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A late USART drain is counted
+STATEMENT: >>>
+The USART driver shall add one to the count of late drains when the time from the start, or from
+the last drain after which no received byte stayed in the buffer, to the current drain is longer
+than the time of N - 2 characters at the configured baud rate.
+<<<
+RATIONALE: >>>
+DMA_CNDTRx gives the position of the channel modulo N (RM0394, section 11.6.4), so N new bytes
+look like no new byte, and more than N - 1 overwrite bytes that the owner did not take. In the time
+of N - 2 characters, at most N - 1 characters end, one of which started before the interval. A
+late drain is a possible loss, not a certain one. The owner states the time of each drain.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-031
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-037
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A USART transmit wait is bounded
+STATEMENT: >>>
+The USART driver shall wait for USART_ISR.TXE before it writes each byte to USART_TDR, and shall end
+the write with a timeout after 20 × USARTDIV × R reads of USART_ISR for one byte, where R is the
+processor clock that the owner states divided by the kernel clock of the USART, rounded up, and at
+least 1.
+<<<
+RATIONALE: >>>
+RM0394, section 39.5.2: TXE shows that USART_TDR can take the next byte, and USART_TDR is written
+only when TXE = 1 (section 39.8.11). One character of 10 bits takes 10 × USARTDIV periods of the
+kernel clock, which is 10 × USARTDIV × R processor cycles. One read of USART_ISR takes at least one
+processor cycle, so 20 × USARTDIV × R reads cover one character with a margin of two. A kernel
+clock from HSI16 or LSE under a fast processor clock gives an R of 5 or more, and a bound with no R
+would end a write on a transmitter that works. A wait longer than the bound is a fault of the
+transmitter, and the write ends (SPH-PORT-039).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-039
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-030
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-038
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A USART write is short
+STATEMENT: >>>
+The USART driver shall refuse a write of more than 16 bytes before its first register write.
+<<<
+RATIONALE: >>>
+A write blocks its caller. With SPH-DRV-STM32L4-037, a write of 16 bytes at a USARTDIV of 174 and
+an R of 1 that the transmitter never takes ends after 16 × 20 × 174 = 55 680 reads of USART_ISR. The commands of a
+serial sensor are short.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-030
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-039
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The USART configuration can be read back
+STATEMENT: >>>
+The USART driver shall give, on request of its owner, whether each of USART_CR1, USART_CR2,
+USART_CR3, USART_BRR, DMA_CCRx, DMA_CPARx, DMA_CMARx and the selection field of its channel in
+DMA_CSELR equals the value that the driver wrote, and shall write no register for it.
+<<<
+RATIONALE: >>>
+A register that a fault changes stops the reception with no error flag. The DMA controller clears
+DMA_CCRx.EN on a transfer error (RM0394, section 11.4.7), which the read-back of DMA_CCRx shows.
+The owner decides what a changed register means.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-030
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-040
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A USART DMA position outside the buffer gives no byte
+STATEMENT: >>>
+When DMA_CNDTRx reads above N, the USART driver shall give no byte at that drain, keep the position
+of the last byte that the owner took, and add one to the count of position faults.
+<<<
+RATIONALE: >>>
+In circular mode DMA_CNDTRx counts down from N and reloads N (RM0394, section 11.6.4), so a value
+above N is a fault of the register or of the read. A position from it would give bytes that the
+channel did not write.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-031
+
+[[/SECTION]]

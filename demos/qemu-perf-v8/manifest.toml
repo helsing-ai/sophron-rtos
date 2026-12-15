@@ -1,0 +1,694 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# The scenario system of DEMO-QEMU-006 on the QEMU MPS3 machine mps3-an524, in Secure state. It drives each
+# kernel path of SPH-PERF-001 with the largest input that the kernel permits on the machine, for
+# `just perf-qemu`. The tasks are in demos/qemu-perf/src; the file of each task states its part.
+#
+# - 32 tasks, the most that the kernel permits.
+# - The interrupt records: each line of the machine that the kernel does not use for its alarm, up
+#   to 32. The last record is the transmit interrupt of UART0, which `waiter` owns and `uart` raises.
+# - The supervisor, `server`, `waiter`, `uart`, `poked`, `poker` and `blocks` each hold 8 regions,
+#   the region limit of the family.
+# - Each task other than the supervisor and `server` sends requests of 128 bytes to `server`, so
+#   each of them waits for it when it faults or restarts.
+# - `server` holds the largest data region and the only shared writable region, a block buffer,
+#   and owns interrupt records, so its restart sets the most memory to zero.
+# - Each task arms its timer for the start of the next round, so the timers expire at one time.
+supervisor = "supervisor"
+fault_bit = 31
+family = "mps3-sse200"
+boards = ["qemu-an524"]
+
+[image]
+name = "demo-qemu-perf-v8"
+version = "0.1.0"
+revision = "0000000000000000000000000000000000000000"
+security_version = 0
+
+[[task]]
+name = "supervisor"
+entry = "crate::image::Supervisor"
+band = "safety"
+priority = 0
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1536
+data_bytes = 512
+code_bytes = 8192
+posts_to = ["poked"]
+grants = ["fault_report", "task_state"]
+
+[[task]]
+name = "server"
+entry = "crate::image::Server"
+band = "qm"
+restart_times = 0
+priority = 1
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 2048
+data_bytes = 6144
+code_bytes = 8192
+
+[[task]]
+name = "waiter"
+entry = "crate::image::Waiter"
+band = "qm"
+restart_times = 0
+priority = 2
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1024
+data_bytes = 0
+code_bytes = 8192
+sends_to = ["server"]
+
+[[task]]
+name = "uart"
+entry = "crate::image::Uart"
+band = "qm"
+restart_times = 0
+priority = 3
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1024
+data_bytes = 0
+code_bytes = 8192
+sends_to = ["server"]
+
+[[task]]
+name = "poked"
+entry = "crate::image::Client<PokedHandles, PokedPeripherals>"
+band = "qm"
+restart_times = 0
+priority = 4
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1024
+data_bytes = 0
+code_bytes = 8192
+sends_to = ["server"]
+
+[[task]]
+name = "poker"
+entry = "crate::image::Client<PokerHandles, PokerPeripherals>"
+band = "qm"
+restart_times = 0
+priority = 5
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1024
+data_bytes = 0
+code_bytes = 8192
+sends_to = ["server"]
+posts_to = ["poked"]
+
+[[task]]
+name = "blocks"
+entry = "crate::image::Client<BlocksHandles, BlocksPeripherals>"
+band = "qm"
+restart_times = 0
+priority = 6
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1024
+data_bytes = 0
+code_bytes = 8192
+sends_to = ["server"]
+
+[[task]]
+name = "filler07"
+entry = "crate::image::Client<Filler07Handles, Filler07Peripherals>"
+band = "qm"
+restart_times = 0
+priority = 7
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1024
+data_bytes = 0
+code_bytes = 8192
+sends_to = ["server"]
+
+[[task]]
+name = "filler08"
+entry = "crate::image::Client<Filler08Handles, Filler08Peripherals>"
+band = "qm"
+restart_times = 0
+priority = 8
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1024
+data_bytes = 0
+code_bytes = 8192
+sends_to = ["server"]
+
+[[task]]
+name = "filler09"
+entry = "crate::image::Client<Filler09Handles, Filler09Peripherals>"
+band = "qm"
+restart_times = 0
+priority = 9
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1024
+data_bytes = 0
+code_bytes = 8192
+sends_to = ["server"]
+
+[[task]]
+name = "filler10"
+entry = "crate::image::Client<Filler10Handles, Filler10Peripherals>"
+band = "qm"
+restart_times = 0
+priority = 10
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1024
+data_bytes = 0
+code_bytes = 8192
+sends_to = ["server"]
+
+[[task]]
+name = "filler11"
+entry = "crate::image::Client<Filler11Handles, Filler11Peripherals>"
+band = "qm"
+restart_times = 0
+priority = 11
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1024
+data_bytes = 0
+code_bytes = 8192
+sends_to = ["server"]
+
+[[task]]
+name = "filler12"
+entry = "crate::image::Client<Filler12Handles, Filler12Peripherals>"
+band = "qm"
+restart_times = 0
+priority = 12
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1024
+data_bytes = 0
+code_bytes = 8192
+sends_to = ["server"]
+
+[[task]]
+name = "filler13"
+entry = "crate::image::Client<Filler13Handles, Filler13Peripherals>"
+band = "qm"
+restart_times = 0
+priority = 13
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1024
+data_bytes = 0
+code_bytes = 8192
+sends_to = ["server"]
+
+[[task]]
+name = "filler14"
+entry = "crate::image::Client<Filler14Handles, Filler14Peripherals>"
+band = "qm"
+restart_times = 0
+priority = 14
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1024
+data_bytes = 0
+code_bytes = 8192
+sends_to = ["server"]
+
+[[task]]
+name = "filler15"
+entry = "crate::image::Client<Filler15Handles, Filler15Peripherals>"
+band = "qm"
+restart_times = 0
+priority = 15
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1024
+data_bytes = 0
+code_bytes = 8192
+sends_to = ["server"]
+
+[[task]]
+name = "filler16"
+entry = "crate::image::Client<Filler16Handles, Filler16Peripherals>"
+band = "qm"
+restart_times = 0
+priority = 16
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1024
+data_bytes = 0
+code_bytes = 8192
+sends_to = ["server"]
+
+[[task]]
+name = "filler17"
+entry = "crate::image::Client<Filler17Handles, Filler17Peripherals>"
+band = "qm"
+restart_times = 0
+priority = 17
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1024
+data_bytes = 0
+code_bytes = 8192
+sends_to = ["server"]
+
+[[task]]
+name = "filler18"
+entry = "crate::image::Client<Filler18Handles, Filler18Peripherals>"
+band = "qm"
+restart_times = 0
+priority = 18
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1024
+data_bytes = 0
+code_bytes = 8192
+sends_to = ["server"]
+
+[[task]]
+name = "filler19"
+entry = "crate::image::Client<Filler19Handles, Filler19Peripherals>"
+band = "qm"
+restart_times = 0
+priority = 19
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1024
+data_bytes = 0
+code_bytes = 8192
+sends_to = ["server"]
+
+[[task]]
+name = "filler20"
+entry = "crate::image::Client<Filler20Handles, Filler20Peripherals>"
+band = "qm"
+restart_times = 0
+priority = 20
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1024
+data_bytes = 0
+code_bytes = 8192
+sends_to = ["server"]
+
+[[task]]
+name = "filler21"
+entry = "crate::image::Client<Filler21Handles, Filler21Peripherals>"
+band = "qm"
+restart_times = 0
+priority = 21
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1024
+data_bytes = 0
+code_bytes = 8192
+sends_to = ["server"]
+
+[[task]]
+name = "filler22"
+entry = "crate::image::Client<Filler22Handles, Filler22Peripherals>"
+band = "qm"
+restart_times = 0
+priority = 22
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1024
+data_bytes = 0
+code_bytes = 8192
+sends_to = ["server"]
+
+[[task]]
+name = "filler23"
+entry = "crate::image::Client<Filler23Handles, Filler23Peripherals>"
+band = "qm"
+restart_times = 0
+priority = 23
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1024
+data_bytes = 0
+code_bytes = 8192
+sends_to = ["server"]
+
+[[task]]
+name = "filler24"
+entry = "crate::image::Client<Filler24Handles, Filler24Peripherals>"
+band = "qm"
+restart_times = 0
+priority = 24
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1024
+data_bytes = 0
+code_bytes = 8192
+sends_to = ["server"]
+
+[[task]]
+name = "filler25"
+entry = "crate::image::Client<Filler25Handles, Filler25Peripherals>"
+band = "qm"
+restart_times = 0
+priority = 25
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1024
+data_bytes = 0
+code_bytes = 8192
+sends_to = ["server"]
+
+[[task]]
+name = "filler26"
+entry = "crate::image::Client<Filler26Handles, Filler26Peripherals>"
+band = "qm"
+restart_times = 0
+priority = 26
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1024
+data_bytes = 0
+code_bytes = 8192
+sends_to = ["server"]
+
+[[task]]
+name = "filler27"
+entry = "crate::image::Client<Filler27Handles, Filler27Peripherals>"
+band = "qm"
+restart_times = 0
+priority = 27
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1024
+data_bytes = 0
+code_bytes = 8192
+sends_to = ["server"]
+
+[[task]]
+name = "filler28"
+entry = "crate::image::Client<Filler28Handles, Filler28Peripherals>"
+band = "qm"
+restart_times = 0
+priority = 28
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1024
+data_bytes = 0
+code_bytes = 8192
+sends_to = ["server"]
+
+[[task]]
+name = "filler29"
+entry = "crate::image::Client<Filler29Handles, Filler29Peripherals>"
+band = "qm"
+restart_times = 0
+priority = 29
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1024
+data_bytes = 0
+code_bytes = 8192
+sends_to = ["server"]
+
+[[task]]
+name = "filler30"
+entry = "crate::image::Client<Filler30Handles, Filler30Peripherals>"
+band = "qm"
+restart_times = 0
+priority = 30
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1024
+data_bytes = 0
+code_bytes = 8192
+sends_to = ["server"]
+
+[[task]]
+name = "filler31"
+entry = "crate::image::Client<Filler31Handles, Filler31Peripherals>"
+band = "qm"
+restart_times = 0
+priority = 31
+budget_us = 50000
+period_us = 2000000
+period_budget_us = 2000000
+stack_bytes = 1024
+data_bytes = 0
+code_bytes = 8192
+sends_to = ["server"]
+
+[[cell]]
+name = "phase"
+value_type = "u32"
+words = 1
+writer = "supervisor"
+readers = ["server", "uart", "blocks", "waiter", "poked", "poker"]
+
+[[cell]]
+name = "pad2"
+value_type = "u32"
+words = 1
+writer = "supervisor"
+readers = ["server", "uart", "blocks", "waiter", "poked", "poker"]
+
+[[cell]]
+name = "pad3"
+value_type = "u32"
+words = 1
+writer = "supervisor"
+readers = ["server", "uart", "blocks", "waiter", "poked", "poker"]
+
+[[cell]]
+name = "pad4"
+value_type = "u32"
+words = 1
+writer = "supervisor"
+readers = ["server", "uart", "blocks", "waiter", "poked", "poker"]
+
+[[cell]]
+name = "pad5"
+value_type = "u32"
+words = 1
+writer = "supervisor"
+readers = ["server", "uart", "blocks", "waiter", "poked", "poker"]
+
+[[cell]]
+name = "pad6"
+value_type = "u32"
+words = 1
+writer = "supervisor"
+readers = ["waiter", "poked", "poker"]
+
+[[peripheral]]
+name = "uart0"
+owner = "uart"
+
+[[block_client]]
+driver = "server"
+client = "blocks"
+first_block = 0
+blocks = 4
+
+[[block_buffer]]
+name = "block_buffer"
+driver = "server"
+client = "blocks"
+blocks = 4
+
+# No owner unmasks a record other than the last, so no other line is ever enabled.
+[[irq]]
+irq = 64
+owner = "filler07"
+bit = 1
+
+[[irq]]
+irq = 65
+owner = "filler08"
+bit = 1
+
+[[irq]]
+irq = 66
+owner = "filler09"
+bit = 1
+
+[[irq]]
+irq = 67
+owner = "filler10"
+bit = 1
+
+[[irq]]
+irq = 68
+owner = "filler11"
+bit = 1
+
+[[irq]]
+irq = 69
+owner = "filler12"
+bit = 1
+
+[[irq]]
+irq = 70
+owner = "filler13"
+bit = 1
+
+[[irq]]
+irq = 71
+owner = "filler14"
+bit = 1
+
+[[irq]]
+irq = 72
+owner = "filler15"
+bit = 1
+
+[[irq]]
+irq = 73
+owner = "filler16"
+bit = 1
+
+[[irq]]
+irq = 74
+owner = "filler17"
+bit = 1
+
+[[irq]]
+irq = 75
+owner = "filler18"
+bit = 1
+
+[[irq]]
+irq = 76
+owner = "filler19"
+bit = 1
+
+[[irq]]
+irq = 77
+owner = "filler20"
+bit = 1
+
+[[irq]]
+irq = 78
+owner = "filler21"
+bit = 1
+
+[[irq]]
+irq = 79
+owner = "filler22"
+bit = 1
+
+[[irq]]
+irq = 80
+owner = "filler23"
+bit = 1
+
+[[irq]]
+irq = 81
+owner = "filler24"
+bit = 1
+
+[[irq]]
+irq = 82
+owner = "filler25"
+bit = 1
+
+[[irq]]
+irq = 83
+owner = "filler26"
+bit = 1
+
+[[irq]]
+irq = 84
+owner = "filler27"
+bit = 1
+
+[[irq]]
+irq = 85
+owner = "filler28"
+bit = 1
+
+[[irq]]
+irq = 86
+owner = "filler29"
+bit = 1
+
+[[irq]]
+irq = 87
+owner = "filler30"
+bit = 1
+
+[[irq]]
+irq = 88
+owner = "filler31"
+bit = 1
+
+[[irq]]
+irq = 89
+owner = "server"
+bit = 1
+
+[[irq]]
+irq = 90
+owner = "server"
+bit = 2
+
+[[irq]]
+irq = 91
+owner = "server"
+bit = 3
+
+[[irq]]
+irq = 92
+owner = "server"
+bit = 4
+
+[[irq]]
+irq = 93
+owner = "server"
+bit = 5
+
+[[irq]]
+irq = 94
+owner = "server"
+bit = 6
+
+# The transmit interrupt of UART0: the last record.
+[[irq]]
+irq = 33
+owner = "waiter"
+bit = 1

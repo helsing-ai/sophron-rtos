@@ -1,0 +1,131 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# The NXP FRDM-A-S32K358: an S32K358 with 8 MiB of program flash, 128 KiB of data flash, 768 KiB of
+# SRAM and a 16 MHz crystal (BOARD-FRDM-S32K3-001, BOARD-FRDM-S32K3-002). The boot ROM reads the image
+# header at the base of the program flash, so the boot block is first (SPH-BLD-040). The kernel data
+# and the stack of the reset handler are in the DTCM, which the memory preparation of the chip layer
+# writes with 32-bit writes before the first stack use (SPH-CHIP-S32K3-023). The ITCM of CM7_0 holds no
+# code or data of the image; the memory preparation writes it with 64-bit writes
+# (SPH-CHIP-S32K3-030). The reset handler writes each word of the SRAM with 64-bit writes before a
+# task uses it (SPH-CHIP-S32K3-003).
+family = "frdm-s32k3"
+architecture = "armv7m-hf"
+chip = "s32k3"
+# The support level of the board (SPH-PROC-040).
+support = 2
+mpu_regions = 16
+boot_block_first = true
+# The chip layer confines each bus master to its DMA buffers with the XRDC (SPH-BLD-046,
+# SPH-CHIP-S32K3-012).
+dma_isolation = true
+
+# The 16 MHz crystal of the board (BOARD-FRDM-S32K3-002, SPH-PORT-075).
+[oscillator]
+frequency_hz = 16000000
+mode = "crystal"
+
+[[memory]]
+name = "program-flash"
+base = 0x00400000
+size = 0x007D4000
+
+[[memory]]
+name = "itcm"
+base = 0x00000000
+size = 0x00010000
+
+[[memory]]
+name = "dtcm"
+base = 0x20000000
+size = 0x00020000
+
+[[memory]]
+name = "sram"
+base = 0x20400000
+size = 0x000C0000
+
+[kernel_code]
+base = 0x00400000
+size = 0x00040000
+
+[kernel_data]
+base = 0x20000000
+size = 0x00020000
+
+# LPUART6: RX on PTA15, TX on PTA16, to the serial port of the on-board debug probe
+# (BOARD-FRDM-S32K3-002). The demonstration does not use it: its console is an RTT up-buffer, which
+# the debug port reads with no other instrument (DEMO-S32K3-006).
+[[peripheral]]
+name = "lpuart6"
+base = 0x40340000
+size = 0x4000
+irq = 147
+
+# The GMAC with its own DMA (BOARD-FRDM-S32K3-006). An access above 8 KiB of its block gives a
+# transfer error. Interrupt 224 is its common interrupt. The PHY is a KSZ8091RNDIA at MDIO address 0
+# in RMII 50 MHz clock mode; a 50 MHz source of the board drives PTC19 (BOARD-FRDM-S32K3-007). The
+# chip layer holds the RMII pins. The link is 100BASE-TX full duplex (BOARD-FRDM-S32K3-008).
+[[peripheral]]
+name = "eth"
+base = 0x40484000
+size = 0x2000
+irq = 224
+bus_master = "own"
+link_speed_mbps = 100
+link_duplex = "full"
+
+# EOUT0 (FCCU_ERR0) on PTE15 and EOUT1 (FCCU_ERR1) on PTE16, to the FCCU1 and FCCU2 inputs of the
+# FS26 system basis chip (BOARD-FRDM-S32K3-009, SPH-CHIP-S32K3-050).
+[[fault_pin]]
+signal = "eout0"
+port = "pte"
+pin = 15
+
+[[fault_pin]]
+signal = "eout1"
+port = "pte"
+pin = 16
+
+# The RGB LEDs userled_0 (D16: PTG29, PTG30, PTG31) and userled_1 (D22: PTF21, PTF22, PTF23), each
+# low from reset and in the safe state (BOARD-FRDM-S32K3-003).
+[[controlled_pin]]
+name = "userled_0_red"
+port = "ptg"
+pin = 29
+level = "low"
+pull = "none"
+
+[[controlled_pin]]
+name = "userled_0_green"
+port = "ptg"
+pin = 30
+level = "low"
+pull = "none"
+
+[[controlled_pin]]
+name = "userled_0_blue"
+port = "ptg"
+pin = 31
+level = "low"
+pull = "none"
+
+[[controlled_pin]]
+name = "userled_1_red"
+port = "ptf"
+pin = 21
+level = "low"
+pull = "none"
+
+[[controlled_pin]]
+name = "userled_1_green"
+port = "ptf"
+pin = 22
+level = "low"
+pull = "none"
+
+[[controlled_pin]]
+name = "userled_1_blue"
+port = "ptf"
+pin = 23
+level = "low"
+pull = "none"

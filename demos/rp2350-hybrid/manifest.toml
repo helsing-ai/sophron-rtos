@@ -1,0 +1,234 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# The compound USB device of two cores on the RP2350-PiZero, with core 1 on its RISC-V core
+# (DEMO-RP2350-009). The tasks are those of DEMO-RP2350-008; the family runs core 1 on RISC-V.
+#
+# Core 0 owns the hardware: the card task serves the TF card, and the usb task owns the USB
+# controller and presents one compound device with a mass storage function and a serial port. The
+# server task checks and carries out the commands of core 1, and writes the log records of core 0.
+# Core 1 owns no hardware: the shell task edits and parses the lines of the host, and the logfmt
+# task formats the log records as text. The cores share rings in SRAM8 and ring each other through
+# the doorbell sources.
+supervisor = "supervisor"
+fault_bit = 31
+family = "rp2350-hybrid"
+boards = ["rp2350-pizero"]
+
+[image]
+name = "demo-rp2350-hybrid"
+version = "0.1.0"
+revision = "0000000000000000000000000000000000000000"
+security_version = 0
+
+[[core]]
+index = 1
+supervisor = "warden"
+
+# The supervisor of core 0. It also restarts a QM task on the request of the server, after its own
+# check that the task is a QM task.
+[[task]]
+name = "supervisor"
+entry = "crate::image::Supervisor"
+band = "safety"
+priority = 0
+budget_us = 50000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 8192
+data_bytes = 1024
+
+[[task]]
+name = "console"
+entry = "crate::image::Console"
+band = "qm"
+restart_times = 3
+restart_within_s = 10
+priority = 1
+budget_us = 50000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 2048
+data_bytes = 4096
+
+# The command server: it checks each command record of core 1 (SPH-LIB-CMD-002), carries out an
+# accepted one, and replies. Its work for a command is small and bounded, so it runs above the card
+# and usb tasks: a read of the drive uses most of their budgets and would hold back each command. It reads the state of a task with the task state query, and asks the
+# supervisor for a restart.
+[[task]]
+name = "server"
+entry = "crate::image::Server"
+band = "qm"
+restart_times = 3
+restart_within_s = 10
+priority = 2
+budget_us = 20000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 4096
+data_bytes = 1024
+sends_to = ["supervisor", "console"]
+grants = ["task_state"]
+
+[[task]]
+name = "card"
+entry = "crate::image::Card"
+band = "qm"
+restart_times = 1
+restart_within = "forever"
+priority = 3
+budget_us = 100000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 6144
+data_bytes = 4096
+code_bytes = 32768
+sends_to = ["console"]
+
+[[task]]
+name = "usb"
+entry = "crate::image::Usb"
+band = "qm"
+restart_times = 3
+restart_within_s = 10
+priority = 4
+budget_us = 50000
+period_us = 100000
+period_budget_us = 80000
+stack_bytes = 16384
+data_bytes = 4096
+code_bytes = 65536
+sends_to = ["console", "card"]
+
+[[task]]
+name = "warden"
+entry = "crate::image::Warden"
+band = "safety"
+core = 1
+priority = 0
+budget_us = 50000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 4096
+data_bytes = 1024
+
+[[task]]
+name = "shell"
+entry = "crate::image::Shell"
+band = "qm"
+core = 1
+restart_times = 4
+restart_within_s = 10
+priority = 1
+budget_us = 20000
+period_us = 100000
+period_budget_us = 100000
+stack_bytes = 4096
+data_bytes = 1024
+
+[[task]]
+name = "logfmt"
+entry = "crate::image::Logfmt"
+band = "qm"
+core = 1
+restart_times = 4
+restart_within_s = 10
+priority = 2
+budget_us = 20000
+period_us = 100000
+period_budget_us = 100000
+stack_bytes = 2048
+data_bytes = 1024
+
+[[block_client]]
+driver = "card"
+client = "usb"
+first_block = 0
+blocks = 4294967295
+
+[[block_buffer]]
+name = "usb_blocks"
+driver = "card"
+client = "usb"
+blocks = 8
+
+# The bytes of the host for the shell: a chunk is a byte count and up to 12 bytes.
+[[cell]]
+name = "host_in"
+value_type = "[u32; 4]"
+words = 4
+slots = 16
+writer = "usb"
+readers = ["shell"]
+
+# The output of the shell: each record is a kind and four words. Kind 1 is a chunk of text for the
+# host, which the usb task reads; kind 2 is a command record (SPH-LIB-CMD-001), which the server reads.
+# A task of three regions fewer than a task of core 0 holds one ring for both (SPH-ARCH-RV32-005).
+[[cell]]
+name = "core1_out"
+value_type = "[u32; 5]"
+words = 5
+slots = 32
+writer = "shell"
+readers = ["usb", "server"]
+
+# The log text of core 0, formatted on core 1, for the host.
+[[cell]]
+name = "log_out"
+value_type = "[u32; 4]"
+words = 4
+slots = 32
+writer = "logfmt"
+readers = ["usb"]
+
+# The log records of core 0: a kind and three values. A reply of the server to a command is a log
+# record too, which logfmt formats as text.
+[[cell]]
+name = "log"
+value_type = "[u32; 4]"
+words = 4
+slots = 16
+writer = "server"
+readers = ["logfmt"]
+
+[[peripheral]]
+name = "usbctrl"
+owner = "usb"
+
+[[peripheral]]
+name = "spi1"
+owner = "card"
+
+[[peripheral]]
+name = "gpio40_43"
+owner = "card"
+
+[[peripheral]]
+name = "bell_to_core1"
+owner = "usb"
+
+[[peripheral]]
+name = "bell_to_core0"
+owner = "shell"
+
+[[irq]]
+irq = 14
+owner = "usb"
+bit = 1
+
+# Bit 0 of the doorbell of core 0: the shell has text for the host.
+[[irq]]
+irq = 64
+owner = "usb"
+bit = 2
+
+# Bit 1 of the doorbell of core 0: the shell has a command.
+[[irq]]
+irq = 65
+owner = "server"
+bit = 1
+
+# Bit 0 of the doorbell of core 1: the host has sent bytes.
+[[irq]]
+irq = 64
+owner = "shell"
+bit = 1

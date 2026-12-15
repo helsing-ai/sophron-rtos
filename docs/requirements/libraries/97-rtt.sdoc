@@ -1,0 +1,101 @@
+[DOCUMENT]
+TITLE: Sophron libraries — Console over the debug port
+UID: SPH-LIB-RTT-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-LIB-RTT
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: RTT up-buffer
+
+[REQUIREMENT]
+UID: SPH-LIB-RTT-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: RTT
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A console that a debugger reads through the debug port
+STATEMENT: >>>
+A library crate shall give an `embedded-io` `Write` that puts the bytes into an up-buffer in the
+data region of the task that writes. The up-buffer shall be in the layout of the SEGGER RTT
+protocol:
+
+- a control block: the 16-byte identifier `SEGGER RTT` with zero bytes after it, the number of
+  up-buffers and the number of down-buffers, each a 32-bit word;
+- after it, one descriptor for each buffer: the address of its name, the address of its storage,
+  its size, the write offset, the read offset and the flags, each a 32-bit word.
+
+The crate shall give one up-buffer and no down-buffer.
+<<<
+RATIONALE: >>>
+A board can have no serial port that the bench can use: the debug probe that the bench needs can
+remove it. A debugger reads the task memory through the debug port, and the memory protection unit
+does not filter that access. The console task then owns no peripheral and holds no address of the
+board, so its executable is the same on each board. The SEGGER RTT layout lets the existing debug
+tools find and read the buffer.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-046
+
+[REQUIREMENT]
+UID: SPH-LIB-RTT-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: RTT
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A console write never waits for a debugger
+STATEMENT: >>>
+A write to the up-buffer shall put the bytes that fit in the free space between the write offset and
+the read offset, shall drop the other bytes, and shall report each byte as written. It shall not
+wait for a debugger, and it shall not fail when no debugger reads. When the read offset is not
+smaller than the size of the buffer, the write shall drop each byte.
+<<<
+RATIONALE: >>>
+A fielded unit has no debugger. A console write that waits for a reader would stop the console
+task, and the tasks that send to it, until the end of their budgets. The read offset comes from the
+debugger, so the write accepts any value of it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-RTT-001
+- TYPE: Parent
+  VALUE: SPH-PORT-039
+
+[REQUIREMENT]
+UID: SPH-LIB-RTT-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: RTT
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: One control block, complete before a debugger finds it
+STATEMENT: >>>
+The library crate shall hold the only RTT control block of a task executable. The symbol
+`_SEGGER_RTT` in the executable shall cover the control block and the storage of the up-buffer. The
+crate shall give at most one writer of the up-buffer. It shall write the identifier last, after each
+other field of the control block.
+<<<
+RATIONALE: >>>
+A debugger finds the control block by its identifier, so it must not see an identifier before the
+fields are valid. One writer keeps the write offset consistent. A bench recipe reads the address and
+the size of the symbol from the executable, so it reads the control block and the text in one read,
+with no search of the memory.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-RTT-001
+
+[[/SECTION]]

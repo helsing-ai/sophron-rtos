@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-host"
+description = "Sophron host port: an architecture shim for POSIX hosts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.helsing]
+layer = "host"
+profile = "baseline"
+support = 2
+area = "tool"
+role = "Host port for POSIX"
+metrics = true
+
+[lints]
+workspace = true
+
+[dependencies]
+hs-sophron-block-device = { path = "../lib/block-device" }
+hs-sophron-kernel = { path = "../kernel/kernel" }
+hs-sophron-table = { path = "../kernel/table" }
+hs-sophron-task = { path = "../kernel/task" }
+libc = "0.2"
+embedded-nal = "0.9"
+socket2 = "0.6"
+
+[dev-dependencies]
+hs-sophron-exfat = { path = "../lib/exfat" }
+hs-sophron-storage = { path = "../lib/storage" }
+hs-sophron-mcap = { path = "../lib/mcap" }
+mcap = "0.26"
+hs-sophron-device-cores = { path = "../lib/device-cores", features = ["fde"] }

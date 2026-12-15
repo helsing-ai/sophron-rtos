@@ -1,0 +1,1828 @@
+[DOCUMENT]
+TITLE: Sophron libraries — Device protocol cores
+UID: SPH-LIB-DEV-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-LIB-DEV
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Scope
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Protocol cores are pure
+STATEMENT: >>>
+The driver crate shall decode and encode device protocols and decide device policy with no bus type, no executor, no allocator and no `async`. The task that owns a device shall move bytes or frames between the device and the crate. A function that needs a time shall take it as a parameter.
+<<<
+RATIONALE: >>>
+The same code then runs in a Sophron task, in another RTOS and in a host test, and the protocol logic is tested without the device.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-040
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Each driver is a feature
+STATEMENT: >>>
+Each module of the driver crate shall be behind a cargo feature, and the default build of the
+crate shall hold no module and no third-party dependency. A module shall build with only its own
+feature.
+<<<
+RATIONALE: >>>
+A system takes only the drivers of its devices. Code that a system does not use is not in its
+executable and is not part of its verification evidence.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: DroneCAN
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: DroneCAN transfer layer
+STATEMENT: >>>
+The driver crate shall implement the DroneCAN (UAVCAN v0) transfer layer over classic CAN: it shall parse the 29-bit identifier and the tail byte, reassemble multi-frame transfers from several sources at the same time, and check the transfer CRC that the data-type signature seeds. A frame of one transfer shall not change another transfer.
+<<<
+RATIONALE: >>>
+The vehicle bus carries sensor nodes and ESCs. A reassembly that mixes transfers gives a value that no node sent.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: DroneCAN messages that a node sends
+STATEMENT: >>>
+The driver crate shall encode the node status heartbeat, the parameter get and set requests, the ESC raw command, the actuator array command with one unitless command, and the arming status of DroneCAN.
+<<<
+RATIONALE: >>>
+A node takes part in the bus with a heartbeat, configures a sensor node by parameters, and drives DroneCAN ESCs, which need an arming status before they drive the motors. The actuator array command reaches the node that owns an actuator index, not a node address.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-003
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: DroneCAN sensor broadcasts
+STATEMENT: >>>
+The driver crate shall decode the range-sensor measurement, the raw air data, the magnetic field and the GNSS fix broadcasts of DroneCAN, with the reading type of a range measurement, the quality and the age of a GNSS fix, and the absolute time of a GNSS fix only when its time standard converts to UTC exactly.
+<<<
+RATIONALE: >>>
+These are the sensor-node data of the vehicle. A fix that is not three-dimensional or not recent is not an absolute position, and a time that does not convert exactly is not a time.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-003
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: DroneCAN synthesis for the bench
+STATEMENT: >>>
+With the `synth` feature, the driver crate shall synthesise each DroneCAN broadcast that it decodes, frame it as the source node would, and corrupt a transfer on request with a wrong CRC, a missing frame, a wrong toggle bit or a missing last frame. A fault that does not apply to a transfer shall be reported as not applied. A synthesised range measurement, raw air data and magnetic field strength shall hold the same bytes that the node encoders of SPH-LIB-DEV-086 give for the same values. Without the feature, the crate shall hold no synthesis code.
+<<<
+RATIONALE: >>>
+A bench test injects frames at the frame level, so they take the same path as frames from the bus. A build that flies has no way to make a sensor reading. A bench payload that differs from the payload of a node tests a receiver against bytes that no node sends.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-003
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-086
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: DroneCAN broadcasts of a sensor node
+STATEMENT: >>>
+With the `dronecan_node` feature, the driver crate shall encode these DroneCAN broadcasts of a node:
+
+- the node status, with its vendor-specific status code;
+- the raw air data, with the differential pressure and the static air temperature, each other float field set to NaN, and an empty covariance;
+- the magnetic field strength, with the field on three axes;
+- the range-sensor measurement, with the sensor ID, the trigger flag, the sensor type, the reading type and the range.
+<<<
+RATIONALE: >>>
+These are the broadcasts of a sensor node on a vehicle bus. The DSDL of the raw air data sets each field with no measurement to NaN, so that a receiver does not read a zero as a measurement. The broadcasts are in their own feature, so that a build that only receives them holds no code that makes a sensor reading.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-003
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-087
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: DroneCAN requests that a node serves
+STATEMENT: >>>
+With the `dronecan_node` feature, the driver crate shall decode the parameter get and set request, the restart request and the begin firmware update request of DroneCAN, with the tail array optimisation of classic CAN. A decoder shall give no request for a payload that ends before a field, that holds a union tag that the DSDL does not define, or that holds an array longer than its DSDL bound.
+<<<
+RATIONALE: >>>
+A node is configured by parameters, restarted and updated through these services. The request of the node information service has no payload. A request comes from another node on the bus, so a malformed request must give no request and no panic.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-003
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-088
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: DroneCAN responses of a node
+STATEMENT: >>>
+With the `dronecan_node` feature, the driver crate shall encode these DroneCAN service responses, with the tail array optimisation of classic CAN:
+
+- the node information response, with the node status, the software version, the hardware version with its unique ID, an empty certificate of authenticity and the node name;
+- the parameter get and set response, with the value, the default value, the maximum, the minimum and the name of the parameter;
+- the restart response;
+- the begin firmware update response, with its error code and its error message.
+
+An encoder shall give no payload when an array is longer than its DSDL bound or when the payload does not fit the buffer of the caller. The driver crate shall state the largest payload of each response, and the largest of all responses.
+<<<
+RATIONALE: >>>
+A client finds a node by its name and its unique ID, and decides a firmware update from its software version. A parameter response with an empty value and an empty name tells the client that the node holds no such parameter. A truncated payload is a different payload, so the encoder gives none. DroneCAN has no error response, so a node whose buffer is too small for a valid response sends nothing and the client times out. The stated maxima let the caller size its buffer for each valid response.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-003
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-089
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: DroneCAN service transfers of a node
+STATEMENT: >>>
+With the `dronecan_node` feature, the driver crate shall give a received service transfer to a node as a request only when it is a request, its destination is the node ID of the node, the node serves its data type, and, for a multi-frame transfer, its transfer CRC agrees with the signature of the data type. The node shall reassemble each request that it serves up to the largest length that the DSDL of the request permits. The driver crate shall address the response to a request to the node that sent the request, with the transfer ID and the priority of the request.
+<<<
+RATIONALE: >>>
+Each node on the bus receives each frame. A request to another node, a response and a message are not requests to this node. DroneCAN has no error response for a service that a node does not serve; the client times out. A client matches a response to its request by the transfer ID. A request that the node drops for its length gives the client no response, and the client times out.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-003
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-090
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: DroneCAN transfer ID of a broadcast
+STATEMENT: >>>
+With the `dronecan_node` feature, the driver crate shall give a transfer ID counter that gives the transfer ID of the next transfer of one data type, and increments it by one, modulo 32, for each transfer.
+<<<
+RATIONALE: >>>
+A receiver drops a transfer whose transfer ID repeats the last one from the same node and data type.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-003
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Radio control
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-007
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: CRSF receiver decode
+STATEMENT: >>>
+The driver crate shall decode a CRSF byte stream into up to 16 radio channels as pulse widths in microseconds, and the link statistics with a signal strength on a scale of 0 to 254, where 255 means unknown. A frame with a bad CRC shall give no value.
+<<<
+RATIONALE: >>>
+The radio receiver of the vehicle speaks CRSF. A corrupt frame must not move an actuator.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-008
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: CRSF telemetry frames
+STATEMENT: >>>
+The driver crate shall encode the CRSF GPS, variometer, battery, barometric altitude, attitude and flight-mode telemetry frames, as the CRSF protocol defines them.
+<<<
+RATIONALE: >>>
+The operator sees the state of the vehicle on the transmitter.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-007
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Clock alignment
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-009
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Clock alignment
+STATEMENT: >>>
+The driver crate shall estimate the offset and the rate between the local clock and a remote clock from timestamps that the remote clock wrote, reject an observation that is further than the two clocks could drift, correct by slewing so that mapped times never go backwards, step only on first acquisition and on a confirmed discontinuity, and report whether it is aligned. It shall carry a timeline that a sensor advances by its own sample deltas onto the local clock, with its rate corrected.
+<<<
+RATIONALE: >>>
+Recordings and messages from several computers are compared on one time base. A step backwards in time breaks every consumer that orders by time.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Sensors on a bus
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: IMU driver
+STATEMENT: >>>
+With the `icm45686` feature, the driver crate shall configure the ICM-45686 over an `embedded-hal` `SpiDevice`, and decode its samples and its FIFO packets into SI units.
+<<<
+RATIONALE: >>>
+The ICM-45686 is an IMU of flight-controller boards. On functionally safe hardware each sensor is on CAN, so this driver is a QM module.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: IMU FIFO watermark
+STATEMENT: >>>
+With the `icm45686` feature, the driver crate shall let the caller set the FIFO watermark of the ICM-45686 as a number of packets. With a watermark, INT1 shall report a FIFO count at or above the watermark, and not each new sample.
+<<<
+RATIONALE: >>>
+One interrupt then gives one group of packets, so the interrupt rate and the bus traffic fall with the size of the group. A count at or above the watermark, and not equal to it, still gives an interrupt after a drain that comes late.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-010
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-012
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Magnetometer driver
+STATEMENT: >>>
+With the `bmm350` feature, the driver crate shall bring up the BMM350 over an `embedded-hal` `I2c` bus, and apply the factory compensation from its one-time programmable memory to each sample.
+<<<
+RATIONALE: >>>
+After its soft reset the BMM350 does not measure until its one-time programmable memory is off and its magnetic state is reset. The raw counts depend on the factory trim of each part.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-013
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Barometer driver
+STATEMENT: >>>
+With the `icp201xx` feature, the driver crate shall configure the ICP-201xx over an `embedded-hal` `SpiDevice`, and decode its samples into pascals and degrees Celsius.
+<<<
+RATIONALE: >>>
+The ICP-20100 is a barometer of flight-controller boards.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-014
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A sensor driver takes its waits from the caller
+STATEMENT: >>>
+Each sensor driver shall take each wait from a blocking `embedded-hal` `DelayNs` that the caller gives.
+<<<
+RATIONALE: >>>
+A driver then holds no time and no executor (SPH-LIB-DEV-001). In a task, the delay blocks in the kernel (SPH-PORT-013), so lower-priority tasks run while the driver waits.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+- TYPE: Parent
+  VALUE: SPH-PORT-013
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-031
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A sensor driver refuses a different part
+STATEMENT: >>>
+The `probe` function of each sensor driver shall read the identity register of the part and give its value. The `configure` function shall refuse a part whose identity is not the identity that the driver serves. A driver for a part with no identity register shall state this in its documentation.
+<<<
+RATIONALE: >>>
+A wrong part on the bus, or no part, can answer the configuration writes without an error. Its data then looks valid.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-014
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-032
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A sensor driver reads its configuration back
+STATEMENT: >>>
+After it writes the configuration of the part, each sensor driver shall read back each register that it wrote, and shall refuse a value that differs from the value that it wrote. A register that the part changes by itself, such as a self-clearing bit, is not compared.
+<<<
+RATIONALE: >>>
+A write that the part did not take, for example during a supply dip, leaves the part in its reset state with no error.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-014
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-033
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A driver of a configured part gives a health check
+STATEMENT: >>>
+Each sensor driver, and each driver of a controller that it configures, shall give a `health` function that reads registers of the part only, changes no state of the part, and reports a failure when the configuration of the part is not the configuration that the driver wrote. The function shall not wait. The driver crate shall give the function through one `Health` trait, behind a feature of its own.
+<<<
+RATIONALE: >>>
+A part that resets after a brown-out or a glitch comes back with its reset configuration. A part with its calibration register at zero gives a current of zero, and a barometer that stops measuring gives no new sample. Neither gives an error. The owning task calls `health` as its continuous built-in test, and reports the result in its health word.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-014
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-034
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A sensor driver gives no old sample as new
+STATEMENT: >>>
+The read function of each sensor driver shall give a sample only when the part reports a new sample since the last read, and shall give `None` otherwise. A read that finds no new sample shall not be an error. A driver of a part with no new-data status shall state in its documentation that a read can give the same sample twice.
+<<<
+RATIONALE: >>>
+A task that reads faster than the output rate of the part then sees each sample once, and does not take a missing sample for a fault.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-014
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-035
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A sensor driver reads a multi-byte value from one latch
+STATEMENT: >>>
+Each sensor driver shall read each value of more than one register in the order that the data sheet gives for the latch of the part, or in one burst read, so that the bytes of the value come from one sample.
+<<<
+RATIONALE: >>>
+Many parts latch a value when one of its bytes is read. A read in the other order can join the bytes of two samples.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-014
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-036
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A sensor driver refuses a sample outside the range of the part
+STATEMENT: >>>
+Each sensor driver shall refuse a sample whose value is outside the measuring range of the part for its configuration, or is not a finite number, and shall give an error for it.
+<<<
+RATIONALE: >>>
+A value outside the range of the part is a fault of the part, of the bus or of the decode. A consumer that receives it as a measurement can act on it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-014
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-037
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A sensor driver states its worst-case wait and its FIFO behaviour
+STATEMENT: >>>
+The documentation of each sensor driver shall state the worst-case time that its configure and read functions block, and, for a part with a FIFO, what the part does when the FIFO is full and the oldest sample that a read can then give.
+<<<
+RATIONALE: >>>
+A watched task must check in inside its window. A FIFO that stops when it is full gives old samples to a task that reads late.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-014
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-065
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Review, Test
+TITLE: A sensor driver uses no result of a step before the step is complete
+STATEMENT: >>>
+Each sensor driver shall not read a result of a step of the part, and shall not send the next command to the part, until the step is complete. A step is an operation that the part completes after a time: a power-up, a reset, a load of the factory calibration, a change of mode, a conversion that the driver starts, a self-test or the execution of a command. The minimum interval that the data sheet gives between two commands is also a step. A register read that the data sheet permits at any time is not a command. The read of a sample from a part that measures continuously is not a step, and SPH-LIB-DEV-034 applies to it. The maximum time of a step is the maximum time that the data sheet of the part or its errata gives for the step, or, when they give none, the time of SPH-LIB-DEV-068.
+<<<
+RATIONALE: >>>
+A result that the driver reads before the step is complete can be zero, the value of an earlier step or a part of one, and the bus gives no error. A command that the part receives while it is busy can be lost with no error. A calibration coefficient that is wrong gives each sample after it a constant offset, which no range check finds. A part that measures continuously reports each new sample itself, and a read that finds no new sample is not a fault. A health check (SPH-LIB-DEV-033) does not wait, so it uses only the register reads that the data sheet permits at any time. A unit test checks only the time that its author typed into the driver and into the model of the part, so a typical time in both passes the test. The review compares each time of the driver with the data sheet. The unit test shows that the driver obeys the time. Each half needs the other.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-014
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-066
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Review, Test
+TITLE: A sensor driver finds the end of a step from the status of the part
+STATEMENT: >>>
+For a step whose completion the part reports in a status, each sensor driver shall read the status until it shows that the step is complete, with a wait from the `DelayNs` of SPH-LIB-DEV-014 between two reads. When the data sheet of the part or its errata gives a time before which the status of the step is not valid, the driver shall wait at least that time before its first read. When the sum of the waits from the start of the step reaches the maximum time of the step, the driver shall read the status one more time, and shall give an error when that read does not show completion.
+<<<
+RATIONALE: >>>
+The status shows the state of each part, so it holds for each lot, temperature and supply. Some parts do not answer on the bus, or show a status that is not valid, for a time after a power-up or a reset. A poll with no bound stops the task when the part does not answer, and the task then misses its watchdog window. A bound in a number of reads ends at a time that depends on the speed of the bus, so it can end before a slow part that is inside its specification completes the step. Each bus transfer adds time, so the sum of the waits is a lower limit of the true time, and a host test can measure it. The read after the last wait accepts a part that completes the step at its maximum time. The bound is part of the worst-case wait of SPH-LIB-DEV-037.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-065
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-067
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Review, Test
+TITLE: A sensor driver waits the maximum time of a step that the part does not report
+STATEMENT: >>>
+For a step whose completion the part reports in no status, each sensor driver shall wait at least the maximum time of the step.
+<<<
+RATIONALE: >>>
+A typical time holds for most parts. A part from a different lot, or at a different temperature or supply, can need the maximum time and still be inside its specification.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-065
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-068
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Review
+TITLE: The maximum time of a step that the data sheet does not bound
+STATEMENT: >>>
+When the data sheet of the part and its errata give no maximum time for a step, the maximum time of the step shall be at least two times the longest time that the data sheet, its errata or the driver of the manufacturer gives for the step. The documentation of the driver shall state each such time and its source.
+<<<
+RATIONALE: >>>
+Many data sheets give only a typical time for a boot, a turn-on or the interval between two commands, or give the time only in a timing diagram. Some give the time only in the driver of the manufacturer. A fixed factor makes the time a fact that each reviewer can check, and not a decision of each driver author.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-066
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-067
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-069
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Review
+TITLE: A sensor driver states why an operation needs no wait
+STATEMENT: >>>
+When the data sheet of the part, its errata and the driver of the manufacturer give no time for an operation of the part, and the part reports the completion of the operation in no status, the documentation of each sensor driver shall state why the driver can use the result of the operation with no wait, and the evidence for it.
+<<<
+RATIONALE: >>>
+A part can complete an operation within the bus transfer that starts it, for example a register write that takes effect at once. The part then needs no wait, and the driver is complete. The statement lets a reviewer check the decision, and shows that the author did not forget the operation.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-065
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-038
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: DPS310 temperature correction
+STATEMENT: >>>
+With the `dps310` feature, the driver crate shall apply the temperature correction sequence of the part after each configuration, and shall measure the temperature again before the first pressure sample.
+<<<
+RATIONALE: >>>
+Some DPS310 parts give a wrong temperature after a reset until a sequence of register writes that the data sheet does not describe. The pressure compensation uses the temperature, so the pressure is wrong too. The manufacturer driver applies the writes 0x0E = 0xA5, 0x0F = 0x96, 0x62 = 0x02, 0x0E = 0x00 and 0x0F = 0x00, then one temperature measurement.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-021
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-039
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: One sample type for each kind of sensor
+STATEMENT: >>>
+With the `sensor` feature, the driver crate shall give one sample type for each kind of sensor, with these fields, each of type `f32`:
+
+- an accelerometer: `acceleration_m_s2`, three axes, in metres per second squared;
+- a gyroscope: `rotation_rad_s`, three axes, in radians per second;
+- an IMU: the fields of the accelerometer and of the gyroscope;
+- a magnetometer: `magnetic_field_microtesla`, three axes, in microteslas;
+- a barometer: `pressure_pascals`, in pascals, and `sensor_temperature_celsius`, in degrees Celsius;
+- a differential pressure sensor: `pressure_pascals`, in pascals, and `sensor_temperature_celsius`, in degrees Celsius;
+- a power monitor: `voltage_volts`, in volts, and `current_amps`, in amperes;
+- a distance sensor: `distance_meters`, in metres;
+- a multizone distance sensor: `distance_meters`, one distance in metres for each zone, and `valid`, one flag for each zone that the part reports as a valid measurement;
+- a hygrometer: `humidity_pct`, the relative humidity in percent from 0 to 100, and `sensor_temperature_celsius`, in degrees Celsius;
+- a temperature sensor: `temperature_celsius`, in degrees Celsius.
+
+A sample type shall hold no time. The driver crate shall give no sample type for a value that an estimate computes from more than one measurement, such as an airspeed or an altitude.
+<<<
+RATIONALE: >>>
+A field name that states its SI unit leaves no doubt about the unit, so a task can copy a sample into a message field by field, with no conversion. A type with one meaning for each field lets a task use any part of a kind. The task that owns the part holds the clock, so it stamps each sample (SPH-LIB-DEV-001). An airspeed needs the air density and a model of the pitot installation, and an altitude needs a reference pressure. Those are facts of the vehicle, not of the part, so a driver gives the differential pressure or the pressure, and an estimator computes the value.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-040
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A sensor driver gives the sample type of its kind
+STATEMENT: >>>
+Each sensor driver shall give each sample in the sample type of its kind (SPH-LIB-DEV-039). A driver may give a value that the type does not hold, such as a die temperature or a computed power, through a function of its own.
+<<<
+RATIONALE: >>>
+A task then reads each part of a kind through one type. A value that only some parts give does not widen the type of each part.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-039
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-041
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A sensor driver gives the axes of the part
+STATEMENT: >>>
+Each sensor driver of a part that measures three axes shall give the axes of the part, as its data sheet marks them, with their sign, in the order X, Y, Z. The driver shall not rotate the axes into another frame. Its documentation shall state the axis marking of the part.
+<<<
+RATIONALE: >>>
+The orientation of the part on a board is a fact of the board, not of the part. The task that knows the mounting rotates the axes into the body frame.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-039
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-018
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: ICM-42688-P IMU driver
+STATEMENT: >>>
+With the `icm42688p` feature, the driver crate shall configure the ICM-42688-P over an `embedded-hal` `SpiDevice`, and decode its samples and its FIFO packets into SI units.
+<<<
+RATIONALE: >>>
+The ICM-42688-P is an IMU of flight-controller boards.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-045
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: IIM-42652 and IIM-42653 IMU driver
+STATEMENT: >>>
+With the `icm42688p` feature, the driver crate shall configure an IIM-42652 or an IIM-42653 over an `embedded-hal` `SpiDevice`, identify the part by its WHO_AM_I value among the parts that the caller accepts, and decode its FIFO packets into SI units with the full scale of the identified part.
+<<<
+RATIONALE: >>>
+The IIM-42652 and the IIM-42653 are IMUs of the ICM-426xx register family, with the FIFO packet of the ICM-42688-P. One position of a flight-controller board can hold either part, so the task identifies the part at bring-up. The WHO_AM_I value is 0x6F on the IIM-42652, 0x56 on the IIM-42653 and 0x47 on the ICM-42688-P. With the 20-bit FIFO format, the full scale does not change with the range registers: it is ±16 g and ±2000 dps on the IIM-42652, and ±32 g and ±4000 dps on the IIM-42653 (IIM-42652 data sheet DS-000440 and IIM-42653 data sheet DS-000529, section 6.1). A decode with the full scale of the other part gives half or double the true value.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-019
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: ICM-42670-P IMU driver
+STATEMENT: >>>
+With the `icm42670p` feature, the driver crate shall configure the ICM-42670-P over an `embedded-hal` `SpiDevice`, and decode its samples and its FIFO packets into SI units.
+<<<
+RATIONALE: >>>
+The ICM-42670-P is an IMU of flight-controller boards.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-020
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: ICP-10125 barometer driver
+STATEMENT: >>>
+With the `icp10125` feature, the driver crate shall configure the ICP-10125 over an `embedded-hal` `I2c` bus, and decode its samples into pascals and degrees Celsius with the factory calibration of the part.
+<<<
+RATIONALE: >>>
+The raw counts of the ICP-10125 depend on the calibration constants that the part holds in its one-time programmable memory.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-021
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: DPS310 barometer driver
+STATEMENT: >>>
+With the `dps310` feature, the driver crate shall configure the DPS310 over an `embedded-hal` `I2c` bus, and decode its samples into pascals and degrees Celsius with the calibration coefficients of the part.
+<<<
+RATIONALE: >>>
+The raw counts of the DPS310 depend on the calibration coefficients that the part holds in its registers.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-022
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: ILPS22QS barometer driver
+STATEMENT: >>>
+With the `ilps22qs` feature, the driver crate shall configure the ILPS22QS over an `embedded-hal` `I2c` bus, and decode its samples into pascals and degrees Celsius.
+<<<
+RATIONALE: >>>
+The ILPS22QS is a barometer of flight-controller boards.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-048
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The ICM-426xx driver turns off the adaptive full scale of the gyroscope
+STATEMENT: >>>
+On the ICM-42688-P and the IIM-42652, `configure` shall write bits 7 and 6 of INTF_CONFIG1 (bank 0, register 0x4D) with 0b01 and keep bits 5 to 0 as the part gives them, before it turns on the sensors, and shall read the register back. On these parts, `health` shall report a failure when INTF_CONFIG1 does not hold the value that `configure` wrote. On the IIM-42653, `configure` shall not write these bits.
+<<<
+RATIONALE: >>>
+These bits control the adaptive full scale range (AFSR) of the gyroscope, which the parts turn on after a reset. The data sheet marks them as reserved (IIM-42652 data sheet DS-000440, INTF_CONFIG1, reset value 0x91). With AFSR on, the gyroscope changes its noise mode near 100 degrees per second and gives a constant output for 1 ms to 2 ms at each change, which adds up to a bias of the rate. ArduPilot writes 0b01 to these bits on the ICM-42688-P and the IIM-42652 for this reason (ArduPilot commit 792d8a4cb8, issue 25025). No source states the defect or the fix for the IIM-42653, so the driver leaves its reset value. The IIM-42653 resets INTF_CONFIG1 to 0x51, so its bits 7 and 6 hold 0b01, the value that turns AFSR off (IIM-42653 data sheet DS-000529, INTF_CONFIG1). The bits are not documented, so the read-back shows that the part keeps the value, and `health` shows that the part goes on keeping it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-018
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-045
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-046
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: BMP388 barometer driver
+STATEMENT: >>>
+With the `bmp388` feature, the driver crate shall configure a BMP388 or a BMP390 over an `embedded-hal` `I2c` bus, and decode its samples into pascals and degrees Celsius with the factory trimming coefficients of the part.
+<<<
+RATIONALE: >>>
+The raw counts of the BMP388 depend on the trimming coefficients that the part holds in its non-volatile memory. The BMP390 has the register map, the trimming coefficients and the compensation formulae of the BMP388, and a different chip identity: 0x60, not 0x50. A flight-controller board can carry either part.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-023
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: AK09918C magnetometer driver
+STATEMENT: >>>
+With the `ak09918c` feature, the driver crate shall configure the AK09918C over an `embedded-hal` `I2c` bus, and decode its samples into teslas.
+<<<
+RATIONALE: >>>
+The AK09918C is a magnetometer of flight-controller boards and GNSS modules.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-024
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: MMC5616WA magnetometer driver
+STATEMENT: >>>
+With the `mmc5616wa` feature, the driver crate shall configure the MMC5616WA over an `embedded-hal` `I2c` bus, and decode its samples into teslas.
+<<<
+RATIONALE: >>>
+The MMC5616WA is a magnetometer of flight-controller boards and GNSS modules.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-025
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: HMC5883L magnetometer driver
+STATEMENT: >>>
+With the `hmc5883l` feature, the driver crate shall configure the HMC5883L over an `embedded-hal` `I2c` bus, and decode its samples into teslas.
+<<<
+RATIONALE: >>>
+The HMC5883L is a magnetometer of GNSS modules.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-026
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: QMC5883L magnetometer driver
+STATEMENT: >>>
+With the `qmc5883l` feature, the driver crate shall configure the QMC5883L over an `embedded-hal` `I2c` bus, and decode its samples into teslas.
+<<<
+RATIONALE: >>>
+The QMC5883L is a magnetometer of GNSS modules. Modules sell it as a replacement for the HMC5883L, but its registers are different.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-047
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: BMM150 magnetometer driver
+STATEMENT: >>>
+With the `bmm150` feature, the driver crate shall bring up the BMM150 over an `embedded-hal` `I2c` bus, and apply the factory compensation from its trim registers to each sample, in microteslas.
+<<<
+RATIONALE: >>>
+The BMM150 is a magnetometer of flight-controller boards. After power-on the part is in suspend mode, where its chip identity reads 0x00 and its other registers do not answer. The raw counts depend on the hall plate resistance and on the factory trim of each part, so a sample without the compensation is not a field value.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-077
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: RM3100 magnetometer driver
+STATEMENT: >>>
+With the `rm3100` feature, the driver crate shall bring up the PNI RM3100 magnetometer, the MagI2C controller with its three sensors, over an `embedded-hal` `I2c` bus, and give each sample in microteslas.
+<<<
+RATIONALE: >>>
+The RM3100 is a magneto-inductive magnetometer of navigation equipment. The MagI2C controller measures three external sensors, one for each axis, and has no factory compensation that the driver applies.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-078
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: RM3100 identity and configuration
+STATEMENT: >>>
+With the `rm3100` feature, the `probe` function shall read HSHAKE (0x35) and REVID (0x36), and shall refuse a HSHAKE whose fixed bits do not follow the register layout, whose DRC0 bit is clear or whose DRC1 bit is clear. The `configure` function shall stop continuous mode, write the cycle count of each axis and then TMRC, read each back and refuse a difference, and start continuous mode with a write of CMM last. The driver shall not read CMM while continuous mode runs.
+<<<
+RATIONALE: >>>
+The part has no identity register with a documented value: REVID gives a revision, and the manual gives no value for it (RM3100 user manual V16.0, section 5.6.3). The fixed bits of HSHAKE (section 5.6.2) refuse a bus that reads only zeros or only ones. DRC1 makes a read of the results clear DRDY, which the freshness of SPH-LIB-DEV-034 needs. DRC0 makes each register write clear DRDY, so a sample that the part latched before `configure` or before the self-test does not show as a new sample or as the end of the test. Both bits are set at power-up, and the driver never writes HSHAKE. The cycle count sets the gain (section 5.1), so a write that did not take gives a wrong scale with no error. A read of CMM and a write of TMRC end continuous mode (section 5.2), so TMRC comes before CMM and the driver never reads CMM back.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-077
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-031
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-032
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-079
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: RM3100 continuous measurement and scale
+STATEMENT: >>>
+With the `rm3100` feature, the driver shall run the part in continuous measurement mode on the three axes with a cycle count of 200 and a TMRC of 0x95. It shall read the three 24-bit two's complement results in one burst when the STATUS register reports new data, and scale them with the gain of 75 counts per µT. It shall refuse a sample with a raw count at a limit of the 24-bit format as saturated, and a sample with an axis outside ±800 µT as out of range.
+<<<
+RATIONALE: >>>
+A cycle count of 200 gives a gain of 75 LSB/µT, a noise of 15 nT and a field measurement range of ±800 µT, and limits the 3-axis rate to about 147 Hz (RM3100 user manual V16.0, table 3-1). Section 5.2.1 gives about 430 Hz, which contradicts the table. TMRC 0x95 gives about 75 Hz (table 5-4). The rate holds to about 7 % at one standard deviation, so a task that reads at 25 Hz finds at least two new samples in each period of 40 ms. The default TMRC of 0x96, about 37 Hz, leaves no margin for such a task. A count at a limit of the format can be a clipped value (SPH-LIB-DEV-062).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-077
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-036
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-062
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-080
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: RM3100 built-in self test
+STATEMENT: >>>
+With the `rm3100` feature, the `self_test` function shall stop continuous mode and run the built-in self test of the part with the BIST register (0x33) as figure 5-1 of the user manual gives it. It shall wait 10 ms, then read BIST and STATUS until STATUS reports DRDY, with a wait of 1 ms between two reads, up to 20 ms after the start of the test. It shall refuse a result with STE clear, and a result with an axis that does not pass. It shall then leave the part in the configuration that `configure` writes, whatever the result. When the test fails and the restore of the configuration fails too, the function shall give the error of the test.
+<<<
+RATIONALE: >>>
+The BIST checks the LR oscillator of each axis (RM3100 user manual V16.0, section 5.6.1), so it finds a sensor coil that is open or shorted. A result with STE clear is invalid (section 5.6.1). The end of the test sets DRDY. The manual gives no maximum time for the test; figure 5-1 waits 10 ms. SPH-LIB-DEV-068 then makes the maximum time 20 ms. A failed test shows a sensor coil that is open or shorted, and a bus error during the restore must not hide it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-077
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-059
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-066
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-027
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: MS4525DO differential pressure driver
+STATEMENT: >>>
+With the `ms4525do` feature, the driver crate shall read the MS4525DO over an `embedded-hal` `I2c` bus, decode its differential pressure into pascals and its temperature into degrees Celsius, and report a stale sample and a fault that the status bits of the part give.
+<<<
+RATIONALE: >>>
+The MS4525DO measures the airspeed through a pitot tube. A stale sample that a reader takes as a new sample gives a false airspeed.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-070
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: AUAV dual pressure driver
+STATEMENT: >>>
+With the `auav` feature, the driver crate shall serve the differential channel and the absolute channel of the Amphenol All Sensors AUAV dual pressure sensor over an `embedded-hal` `I2c` bus, each channel at its own address. It shall give a sample of the differential channel as a differential pressure sample and a sample of the absolute channel as a barometer sample, each with the temperature of its channel.
+<<<
+RATIONALE: >>>
+Each channel of the part has its own I2C address, 0x26 for the differential channel and 0x27 for the absolute channel, and processes its commands on its own (DS-0432 Rev E, pages 4 and 9). The differential channel measures the pressure difference between two ports, and the absolute channel measures the pressure against vacuum, so each channel is a sensor of a different kind (SPH-LIB-DEV-039).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-071
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The AUAV driver judges the full status byte
+STATEMENT: >>>
+With the `auav` feature, the driver shall accept a reply of the part as ready only when its status byte is 0x50 on the differential channel or 0x40 on the absolute channel. It shall accept a reply as busy only when its status byte is that value with bit 5 set, 0x70 or 0x60. It shall treat each other status byte as a fault of the part.
+<<<
+RATIONALE: >>>
+A completed reading with no error gives 0x50 on the differential channel and 0x40 on the absolute channel (DS-0432 Rev E, page 11, table 7). Bit 2 reports an EEPROM checksum fault and bit 0 a pressure outside the range of the part. The mode bits differ between the two channels, so the full byte also tells the channels apart. A bus that floats high reads 0xFF, which has bit 5 set. A rule that took each byte with bit 5 set as busy would wait for a part that is not there.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-070
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-072
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The AUAV driver reads the compensation coefficients from ready replies
+STATEMENT: >>>
+With the `auav` feature, the driver shall read the ten coefficient words of a channel from the EEPROM addresses 0x2B to 0x34 on the differential channel and 0x2F to 0x38 on the absolute channel. It shall assemble A, B, C and D each as a signed 32-bit value of a high word and a low word, TC50H as the signed high byte and TC50L as the signed low byte of the ninth word, and Es as the signed low byte of the tenth word. It shall accept a word only from a ready reply, request each word at most three times, and refuse the channel on a fault reply. It shall give no sample of a channel until it holds each coefficient of that channel.
+<<<
+RATIONALE: >>>
+DS-0432 Rev E, page 10, table 2 gives the addresses, and page 14 gives the byte positions. A reply that the part sends while it is busy holds a wrong value with no bus error. A wrong offset coefficient gives a constant offset that looks plausible, and no range check finds it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-070
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-065
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-073
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Review, Test
+TITLE: The waits of the AUAV driver
+STATEMENT: >>>
+With the `auav` feature, the driver shall wait at least 2.5 ms after power-on before its first command. It shall wait more than 10 ms after the first Start-Single command before it reads and discards that reading. It shall wait at least 2 ms between a memory read request and its memory data read, and longer after a busy reply. Its blocking measurement shall wait at least the maximum data update time of the measurement command before it reads the result.
+<<<
+RATIONALE: >>>
+DS-0432 Rev E, page 3 gives a power-on delay of at most 2.5 ms, a memory read access time of at most 2000 µs, and the maximum data update time of each command, for example 16.2 ms for Start-Average8 on the differential channel and 41.9 ms on the absolute channel. Page 12 recommends one discarded single reading of more than 10 ms on each channel after power-on, and a longer delay after a busy EEPROM reply.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-070
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-065
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-074
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The AUAV compensation and transfer functions, in pascals
+STATEMENT: >>>
+With the `auav` feature, the driver shall apply the linearity correction and the temperature correction of the extended compensation of DS-0432 Rev E, pages 13 to 16, with the coefficients of the channel. It shall convert the result P with the transfer function of page 4: for the differential channel, 1.25 × (P − 2²³) / 2²⁴ × 2 × the calibrated range; for the absolute channel, 250 mbar + 1.25 × (P − 0.1 × 2²⁴) / 2²⁴ × 1000 mbar. The calibrated range shall be a parameter of the driver, in pascals, with the value of the inch of water of 249.088 91 Pa. The driver shall give each pressure in pascals.
+<<<
+RATIONALE: >>>
+The part does not report its calibrated range, so the caller gives it. The data sheet states the differential ranges in inches of water, from ±5 inH2O for the L05D to ±100 inH2O for the L100D (page 2), and does not state which inch of water it uses. The driver converts each range with the conventional inch of water of NIST SP 811, Appendix B.8: 25.4 mm of water at 1000 kg/m³ under the standard gravity of 9.80665 m/s², which is 249.088 91 Pa. The definition holds no temperature, so it is one fixed value. The L30D range is then 7472.667 Pa. An inch of water at 4 °C is 249.082 Pa, and at 60 °F it is 248.84 Pa, so a different choice changes the pressure by less than 0.12 %.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-070
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-075
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The AUAV driver sends only documented commands
+STATEMENT: >>>
+With the `auav` feature, the driver shall send to the part only the measurement commands of DS-0432 Rev E, table 1, and the memory read requests of table 3 for the coefficient addresses of the channel.
+<<<
+RATIONALE: >>>
+The data sheet states that an undocumented command corrupts the calibration of the part (pages 9 and 12). A damaged calibration cannot be repaired in the field. The part has no register map, so this requirement takes the place of SPH-LIB-DEV-063 for the AUAV.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-070
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-063
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-076
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The range and the saturation of an AUAV sample
+STATEMENT: >>>
+With the `auav` feature, the driver shall refuse a sample whose raw pressure count or raw temperature count is 0 or 0xFFFFFF as saturated. It shall refuse as out of range a sample whose pressure or temperature is not a finite number, or whose pressure is outside the range of the channel widened by 1 %: ±1.01 × the calibrated range on the differential channel, and 240 mbar to 1260 mbar on the absolute channel.
+<<<
+RATIONALE: >>>
+A count at a limit of the 24-bit format can be a clipped value (SPH-LIB-DEV-062). The ranges are those of DS-0432 Rev E, page 2. The largest total error band is ±0.45 % of the span (page 3), so a correct reading can lie up to 0.9 % of the differential range outside the range. A margin of 1 % refuses no correct reading.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-070
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-036
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-062
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-028
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: INA2xx power monitor driver
+STATEMENT: >>>
+With the `ina2xx` feature, the driver crate shall configure an INA226, an INA228, an INA237 or an INA238 over an `embedded-hal` `I2c` bus for the shunt resistance and the maximum current that the caller gives, and decode the bus voltage, the current and the power into volts, amperes and watts.
+<<<
+RATIONALE: >>>
+The calibration register of the part sets the scale of the current and the power. Its value follows from the shunt resistance and the current range.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-029
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: ADXL345 accelerometer driver
+STATEMENT: >>>
+With the `adxl345` feature, the driver crate shall configure the ADXL345 over an `embedded-hal` `SpiDevice`, and decode its samples into metres per second squared.
+<<<
+RATIONALE: >>>
+The ADXL345 is an accelerometer of vibration measurement boards.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-081
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: SDM15 LIDAR protocol core
+STATEMENT: >>>
+With the `sdm15` feature, the driver crate shall decode the serial protocol of the YDLIDAR SDM15 single-point LIDAR from the bytes that the caller gives, give the frames of the commands that the caller sends, and run the start sequence of the part. It shall hold no UART type.
+<<<
+RATIONALE: >>>
+The SDM15 is a time-of-flight distance sensor on a serial link. The task that owns the UART moves the bytes, so the core is pure (SPH-LIB-DEV-001) and a host test drives it with a stream of bytes.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-082
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The SDM15 frame decoder
+STATEMENT: >>>
+With the `sdm15` feature, the decoder shall accept a frame of the header bytes AA then 55, a command byte, a length byte, the payload of that length and a checksum that is the low byte of the sum of each earlier byte of the frame. It shall take the bytes AA AA 55 as a header. It shall refuse a length greater than its payload buffer of 34 bytes, and shall find the next header after a refused frame.
+<<<
+RATIONALE: >>>
+The development manual of the SDM15 (V0.1.2, section 2.3) gives the frame. Its text calls the header 0x55AA, which is the little-endian reading of the two bytes; each example of sections 3.1 to 3.9 sends AA first. The longest reply is the self-test, with 34 bytes of payload (section 3.4), so a longer length is a corrupt byte. A decoder that trusts the length byte writes past its buffer. A decoder that drops the header on a second AA loses each frame that follows a stray AA.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-081
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-083
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The SDM15 start sequence
+STATEMENT: >>>
+With the `sdm15` feature, the start sequence shall start the part with these commands in this order: stop scan, get device information, self-test, set output frequency 1000 Hz, start scan. It shall send each command only after the reply to the command before. It shall refuse a part whose model number is not 160, a self-test result other than 1, and a frequency reply other than the code of 1000 Hz.
+<<<
+RATIONALE: >>>
+In scan mode the part accepts only the stop command (development manual V0.1.2, section 4), so a part that kept its power through a reset of the host needs the stop first. The manual recommends the version and the self-test before the start. The model code of the SDM15 is 160 (section 3.3). The reply to the frequency command repeats the command, with the code 4 for 1000 Hz (section 3.5).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-081
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-031
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-059
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-084
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The SDM15 distance sample
+STATEMENT: >>>
+With the `sdm15` feature, the decoder shall take a distance only from a frame of the command 0x60 with a length of 4. It shall give the distance as the little-endian 16-bit value of the first two payload bytes in mm, with the intensity and the interference bytes. The conversion to the distance sample type shall give the distance in metres, and shall refuse a distance below 50 mm or above 15000 mm as out of range.
+<<<
+RATIONALE: >>>
+Development manual V0.1.2, section 3.1, gives the scan frame. The data sheet V0.1.5, chart 1, gives the ranging distance as 50 mm to 15000 mm. The manual does not state the meaning of a distance outside that range, for example 0. The frame keeps the value as the part sends it, so the caller can read it, and the sample type holds only a distance inside the range of the part (SPH-LIB-DEV-036).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-081
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-036
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-040
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-085
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Review, Test
+TITLE: The waits of the SDM15 start sequence
+STATEMENT: >>>
+With the `sdm15` feature, the start sequence shall end the stop step at the echo of the stop command, followed by a wait of 10 ms, or after 200 ms with no frame. It shall drop each frame that arrives in the wait of 10 ms after the echo. It shall fail when a frame arrives 4 s or more after the stop command, and shall not fail a part that sent no frame for 200 ms, and when a reply or the first scan frame does not arrive within 4 s of its command.
+<<<
+RATIONALE: >>>
+The manual gives no times. An idle part may not answer the stop command, and the echo of a scanning part can be lost among its scan frames, so the end of the scan frames also ends the stop step. 200 ms is two times the interval of the scan frames at the lowest output frequency, 10 Hz (section 3.5). The manufacturer SDK waits 10 ms after the reply to the stop command, and then flushes the serial port, so a scan frame that the part sends after the echo does not fail the start. 4 s is two times the reply time of 2 s that the manufacturer SDK uses (SPH-LIB-DEV-068). A part that still scans 4 s after the stop command ignores it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-081
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-065
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-049
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: ISM330DHCX IMU driver
+STATEMENT: >>>
+With the `ism330dhcx` feature, the driver crate shall configure the ISM330DHCX over an `embedded-hal` `I2c` bus, and decode its samples into metres per second squared and radians per second.
+<<<
+RATIONALE: >>>
+The ISM330DHCX is an IMU of industrial and IoT boards. Its WHO_AM_I register at 0x0F holds 0x6B (DS13012, section 9.11). Its FIFO is in bypass mode at reset (section 9.6), so a driver that writes no FIFO register reads only the output registers. The measuring range of each axis is the full scale that the driver selects: ±2 g to ±16 g, and ±125 dps to ±4000 dps (table 2). The operating temperature range is -40 °C to +105 °C (table 2).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-050
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: IIS2MDC magnetometer driver
+STATEMENT: >>>
+With the `iis2mdc` feature, the driver crate shall configure the IIS2MDC over an `embedded-hal` `I2c` bus, and decode its samples into microteslas.
+<<<
+RATIONALE: >>>
+The IIS2MDC is a magnetometer of industrial and IoT boards. Its WHO_AM_I register at 0x4F holds 0x40 (DocID030986, section 8.4). Its sensitivity is 1.5 milligauss for each count, which is 0.15 microtesla, and its full scale on one axis is ±49.152 gauss, which is ±4915.2 microtesla (table 3).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-051
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: IIS2MDC temperature compensation
+STATEMENT: >>>
+With the `iis2mdc` feature, the driver shall set COMP_TEMP_EN in CFG_REG_A.
+<<<
+RATIONALE: >>>
+COMP_TEMP_EN is 0 at reset, and the data sheet states that it must be 1 for correct operation (DocID030986, section 8.5, table 24, note 1).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-050
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-052
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: LPS22HH barometer driver
+STATEMENT: >>>
+With the `lps22hh` feature, the driver crate shall configure the LPS22HH over an `embedded-hal` `I2c` bus, and decode its samples into pascals and degrees Celsius.
+<<<
+RATIONALE: >>>
+The LPS22HH is a barometer of IoT and flight-controller boards. Its WHO_AM_I register at 0x0F holds 0xB3 (DocID030890, section 9.5). Its operating pressure range is 260 hPa to 1260 hPa, and its operating temperature range is -40 °C to +85 °C (table 3). These are the measuring range of SPH-LIB-DEV-036. Its FIFO is in bypass mode at reset (section 9.9).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-053
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: HTS221 hygrometer driver
+STATEMENT: >>>
+With the `hts221` feature, the driver crate shall configure the HTS221 over an `embedded-hal` `I2c` bus, and decode its samples into percent relative humidity and degrees Celsius.
+<<<
+RATIONALE: >>>
+The HTS221 is a humidity and temperature sensor of IoT boards. Its WHO_AM_I register at 0x0F holds 0xBC (DocID026333, section 7.1). Its operating temperature range is -40 °C to +120 °C (table 3).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-054
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: HTS221 factory calibration
+STATEMENT: >>>
+With the `hts221` feature, the `configure` function shall read the calibration registers 0x30 to 0x3F of the part, and the driver shall compute each humidity and each temperature by linear interpolation between the two calibration points of the part. The driver shall clip the humidity to the range 0 % to 100 %. The `configure` function shall refuse a calibration whose two output counts of humidity, or of temperature, are equal.
+<<<
+RATIONALE: >>>
+Each part holds its own calibration points from the factory, and the output counts have no unit without them (DocID026333, section 8). The conversion is the decode of the part, as for the coefficients of the DPS310, and is not a calibration of the system. The data sheet states that software must clip a humidity outside the operating range (section 7.8), so a humidity outside 0 % to 100 % is not a refusal under SPH-LIB-DEV-036. Two equal output counts make the interpolation a division by zero.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-053
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-064
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The ST sensor drivers refuse a read before a configuration
+STATEMENT: >>>
+With the `ism330dhcx`, `iis2mdc`, `lps22hh` or `hts221` feature, the `read_sample` function of the driver shall give the error `NotConfigured`, with no bus access, until a call of `configure` succeeds. A call of `configure` that fails shall make `read_sample` give `NotConfigured` again.
+<<<
+RATIONALE: >>>
+A part that the driver did not configure, or whose configuration failed, can run in a state that the driver did not set, for example after a reset that did not complete. A sample from that state has a scale or a rate that the decode does not assume, and it looks valid. The error tells the task that the part has no valid configuration, and the task reports it in its health word.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-049
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-050
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-052
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-053
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-058
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A sensor driver applies no correction that the system learns
+STATEMENT: >>>
+A sensor driver shall not apply a correction that comes from samples or from the installation of the part, such as a bias, a hard-iron offset, a scale factor or an alignment. It shall not apply such a correction in software, and shall not write it to a user offset register of the part. A sensor driver shall limit no value to a range other than the range that the data sheet of the part gives. A driver may enable each function of the part that the data sheet describes for normal operation, such as the factory trim, a temperature compensation or a digital filter of the part.
+<<<
+RATIONALE: >>>
+A learned correction belongs to the system that uses the samples, which knows the mounting of the part and the conditions of the calibration. A driver that applies one hides the measurement of the part from that system, and two layers that both correct give a double correction. A limit other than the range of the part removes a true measurement. The functions of the part are part of its measurement as the data sheet specifies it. Examples of a user offset register are the OFFSET registers of the IIS2MDC and the X_OFS_USR to Z_OFS_USR registers of the ISM330DHCX.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-059
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A sensor driver gives the self-test of the part
+STATEMENT: >>>
+Each sensor driver of a part with a self-test shall give a `self_test` function that runs the self-test of the part, as its data sheet defines it, and refuses an output change outside the limits of the data sheet for any axis. After the test, the function shall leave the part in the configuration that `configure` wrote. The documentation of the driver shall state the worst-case time that the function blocks, and the condition of the part that the data sheet needs for the test, such as a part at rest.
+<<<
+RATIONALE: >>>
+The self-test moves the sensing element with an internal force, so it finds a sensing element or a signal chain that has failed, which the identity, the read-back and the range checks do not find. The test changes the output of the part, so the system chooses when to run it, for example before the first sample that it uses.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-033
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-060
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The self-test limits of the ISM330DHCX
+STATEMENT: >>>
+With the `ism330dhcx` feature, the `self_test` function shall refuse an accelerometer output change outside 40 mg to 1700 mg on any axis. It shall run the gyroscope self-test at the full scale of ±2000 dps, and shall refuse an output change outside 150 dps to 700 dps on any axis.
+<<<
+RATIONALE: >>>
+DS13012 table 2 gives these limits for a part at rest. The output change is the absolute value of the output with the self-test enabled minus the output with it disabled. The accelerometer limits do not depend on the full scale. The data sheet gives the gyroscope limits for ±250 dps and for ±2000 dps only.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-059
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-061
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The self-test limits of the IIS2MDC
+STATEMENT: >>>
+With the `iis2mdc` feature, the `self_test` function shall refuse an output change outside 15 mgauss to 500 mgauss on any axis.
+<<<
+RATIONALE: >>>
+DocID030986 table 3 gives these limits. The output change is the output with the self-test enabled minus the output with it disabled (table 3, note 10).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-059
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-062
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A sensor driver refuses a saturated count with its own error
+STATEMENT: >>>
+Each sensor driver shall refuse a sample in which a raw count is at a limit of its format at which the part clips its input. It shall give for it an error that differs from the error of SPH-LIB-DEV-036 and from each other error of the driver, and that names each channel of the sample with such a count. A limit of a format that is a true measurement, such as zero in an unsigned format of a quantity that cannot be negative, is not a saturation. The documentation of the driver shall state, for each channel, the limits that it refuses as a saturation.
+<<<
+RATIONALE: >>>
+A count at a limit of its format can be a value that the part clipped, so it is not a measurement. For a part whose full scale fills the format, the range of the part ends one count inside the format. Zero in the unsigned bus voltage of a power monitor is the voltage of a rail that is off, so a refusal of it would refuse a true measurement. A saturation shows an input above the full scale, such as a shock, with a part that works. A value inside the format and outside the range of the part shows a fault of the part, of the bus or of the decode. The system reacts to the two in different ways, so it must tell them apart. The channels let the system find, for example, the axis of a shock.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-036
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-063
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A sensor driver writes only the registers that the data sheet permits
+STATEMENT: >>>
+Each sensor driver shall write only a register that the data sheet of the part documents as writable, and shall write each bit that the data sheet fixes with the value that it gives, unless another requirement of the driver states the value of that bit. The documentation of the driver shall list each register that the driver writes.
+<<<
+RATIONALE: >>>
+Data sheets state that a write to a reserved register can damage the part permanently, for example DS13012 section 10, DocID030986 section 7, DocID030890 section 8 and DocID026333 section 6. A write to a factory calibration register changes the measurement of the part until the next boot. A requirement that states the value of a fixed bit records the evidence for that value, for example SPH-LIB-DEV-048 for two reserved bits of the ICM-42688-P and the IIM-42652.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-014
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-055
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A data-ready output that does not stop after a missed read
+STATEMENT: >>>
+A sensor driver of a part with a data-ready output shall give a configuration that puts the data-ready signal on an interrupt pin of the part, push-pull and active high. When the part can give a pulse for each sample, the driver shall select the pulse. The documentation of the driver shall state whether the signal is a pulse or a level that a read clears.
+<<<
+RATIONALE: >>>
+An interrupt line on a rising edge sees a level only one time. When a task misses one read of a part that holds the level until a read, the level stays high and gives no further edge. A pulse gives an edge for each sample, so a missed read loses one sample only.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-014
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-056
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: I2C bus scan
+STATEMENT: >>>
+With the `i2c_scan` feature, the driver crate shall give a function that probes each 7-bit address from 0x08 to 0x77 one time over an `embedded-hal` `I2c` bus, and gives the set of addresses that acknowledged. The probe of an address from 0x30 to 0x37 and from 0x50 to 0x5F shall be a read of one byte, and the probe of each other address shall be a write of zero bytes.
+<<<
+RATIONALE: >>>
+The I2C-bus specification (NXP UM10204, section 3.1.12) reserves the addresses 0x00 to 0x07 and 0x78 to 0x7F. A write of zero bytes can change the state of some EEPROMs and of some write-only parts at 0x30 to 0x37 and 0x50 to 0x5F. The `i2cdetect` tool of Linux reads one byte at those addresses for this reason.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-057
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Compare an I2C bus scan with the declared devices
+STATEMENT: >>>
+With the `i2c_scan` feature, the driver crate shall give a function that compares the result of a scan with a list of declared addresses, and gives each declared address that did not acknowledge and each address that acknowledged and is not declared.
+<<<
+RATIONALE: >>>
+A declared device that does not answer shows a wrong address, a part that is not fitted or a dead part. An address that answers and is not declared shows a part that the board declaration does not hold. Both show before a driver runs.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-056
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-015
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Clause 22 PHY core
+STATEMENT: >>>
+A module of the device cores shall reset a PHY, start auto-negotiation with the abilities that the
+caller gives, and report the link, the speed and the duplex, through an MDIO trait only.
+<<<
+RATIONALE: >>>
+IEEE 802.3, clause 22, gives the registers `BMCR`, `BMSR`, `ANAR` and `ANLPAR` to each PHY. The
+core then holds no MAC and no bus type (SPH-LIB-DEV-001).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-016
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: PHY identity
+STATEMENT: >>>
+The PHY core shall refuse a PHY whose identity registers, without the revision bits, give none of
+the identities that the caller accepts, and shall give the caller the identity that it found.
+<<<
+RATIONALE: >>>
+A wrong PHY, or a PHY at another MDIO address, can need another bring-up. The refusal names the
+fault before the link fails without a sign.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-015
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-017
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Known PHY identities
+STATEMENT: >>>
+The PHY core shall give the identity of the Microchip LAN8742A (`PHYID1` 0x0007, `PHYID2` 0xC130)
+and of the Microchip KSZ8091 (`PHYID1` 0x0022, `PHYID2` 0x1560).
+<<<
+RATIONALE: >>>
+The NUCLEO-H753ZI carries a LAN8742A and the FRDM-A-S32K358 a KSZ8091RNDIA. Bits 3:0 of `PHYID2`
+hold the silicon revision. KSZ8091RNA/RND data sheet DS00002298B, tables 4-3 and 4-4: `PHYID1` is
+0x0022 and `PHYID2` is 0x156x.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-016
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-030
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: MCP2518FD CAN controller driver
+STATEMENT: >>>
+With the `mcp2518fd` feature, the driver crate shall configure the MCP2518FD over an `embedded-hal` `SpiDevice` for the bit timing that the caller gives, transmit and receive classic CAN and CAN FD frames, and report the error state of the controller.
+<<<
+RATIONALE: >>>
+The MCP2518FD adds a CAN FD controller on an SPI bus to a chip that has no CAN controller, or too few.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-001
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-042
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: MCP2518FD frames CAN FD with the ISO CRC
+STATEMENT: >>>
+With the `mcp2518fd` feature, the driver shall configure the MCP2518FD to frame each CAN FD frame with the CRC of ISO 11898-1:2015.
+<<<
+RATIONALE: >>>
+A node in ISO CAN FD mode refuses a frame with the CRC of the non-ISO CAN FD specification. The CAN FD controller of a microcontroller, for example the FDCAN of the STM32H7, uses ISO mode at reset. The ISOCRCEN bit of C1CON selects the ISO CRC, and is 1 at reset (MCP2518FD data sheet DS20006027B, register 3-7).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-030
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-043
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: MCP2518FD checks the CRC of each SPI access
+STATEMENT: >>>
+With the `mcp2518fd` feature, the driver shall read each register and each RAM word of the MCP2518FD with the READ_CRC instruction, and write each with the WRITE_SAFE or WRITE_CRC instruction. A read whose CRC does not match shall be read again one time, and a second mismatch shall give an error. A write that the part refuses for its CRC shall give an error.
+<<<
+RATIONALE: >>>
+A READ instruction of the MCP2518FD can give wrong data for some control registers, because of a glitch on SDO (MCP2518FD errata DS80000789F, item 1). The workaround of the errata is READ_CRC with one read again. With no CRC, a bit error on the SPI bus also reaches the identity check, the read-back and the health check as a false fault, or reaches a frame as wrong data.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-030
+
+[REQUIREMENT]
+UID: SPH-LIB-DEV-044
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEVICE-CORES
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: MCP2518FD reports a RAM error
+STATEMENT: >>>
+With the `mcp2518fd` feature, the driver shall turn on the error correction code of the RAM of the MCP2518FD, and the `health` function shall report a failure while the part holds the flag of a detected double-bit error or of a corrected single-bit error. The driver shall give a separate function that clears these flags.
+<<<
+RATIONALE: >>>
+The RAM of the MCP2518FD holds the frames and the FIFO objects. With the code off, a bad RAM word reaches a frame with no sign. The single-error correction does not work in all cases (MCP2518FD errata DS80000789F, item 2), so the driver uses the flags for detection, and does not depend on the correction. The `health` function writes nothing (SPH-LIB-DEV-033), so the flags stay set until the owning task clears them after it handled the error.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-DEV-030
+
+[[/SECTION]]

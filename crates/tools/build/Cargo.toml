@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-build"
+description = "Sophron build tool: manifest to image table, region plan, linker script and task handles"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.helsing]
+layer = "tool"
+profile = "tool"
+area = "tool"
+role = "Build tool: manifest to table, plan and linker script"
+metrics = true
+
+[lints]
+workspace = true
+
+[dependencies]
+hs-sophron-table = { path = "../../kernel/table" }
+hs-sophron-task = { path = "../../kernel/task" }
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"
+toml = "1"
+
+[build-dependencies]
+hs-ha-lint = { path = "../ha-lint" }
+
+[[bin]]
+name = "sophron-build"
+path = "src/main.rs"
+
+[dev-dependencies]
+# The status block of the monitor crate, whose size the region of SPH-DBG-061 holds.
+hs-sophron-monitor = { path = "../monitor" }

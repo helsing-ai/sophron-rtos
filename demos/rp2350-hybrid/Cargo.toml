@@ -1,0 +1,90 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-demo-rp2350-hybrid"
+description = "Sophron demonstration of two architectures on the RP2350-PiZero: the compound USB device with core 0 on Arm, built for thumbv8m; package `core1` builds core 1 for RISC-V"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[package.metadata.helsing]
+layer = "demonstration"
+profile = "baseline"
+support = 0
+
+[lints]
+workspace = true
+
+
+[dependencies]
+hs-sophron-arch-armv8m = { path = "../../crates/targets/arch/armv8m" }
+hs-sophron-chip-rp2350 = { path = "../../crates/targets/chip/rp2350" }
+hs-sophron-table = { path = "../../crates/kernel/table" }
+hs-sophron-cell = { path = "../../crates/kernel/cell" }
+hs-sophron-port = { path = "../../crates/kernel/port" }
+hs-sophron-command = { path = "../../crates/lib/command" }
+embedded-io = { version = "0.7", default-features = false }
+hs-sophron-io = { path = "../../crates/lib/io" }
+hs-sophron-rtt = { path = "../../crates/lib/rtt" }
+hs-sophron-pl022-spi = { path = "../../crates/drivers/arm/pl022-spi", features = ["task"] }
+hs-sophron-sd = { path = "../../crates/lib/sd", features = ["spi-card"] }
+hs-sophron-block-device = { path = "../../crates/lib/block-device" }
+hs-sophron-rp2350-usb = { path = "../../crates/drivers/raspberrypi/rp2350-usb", features = ["task"] }
+hs-sophron-usbd-msc = { path = "../../crates/lib/usbd-msc" }
+usb-device = { path = "../../crates/lib/usb-device", package = "hs-sophron-usb-device" }
+usbd-serial = { path = "../../crates/lib/usbd-serial", package = "hs-sophron-usbd-serial" }
+embedded-hal = "1.0"
+hs-sophron-shim-core = { path = "../../crates/kernel/shim-core" }
+hs-sophron-supervisor = { path = "../../crates/kernel/supervisor" }
+hs-sophron-task = { path = "../../crates/kernel/task" }
+hs-sophron-task-rt = { path = "../../crates/kernel/task-rt" }
+
+[build-dependencies]
+hs-sophron-build = { path = "../../crates/tools/build" }
+
+# The executables of core 0. The sources are those of the compound demonstration and of the two-core
+# demonstration, which document them. The console, card and
+# warden tasks share their source with the two-core demonstration of the USB drive.
+
+[[bin]]
+name = "kernel-rp2350-pizero"
+path = "../rp2350/src/kernel.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "supervisor"
+path = "../rp2350-compound/src/supervisor.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "console"
+path = "../rp2350/src/console.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "card"
+path = "../rp2350/src/card.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "usb"
+path = "../rp2350-compound/src/usb.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "server"
+path = "../rp2350-compound/src/server.rs"
+test = false
+bench = false
+doc = false

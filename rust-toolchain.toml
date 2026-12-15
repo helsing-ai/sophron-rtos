@@ -1,0 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[toolchain]
+channel = "1.96.0"
+components = ["clippy", "rustfmt", "llvm-tools-preview"]
+targets = ["thumbv7em-none-eabihf", "thumbv8m.main-none-eabi", "thumbv8m.main-none-eabihf", "riscv32imac-unknown-none-elf"]

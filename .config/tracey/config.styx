@@ -1,0 +1,56 @@
+// SPDX-FileCopyrightText: 2026 Helsing GmbH
+// SPDX-License-Identifier: Apache-2.0
+// Tracey measures whether each requirement that code can discharge has a code reference.
+// The overview document holds only conventions, so it is not in the spec set. The spec
+// `sophron-safety` holds internal requirements whose implementation is in the internal directory.
+// When the internal directory does not exist, the internal patterns match nothing.
+specs (
+  {
+    name sophron
+    include (
+      docs/requirements/10-stakeholder.sdoc
+      docs/requirements/20-kernel.sdoc
+      docs/requirements/30-cells.sdoc
+      docs/requirements/40-portability.sdoc
+      docs/requirements/50-supervisor-sys.sdoc
+      docs/requirements/60-build-tool.sdoc
+      docs/requirements/80-host-port.sdoc
+      docs/requirements/81-shim-core.sdoc
+      docs/requirements/82-task-runtime.sdoc
+      docs/requirements/84-bootloader.sdoc
+      docs/requirements/86-debug.sdoc
+      docs/requirements/87-performance.sdoc
+      docs/requirements/90-process.sdoc
+      docs/requirements/93-application-conditions.sdoc
+      docs/requirements/95-multicore.sdoc
+      docs/requirements/libraries/*.sdoc
+      docs/requirements/demos/*.sdoc
+      docs/requirements/targets/*.sdoc
+      docs/requirements/drivers/*.sdoc
+      docs/requirements/boards/*.sdoc
+      internal/docs/requirements/boards/*.sdoc
+      internal/docs/requirements/demos/*.sdoc
+      internal/docs/requirements/libraries/*.sdoc
+    )
+    impls (
+      {
+        name rust
+        include (crates/**/*.rs demos/**/*.rs scripts/*.py scripts/tests/*.py scripts/*.sh scripts/tests/*.sh internal/**/*.rs internal/**/*.py internal/**/*.sh)
+        exclude (target/**)
+      }
+    )
+  }
+  {
+    name sophron-safety
+    include (
+      internal/docs/requirements/safety/*.sdoc
+    )
+    impls (
+      {
+        name scripts
+        include (internal/**/*.py internal/**/*.sh internal/**/*.rs)
+        exclude (target/**)
+      }
+    )
+  }
+)

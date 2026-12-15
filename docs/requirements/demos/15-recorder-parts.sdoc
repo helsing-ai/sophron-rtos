@@ -1,0 +1,122 @@
+[DOCUMENT]
+TITLE: Sophron demonstrations — Flight recorder
+UID: DEMO-RECORDER
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: DEMO-REC
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Sessions
+
+[REQUIREMENT]
+UID: DEMO-REC-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: RECORDER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Blocking session management
+STATEMENT: >>>
+A session crate shall name and select the recording sessions on an exFAT volume that the exFAT
+library mounts (SPH-LIB-EXFAT-001). Each operation on the device shall be a blocking call.
+<<<
+RATIONALE: >>>
+A recorder starts a new session for each flight. The names and the selection of the sessions are a
+decision of the recorder, not of the file system, so they are in the application.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-EXFAT-001
+
+[REQUIREMENT]
+UID: DEMO-REC-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: RECORDER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A full medium reclaims its oldest recordings
+STATEMENT: >>>
+When a medium has too little free space for a session to continue, the session management shall
+select whole recordings for deletion, oldest first, and shall never select the session that is
+being written.
+<<<
+RATIONALE: >>>
+A recorder that stops when the card is full loses the newest flight, which is the one that matters. The session in progress is never the one to lose.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-EXFAT-003
+
+[REQUIREMENT]
+UID: DEMO-REC-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: RECORDER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A producer is not blocked by the recorder buffer
+STATEMENT: >>>
+Offering a sample to the recorder buffer shall not block the producer. When the buffer cannot accept
+a sample, it shall drop the sample and count the drop for each stream.
+<<<
+RATIONALE: >>>
+A producer is a sensor or estimator task. A slow card must cost recorded samples, counted, and never delay the producer.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-EXFAT-003
+
+[REQUIREMENT]
+UID: DEMO-REC-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: RECORDER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Session names without a clock
+STATEMENT: >>>
+Each recording session shall have a distinct name that the session management derives from the
+names on the medium, so that a later session never overwrites an earlier one. The name shall not
+depend on a clock.
+<<<
+RATIONALE: >>>
+The system has no wall clock at start. A name from the names on the card is distinct without one.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-EXFAT-003
+
+[REQUIREMENT]
+UID: DEMO-REC-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: RECORDER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Durability and rotation
+STATEMENT: >>>
+The storage crates shall let the recorder commit data to the medium at an interval that it chooses,
+and shall let it close a session and start a new one before the session reaches a size limit of the
+file system.
+<<<
+RATIONALE: >>>
+A power loss costs at most the data since the last commit. A session that closes before a size limit stays readable.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-EXFAT-003
+
+[[/SECTION]]

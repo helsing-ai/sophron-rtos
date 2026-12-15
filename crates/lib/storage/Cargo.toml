@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "hs-sophron-storage"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+description = "Blocking storage layer: exFAT formatting and the partition table"
+license = "Apache-2.0"
+publish.workspace = true
+
+[package.metadata.helsing]
+layer = "library"
+profile = "qm"
+area = "storage"
+role = "exFAT formatting and partition table"
+
+[lints]
+workspace = true
+
+[dependencies]
+# The block-device seam the whole storage stack is built on: a card driver implements
+# it, the exFAT stack consumes it, and an encryption wrapper can insert between them
+# without either side noticing (SPH-LIB-BLK-001).
+hs-sophron-block-device = { path = "../block-device" }
+aligned = "0.4.2"
+
+[dev-dependencies]
+# Round-trip the formatter against the filesystem that has to mount what it wrote:
+# a volume formatted in RAM is mounted, written, and read back by the same code
+# that will run on the target.
+hs-sophron-exfat = { path = "../exfat" }

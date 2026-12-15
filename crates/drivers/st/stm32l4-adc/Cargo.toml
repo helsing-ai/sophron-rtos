@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-stm32l4-adc"
+description = "Sophron driver of the ADC of the STM32L41x to STM32L46x (RM0394): power-up, calibration and one run of single conversions of the internal reference and two channels, for any base address (QM)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.helsing]
+layer = "driver"
+profile = "qm"
+support = 0
+area = "driver"
+role = "ADC driver of the STM32L41x to STM32L46x"
+
+[lints]
+workspace = true
+
+[dependencies]
+hs-sophron-task-rt = { path = "../../../kernel/task-rt", optional = true }
+
+[features]
+# The register access through the peripheral handle that the start code gives a task (SPH-PORT-042).
+task = ["dep:hs-sophron-task-rt"]

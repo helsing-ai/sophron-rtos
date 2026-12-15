@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+/target
+/build
+/public
+/output
+.DS_Store
+__pycache__/

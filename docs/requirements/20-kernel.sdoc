@@ -1,0 +1,1052 @@
+[DOCUMENT]
+TITLE: Sophron — Kernel
+UID: SPH-KERNEL
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-KRN
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Structure
+
+[REQUIREMENT]
+UID: SPH-KRN-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Review, Test
+TITLE: The kernel core is a deterministic state machine
+STATEMENT: >>>
+Each kernel decision shall be made by one function of the kernel core that takes the kernel state
+and one event, and gives the next kernel state and one outcome. The function shall do no
+input or output, shall read no clock, and shall contain no code specific to an architecture. Two
+calls with equal state and an equal event shall give an equal next state and an equal outcome.
+<<<
+RATIONALE: >>>
+A deterministic function with no input or output builds for a host, runs in unit tests and is
+available to the model checker. The architecture shim is then the only part of the kernel that
+needs target hardware to verify.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-041
+
+[REQUIREMENT]
+UID: SPH-KRN-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-SHIM
+ALLOCATION: SW
+VERIFICATION: Review, Test
+TITLE: The architecture shim contract
+STATEMENT: >>>
+The architecture shim shall give the kernel core these events, each with the monotonic time in
+microseconds at which it occurred: boot, system call from the running task, alarm, interrupt, and
+task fault. A system call event and a task fault event name the task. A system call can give an
+outbox, the bytes that the task sends, and an inbox, the buffer that receives bytes for the task.
+The outbox and the inbox stay valid until the call is complete. The shim shall apply each outcome
+completely before it gives the next event. An outcome holds:
+
+- the task to run, or no task;
+- the result of the last system call of that task, when the call is complete;
+- a transfer: a number of bytes to copy from the outbox of one task to the inbox of another task,
+  or no transfer;
+- the time of the next alarm, or no alarm;
+- the set of masked interrupts;
+- the tasks to reset to their initial state;
+- a command to enter the safe state.
+<<<
+RATIONALE: >>>
+A closed list of events and actions is the complete interface between the verified core and the
+target-specific shim. A reviewer of a new shim checks this list and nothing else. The core decides
+each transfer and its length; the shim only copies the bytes, so the core never reads task memory.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-041
+- TYPE: Parent
+  VALUE: SPH-STK-040
+
+[REQUIREMENT]
+UID: SPH-KRN-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The kernel takes its configuration only from the image table
+STATEMENT: >>>
+The kernel core shall decode the task table from the image table that SPH-BLD-007 defines, and shall
+take its configuration from no other source. The architecture shim shall take the region plan from
+the same image table.
+<<<
+RATIONALE: >>>
+Using one image table representation prevents configuration drift between the build output and the
+kernel at boot.
+The kernel takes no configuration from a source that a task can change (CC FMT_MSA.3).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-001
+
+[REQUIREMENT]
+UID: SPH-KRN-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The kernel refuses an invalid configuration
+STATEMENT: >>>
+The kernel core shall refuse to boot, and shall command the safe state, when the image table
+violates one of these rules:
+
+- The table holds 1 to the task capacity tasks, and 0 to the interrupt capacity interrupts
+  (SPH-KRN-087).
+- The capacities that the table states are those of the kernel (SPH-KRN-088).
+- The priority of each task is its position in the table. Task 0 has the highest priority.
+- Each safety task has a higher priority than each QM task, and each QM task has a higher priority
+  than each unclaimed task.
+- The supervisor is a safety task.
+- Each task has a budget greater than zero.
+- A task has permission to send only to a task of higher priority.
+- No task has permission to post to a task of a higher band.
+- Each interrupt has an owner task that the table holds, and no two interrupts have the same
+  number.
+<<<
+RATIONALE: >>>
+These rules carry the temporal isolation argument (SPH-STK-012, SPH-STK-013). The build tool
+enforces them too, but the kernel is the last place a defective table can be stopped before
+it runs. A position as priority makes each priority comparison a bit operation on a task mask.
+Two tasks with the same priority would need a rule to choose between them, and a second level of
+selection in the kernel, for no gain over one more position.
+The kernel refuses a configuration that it cannot enforce, so it never starts with a weaker policy
+than the manifest states (CC FPT_INI.1).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-012
+- TYPE: Parent
+  VALUE: SPH-STK-013
+
+[REQUIREMENT]
+UID: SPH-KRN-007
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Configuration decode and validation are separate
+STATEMENT: >>>
+The kernel core shall decode the image table into a configuration value in one function, and shall
+check the rules of SPH-KRN-004 on a configuration value in a second function. The kernel core shall
+load a kernel from a configuration value that the second function accepted. A kernel loaded from
+the image table shall be equal to a kernel loaded from the configuration value that the image table
+decodes to.
+<<<
+RATIONALE: >>>
+A test, a proof harness or a fuzz target can then give the validation rules and the scheduler a
+configuration directly, with concrete counts. A bounded proof of the scheduler does not need to
+follow the byte parser, and the parser has its own proof.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-041
+
+[REQUIREMENT]
+UID: SPH-KRN-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Review, Analysis
+TITLE: Fixed capacity
+STATEMENT: >>>
+The kernel core shall hold all of its state in memory whose size is fixed at compile time, and shall
+hold no payload bytes. A request or reply payload shall hold at most 128 bytes.
+<<<
+RATIONALE: >>>
+Fixed capacity gives a fixed memory footprint and a bounded copy time for each system call.
+128 bytes holds a CAN FD frame with its identifier. The shim copies the payloads (SPH-KRN-002), so
+the core state stays small enough for a bounded model checker.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-002
+
+[REQUIREMENT]
+UID: SPH-KRN-087
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Task capacity and interrupt capacity
+STATEMENT: >>>
+The task capacity and the interrupt capacity shall each be one of 32, 64 and 128, and each shall be
+32 when the integrator states no value. The integrator shall state each capacity as a build setting
+of the workspace, and the build shall fail when a stated value is not one of these.
+
+The kernel core shall hold each set of tasks in a bit mask with one bit for each task of the task
+capacity, and each set of interrupts in a bit mask with one bit for each interrupt of the interrupt
+capacity.
+<<<
+RATIONALE: >>>
+One bit for each task keeps each priority comparison and each permission check a bit operation on a
+mask. A wider mask costs more instructions for each operation and makes each bounded proof larger,
+so a system that needs few tasks keeps the narrow mask. The capacity is part of the task interface,
+so it is fixed for the whole build, not for one crate. A short list of widths keeps the number of
+configurations that the tests and the proofs cover small.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-002
+
+[REQUIREMENT]
+UID: SPH-KRN-088
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The image table states the capacities
+STATEMENT: >>>
+The image table shall state the task capacity and the interrupt capacity that the build tool used.
+The kernel core shall refuse to boot, and shall command the safe state, when a capacity that the
+table states differs from the capacity of the kernel. The kernel executable and each task
+executable shall record the capacities that they were built with.
+<<<
+RATIONALE: >>>
+A kernel, a table and task images from builds with different capacities disagree on the width of
+each mask. The kernel then reads a permission or a fault record of the wrong task.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-KRN-004
+
+[REQUIREMENT]
+UID: SPH-KRN-089
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test, Analysis
+TITLE: The kernel loads its state in place
+STATEMENT: >>>
+The kernel core shall give a constant initial kernel state, and shall load the image table into a
+kernel state that the caller holds. The load shall decode, validate and set the boot state in that
+kernel state, and shall not return a kernel state or a configuration value.
+<<<
+RATIONALE: >>>
+The kernel state and its configuration are each larger than a few kilobytes. A load that returns
+either of them by value puts a copy on the kernel stack of the first trap, inflating the worst-case
+kernel stack bound. The caller holds the state in static memory (SPH-SHIM-082).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-082
+- TYPE: Parent
+  VALUE: SPH-KRN-007
+
+[REQUIREMENT]
+UID: SPH-KRN-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A shim contract violation commands the safe state
+STATEMENT: >>>
+The kernel core shall command the safe state, as SPH-KRN-062 gives, on each of these events:
+
+- an event with a time earlier than the time of the previous event;
+- a system call or a task fault that names a task other than the task of the previous outcome;
+- an interrupt with a number that the image table does not hold;
+- an interrupt that is masked;
+- an event before the boot event, or a second boot event.
+<<<
+RATIONALE: >>>
+Each case is a defect in the architecture shim. The shim is safety code, so the kernel stops
+instead of guessing what the shim meant.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-041
+- TYPE: Parent
+  VALUE: SPH-STK-022
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Scheduling
+
+[REQUIREMENT]
+UID: SPH-KRN-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test, Analysis
+TITLE: Strict priority selection
+STATEMENT: >>>
+After each event, the outcome shall name the runnable task with the highest priority, or no task
+when no task is runnable.
+<<<
+RATIONALE: >>>
+Selection after each event makes preemption immediate: an event that makes a higher-priority task
+runnable gives it the processor in the same outcome.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-012
+
+[REQUIREMENT]
+UID: SPH-KRN-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Boot
+STATEMENT: >>>
+At boot, each task shall be runnable from its entry point, with no pending notifications, no armed
+timer and a used budget of zero. Each interrupt shall be masked.
+<<<
+RATIONALE: >>>
+A defined start state makes the first activation of each task subject to the same analysis as every
+later activation.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-001
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Time, timers and notifications
+
+[REQUIREMENT]
+UID: SPH-KRN-020
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Monotonic time
+STATEMENT: >>>
+The time system call shall return the time of the event that carries the call, in microseconds.
+<<<
+RATIONALE: >>>
+Budget accounting and timers depend on time that does not go back. A shim defect that gives earlier
+time is a contract violation and is reported, not absorbed.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-030
+
+[REQUIREMENT]
+UID: SPH-KRN-021
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: One timer for each task
+STATEMENT: >>>
+A task shall be able to arm its timer with an absolute deadline and a set of notification bits, and
+to disarm it. To arm the timer replaces the previous deadline. When the time of an event is equal to
+or later than the deadline, the kernel shall post the bits to the task and disarm the timer.
+<<<
+RATIONALE: >>>
+One timer for each task with notification delivery covers periodic work, timeouts and driver waits
+with one mechanism, and needs no timer queue.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-030
+
+[REQUIREMENT]
+UID: SPH-KRN-022
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Next alarm
+STATEMENT: >>>
+The outcome shall give the earliest of these times as the next alarm: each armed timer deadline, and
+the first time at which the used budget of the selected task would be more than its budget.
+<<<
+RATIONALE: >>>
+The kernel needs control at each deadline and at each budget exhaustion, and at no other time. A
+single alarm gives a tickless kernel with no periodic interrupt.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-020
+- TYPE: Parent
+  VALUE: SPH-STK-030
+
+[REQUIREMENT]
+UID: SPH-KRN-023
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Post
+STATEMENT: >>>
+A post shall set the named notification bits of the named task. A post that the image table does
+not permit is a system call violation (SPH-KRN-070).
+<<<
+RATIONALE: >>>
+A post is the only asynchronous signal between tasks. It does not block the sender, so it cannot
+make a safety task wait.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-030
+
+[REQUIREMENT]
+UID: SPH-KRN-024
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Receive
+STATEMENT: >>>
+A receive names a notification mask, and states whether it accepts requests. The kernel shall
+complete it as follows, in this order:
+
+1. If pending bits are in the mask, return those bits and clear them.
+2. If the receive accepts requests and one or more tasks wait to send to the caller, return the
+   identity, the operation code and the payload length of the waiting sender with the highest
+   priority, and transfer its payload from the outbox of the sender to the inbox of the caller.
+3. Otherwise, block the caller until step 1 or step 2 applies.
+<<<
+RATIONALE: >>>
+Notifications first means that interrupts and timers are never delayed by a queue of requests.
+Priority order among senders means that a safety client is served before a QM client. A receive
+that accepts requests gives an inbox of 128 bytes, so a request is never cut.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-030
+- TYPE: Parent
+  VALUE: SPH-STK-031
+
+[REQUIREMENT]
+UID: SPH-KRN-083
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Device ID call
+STATEMENT: >>>
+The device ID system call shall return the device ID that the boot event carried (SPH-KRN-085), or
+none when the boot event carried none.
+<<<
+RATIONALE: >>>
+The kernel core holds no fact of a chip. The shim gives the ID one time, with the boot event, so the
+call reads only kernel state, and each call gives the same value.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-034
+
+[REQUIREMENT]
+UID: SPH-KRN-084
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Each task can make the device ID call
+STATEMENT: >>>
+The kernel shall complete the device ID system call of each task, with no grant of the image table
+and no memory region.
+<<<
+RATIONALE: >>>
+The ID is the same for each task and the call changes no state, so it gives a task no control of
+another task and no channel to another task. A grant would only add a manifest entry to each task
+that needs the ID.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-034
+
+[REQUIREMENT]
+UID: SPH-KRN-085
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-SHIM
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The boot event carries the device ID
+STATEMENT: >>>
+The boot event shall carry the device ID: the unique ID of the device as 1 to 128 bits with its
+length in bits, or none.
+<<<
+RATIONALE: >>>
+The boot event comes before each other event, so the kernel core holds the ID before a task can ask
+for it. 128 bits hold the unique ID of each supported chip, and fill four 32-bit words of the result.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-KRN-002
+- TYPE: Parent
+  VALUE: SPH-STK-034
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Interrupts
+
+[REQUIREMENT]
+UID: SPH-KRN-030
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Interrupt delivery
+STATEMENT: >>>
+On an interrupt event, the kernel shall post the notification bits that the image table gives for
+the interrupt to its owner task, and the outcome shall mask the interrupt.
+<<<
+RATIONALE: >>>
+The interrupt stays masked until the owner has handled it, so an interrupt storm costs at most one
+notification and cannot take processor time from a task of higher priority than the owner.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-030
+- TYPE: Parent
+  VALUE: SPH-STK-012
+
+[REQUIREMENT]
+UID: SPH-KRN-031
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Interrupt re-enable
+STATEMENT: >>>
+The owner of an interrupt shall be able to unmask it. A request to unmask an interrupt from a task
+that does not own it is a system call violation (SPH-KRN-070).
+<<<
+RATIONALE: >>>
+Only the owner knows when the device is ready for the next interrupt.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-030
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Request and reply
+
+[REQUIREMENT]
+UID: SPH-KRN-040
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Send
+STATEMENT: >>>
+A send names a receiver, an operation code, a payload in the outbox, and the capacity of the inbox
+for the reply. The kernel shall block the sender until the receiver replies or the receiver faults.
+When the receiver takes the request (SPH-KRN-024), the outcome shall transfer the payload from the
+outbox of the sender to the inbox of the receiver. A send to a receiver that is stopped shall return
+at once with the result that the receiver failed. A send with a reply capacity of more than 128
+bytes, or that the image table does not permit, is a system call violation (SPH-KRN-070).
+<<<
+RATIONALE: >>>
+The transfer copies between task buffers, so no task memory is shared through a request. The sender
+is blocked until the reply, so its outbox does not change before the transfer. Permission only to
+higher-priority receivers (SPH-KRN-004) means that a safety task can never be blocked by a QM
+receiver.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-031
+- TYPE: Parent
+  VALUE: SPH-STK-013
+
+[REQUIREMENT]
+UID: SPH-KRN-041
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Reply
+STATEMENT: >>>
+A reply names a sender identity, a result code and a payload in the outbox. If the sender with that
+identity waits for a reply from the caller, the outcome shall transfer the payload, cut to the reply
+capacity of the sender, from the outbox of the caller to the inbox of the sender. The kernel shall
+then make the sender runnable with the result code and the length of the transfer. Otherwise the
+kernel shall discard the reply and tell the caller that it discarded it.
+<<<
+RATIONALE: >>>
+The sender identity holds the restart generation of the sender. A reply to a client that restarted
+after it sent the request must not reach the new instance of that client.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-031
+
+[REQUIREMENT]
+UID: SPH-KRN-042
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A receiver fault releases its senders
+STATEMENT: >>>
+When a task faults or restarts, each task that waits to send to it or waits for its reply shall
+become runnable, and its send shall return a result that tells it the receiver failed.
+<<<
+RATIONALE: >>>
+A client of a failed server must not wait without end. This is the only way a fault changes the
+execution of another task (SPH-STK-021).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-021
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Budget
+
+[REQUIREMENT]
+UID: SPH-KRN-050
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Budget accounting
+STATEMENT: >>>
+The kernel core shall add the time between two events to the used budget of the task that ran
+between them. A return from a receive shall set the used budget of the task to zero.
+<<<
+RATIONALE: >>>
+This measures processor time for each activation, as the glossary defines it. Time that a task spends
+preempted or blocked is not charged to it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-020
+
+[REQUIREMENT]
+UID: SPH-KRN-051
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Budget overrun
+STATEMENT: >>>
+When the used budget of a task is more than its budget, the kernel shall fault the task with the
+kind "budget overrun".
+<<<
+RATIONALE: >>>
+The overrun becomes a fault, so the fault policy by band (SPH-KRN-061, SPH-KRN-062) applies to it
+with no second policy.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-020
+
+[REQUIREMENT]
+UID: SPH-KRN-052
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Period budget accounting
+STATEMENT: >>>
+The kernel core shall add the time between two events to the period use of the task that ran
+between them. At the start of each period of a task, the kernel core shall set its period use to
+zero. The first period of each task starts at the boot event, and each later period starts one
+period after the start of the period before it. A restart of the task shall not change its period
+use or the start of its period.
+<<<
+RATIONALE: >>>
+The budget of SPH-KRN-050 bounds one activation, not the number of activations. The period budget
+bounds the processor time that a task can take from the tasks of lower priority in any period,
+also when its activations come faster than the design assumes, and also when it faults and
+restarts. This gives the minimum
+inter-arrival time that response-time analysis needs, without a review of the task code.
+The period budget is a resource quota over time (CC FRU_RSA.1; IEC 62443-4-2 CR 7.1).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-020
+- TYPE: Parent
+  VALUE: SPH-STK-012
+
+[REQUIREMENT]
+UID: SPH-KRN-053
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A task at its period budget waits for the next period
+STATEMENT: >>>
+When the period use of a task reaches its period budget, the kernel core shall not select the task
+until its next period starts. The task shall then continue where it stopped. The kernel core shall
+not fault the task for this. The outcome shall arm an alarm no later than the time at which the
+period use of the running task reaches its period budget, and no later than the start of the next
+period of each task that waits for it.
+<<<
+RATIONALE: >>>
+A task that uses its period budget has not failed: the limit is a property of the schedule, not a
+defect. A fault would turn a burst of interrupts into a restart. The wait keeps the effect inside
+the task, and the tasks of lower priority keep their processor time.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-020
+- TYPE: Parent
+  VALUE: SPH-STK-012
+
+[REQUIREMENT]
+UID: SPH-KRN-054
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Period budget configuration
+STATEMENT: >>>
+The kernel core shall refuse to boot, and shall command the safe state, when a task has a period of
+zero, a period budget of zero, a period budget greater than its period, or a budget greater than its
+period budget.
+<<<
+RATIONALE: >>>
+A task with a period budget below its activation budget would wait in each activation before it
+could overrun, so the overrun monitor of SPH-KRN-051 could never act.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-020
+- TYPE: Parent
+  VALUE: SPH-KRN-004
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Faults and restart
+
+[REQUIREMENT]
+UID: SPH-KRN-060
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Fault sources
+STATEMENT: >>>
+The kernel shall fault a task on each of these:
+
+- a fault event from the shim for the task: memory access violation, illegal instruction, or panic;
+- a panic system call from the task;
+- a budget overrun (SPH-KRN-051);
+- a system call violation (SPH-KRN-070);
+- a fault report from another task (SPH-KRN-080).
+<<<
+RATIONALE: >>>
+One fault path for every source gives one policy to verify.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-021
+- TYPE: Parent
+  VALUE: SPH-STK-022
+
+[REQUIREMENT]
+UID: SPH-KRN-061
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: QM or unclaimed task fault
+STATEMENT: >>>
+When a QM task or an unclaimed task faults, the kernel shall:
+
+- stop the task and record the kind of fault;
+- disarm its timer, and mask each interrupt that it owns;
+- release the tasks that wait for it (SPH-KRN-042);
+- post the fault notification bits of the image table to the supervisor.
+<<<
+RATIONALE: >>>
+These steps remove every way in which the faulted task can still act, and tell the supervisor. No
+other task changes state, except the waiting clients.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-021
+
+[REQUIREMENT]
+UID: SPH-KRN-062
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Safety task fault
+STATEMENT: >>>
+When a safety task faults, the outcome shall command the safe state, name no task to run, arm no
+alarm and mask all interrupts. Each later outcome shall be the same.
+<<<
+RATIONALE: >>>
+The kernel stops at the first observed safety fault and stays stopped. Only a processor reset leaves
+this state.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-022
+
+[REQUIREMENT]
+UID: SPH-KRN-063
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Restart
+STATEMENT: >>>
+The supervisor shall be able to restart a QM task or an unclaimed task. A restart shall stop the task as SPH-KRN-061
+gives, without the fault report, increment its generation, return it to the boot state of SPH-KRN-011, and the outcome shall
+name it for reset. A restart of a safety task, or a restart from a task that is not the supervisor,
+is a system call violation (SPH-KRN-070).
+<<<
+RATIONALE: >>>
+The kernel gives the mechanism and the supervisor gives the policy, for example a hold-off or a
+limit on restarts. A supervisor that tries to restart a safety task has a defect, and the fault
+policy for safety tasks then applies to it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-021
+- TYPE: Parent
+  VALUE: SPH-STK-022
+
+[REQUIREMENT]
+UID: SPH-KRN-064
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Fault query
+STATEMENT: >>>
+The supervisor shall be able to read the set of faulted tasks and the kind of fault of each, for
+each task capacity of SPH-KRN-087. A fault query from a task that is not the supervisor is a system
+call violation (SPH-KRN-070).
+<<<
+RATIONALE: >>>
+The supervisor needs the kind of fault to apply a policy, for example to restart after a panic but
+to stop after repeated overruns. The result words of one system call hold the kinds of fewer than 64
+tasks, so a larger capacity reads the record in parts.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-021
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Privileged calls
+
+[REQUIREMENT]
+UID: SPH-KRN-080
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Fault report
+STATEMENT: >>>
+A task that the image table grants the fault report shall be able to fault another task with the
+fault kind `Reported`. The kernel shall then apply the fault policy of the band of that task
+(SPH-KRN-061, SPH-KRN-062). A fault report that names a stopped task shall change no state. A
+fault report from a task without the grant, or one that names the caller or a task that the image
+table does not hold, is a system call violation (SPH-KRN-070).
+<<<
+RATIONALE: >>>
+A task can then detect a fault that the processor does not detect, for example a missed watchdog
+window, and the fault takes the one fault path of the kernel. The kernel holds no policy of the
+detection, so a watchdog task, a network heartbeat or a fault injector use the same call. The kind
+`Reported` states only that another task reported the fault, so that the fault record does not
+claim a reason that the kernel does not know. A task
+that reports its own fault uses the panic call. A stopped task cannot act, so a second report of it
+would only make the supervisor count one fault two times.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-047
+- TYPE: Parent
+  VALUE: SPH-STK-021
+- TYPE: Parent
+  VALUE: SPH-STK-022
+
+[REQUIREMENT]
+UID: SPH-KRN-081
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Task state query
+STATEMENT: >>>
+A task that the image table grants the task state query shall be able to read, for a task that it
+names, whether that task is stopped and its generation. A task state query from a task without the
+grant, or one that names a task that the image table does not hold, is a system call violation
+(SPH-KRN-070).
+<<<
+RATIONALE: >>>
+A watchdog task must not report a task that the supervisor holds stopped, and must start a new
+window when a task restarts. The generation changes at each restart (SPH-KRN-063). A health report
+of a release build, which has no status block (SPH-DBG-060), needs the same facts. The query reads
+only, so it gives the caller no control of another task.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-047
+
+[REQUIREMENT]
+UID: SPH-KRN-082
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Grants of the privileged calls
+STATEMENT: >>>
+The kernel shall refuse to boot, and shall command the safe state, when the image table grants the
+fault report to an unclaimed task, or grants it to a QM task unless the image table marks a debug
+image and the kernel is a debug build.
+<<<
+RATIONALE: >>>
+A QM task with the fault report could stop each other QM task, so a fault of one QM task would no
+longer be contained (SPH-STK-021). An unclaimed task never gets the grant, also in a debug image,
+because no claim about its code makes the fault injection a controlled act. A debug build can grant it to a QM task for fault injection from
+the console; the qualified build is a release build (SPH-DBG-001).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-021
+- TYPE: Parent
+  VALUE: SPH-KRN-007
+
+[REQUIREMENT]
+UID: SPH-KRN-086
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The self-test grant belongs to a safety task
+STATEMENT: >>>
+The kernel shall refuse to boot, and shall command the safe state, when the image table grants
+`self_test` to a task that is not a safety task.
+<<<
+RATIONALE: >>>
+The call runs privileged code. A task of a lower band with it could take bus time from the safety
+tasks through the image CRC step.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-060
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: System call violations
+
+[REQUIREMENT]
+UID: SPH-KRN-070
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: KERNEL-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A system call violation faults the caller
+STATEMENT: >>>
+A system call that names a task that the image table does not hold, gives a payload of more than
+128 bytes, uses a permission that the image table does not give to the caller, or is reserved for
+the supervisor, shall fault the caller. It shall not change the state of any other task.
+<<<
+RATIONALE: >>>
+A call outside the manifest is a defect in the caller. To fault the caller removes an error path
+that the task could ignore, and keeps the effect of the defect inside the caller.
+The kernel validates each system call, which is the input validation of the kernel interface (IEC
+62443-4-2 CR 3.5).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-001
+- TYPE: Parent
+  VALUE: SPH-STK-021
+
+[[/SECTION]]

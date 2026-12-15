@@ -1,0 +1,41 @@
+[package]
+name = "hs-sophron-exfat"
+version = "0.5.0"
+edition = "2024"
+# Derived from ninjasource/exfat-slim at 2ffd2c2, Apache-2.0 (LICENSE alongside).
+# Substantially rewritten since; see README.md. The file system is blocking (SPH-LIB-EXFAT-001).
+license = "Apache-2.0"
+description = "Blocking exFAT for flight recorders and configuration storage, no allocator, no panics"
+publish.workspace = true
+
+[package.metadata.helsing]
+layer = "library"
+profile = "qm"
+area = "storage"
+role = "exFAT file system"
+kani = true
+
+[lints]
+workspace = true
+
+[dependencies]
+aligned = "0.4.2"
+bitflags = { version = "2.10.0", default-features = false }
+hs-sophron-block-device = { path = "../block-device" }
+byteorder = { version = "1.5.0", default-features = false }
+heapless = { version = "0.9.1", default-features = false }
+thiserror = { version = "2.0", default-features = false }
+defmt = { version = "1", default-features = false, optional = true }
+log = { version = "0.4", optional = true, default-features = false }
+
+# Upstream's `alloc` and `embassy` features are deliberately absent. `embassy`
+# pulls in the `fs` actor, which is not vendored (see src/lib.rs); `alloc` gated
+# convenience readers the recorder does not use, and dropping it makes "this crate
+# does not allocate" something the compiler enforces (STOR-004, and the firmware's
+# 16 KB heap is not a filesystem's to spend).
+[features]
+default = []
+defmt = ["dep:defmt"]
+log = ["dep:log"]
+
+[dev-dependencies]

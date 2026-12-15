@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# Board family `qemu-l4`: an STM32L4 part with a Cortex-M4F and an 8-region MPU, as QEMU emulates it.
+# The areas fit the memory of an STM32L431: 256 KB of flash and 64 KB of SRAM. The first 256 bytes of
+# SRAM1 hold the bootloader records (SPH-CHIP-L4-003), so no task area holds them.
+instruction_set = "thumbv7em"
+float_abi = "hard"
+region_rules = "pmsav7"
+task_regions = 8
+# The bus masters other than the processor that reach the task data area: DMA1 and DMA2 (RM0394,
+# section 2.1).
+dma_masters = ["dma1", "dma2"]
+
+# 0x08010000 to 0x0803FFFF, after the kernel code.
+[task_code]
+base = 0x08010000
+size = 0x00030000
+
+# 0x20006000 to 0x2000FFFF, after the kernel data.
+[task_data]
+base = 0x20006000
+size = 0x0000A000

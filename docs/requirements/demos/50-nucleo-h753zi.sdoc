@@ -1,0 +1,387 @@
+[DOCUMENT]
+TITLE: Sophron demonstrations — NUCLEO-H753ZI
+UID: DEMO-NUCLEO-H7-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: DEMO-NUCLEO-H7
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: NUCLEO-H753ZI
+
+[REQUIREMENT]
+UID: DEMO-NUCLEO-H7-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-NUCLEO-H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The NUCLEO-H753ZI in the check recipe
+STATEMENT: >>>
+The repository shall declare the NUCLEO-H753ZI and its family, and shall hold a demonstration system
+for the board. A recipe shall build the system in the release and the debug profile, and
+write each flash image to a file. The check recipe shall run that recipe.
+The demonstration system shall hold these tasks:
+
+- a supervisor;
+- a console task that owns USART3 and writes the console lines of the other tasks;
+- an LED task that owns GPIOB and toggles LD1 at a period that the manifest states;
+- a faults task that commits one fault in each start, which the supervisor restarts.
+
+The recipe shall also build the system with a supervisor that faults at its start, for the bench
+evidence of the safe state.
+<<<
+RATIONALE: >>>
+The check recipe has no board, so it shows that the images build and link cleanly.
+The tasks show the console, a task-owned port, the isolation of a QM task and its restart with the
+smallest set of drivers.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+
+[REQUIREMENT]
+UID: DEMO-NUCLEO-H7-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-NUCLEO-H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Bench evidence through the debug probe of the NUCLEO-H753ZI
+STATEMENT: >>>
+A bench recipe shall write the flash image of the demonstration system through the on-board debug
+probe with `probe-rs`, reset the board, and read the console on the virtual COM port of the probe
+for a time that the recipe states. The recipe shall select the probe and the serial port by the
+serial number that the user gives. It shall fail when the console does not show the start line of
+each task and one restart of the faults task.
+<<<
+RATIONALE: >>>
+The board needs no other instrument: the debug probe writes the flash memory over SWD, and its
+virtual COM port carries USART3. A selection by serial number keeps the recipe off each other probe
+on the host.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PROC-010
+- TYPE: Parent
+  VALUE: DEMO-NUCLEO-H7-001
+
+[REQUIREMENT]
+UID: DEMO-NUCLEO-H7-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-NUCLEO-H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The controlled pin on the NUCLEO-H753ZI bench
+STATEMENT: >>>
+The bench recipe shall read GPIOE_MODER, GPIOE_PUPDR and GPIOE_ODR over SWD in two states: after
+the reset handler of the kernel ran and before the first task runs, and after a fault of a safety
+task in the build that commits one. Each read shall show PE1 as an output at the low level, with the
+pull-down.
+<<<
+RATIONALE: >>>
+This is the hardware evidence for SPH-PORT-059 and SPH-PORT-061 on this board. The yellow LED LD2
+also shows the state to the eye.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-059
+- TYPE: Parent
+  VALUE: SPH-PORT-061
+- TYPE: Parent
+  VALUE: DEMO-NUCLEO-H7-002
+
+[REQUIREMENT]
+UID: DEMO-NUCLEO-H7-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-NUCLEO-H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The clock on the NUCLEO-H753ZI bench
+STATEMENT: >>>
+The bench recipe shall read RCC_CR, RCC_PLLCKSELR, RCC_PLL1DIVR and RCC_CFGR over SWD after the
+first task runs, and shall show HSEBYP set, DIVM1 = 2 and DIVN1 = 240, the values that the chip layer
+computes for 8 MHz (SPH-CHIP-H7-019), and PLL1 as the system clock. It shall read the TIM2 counter two times, and shall
+fail when the count against the host clock differs from 1 MHz by more than 1 %.
+<<<
+RATIONALE: >>>
+The HSE input is the MCO output of the debug probe, which its firmware can change (UM2407, section
+7.5.1). A wrong frequency gives a wrong time base with no fault. This is the hardware evidence for
+SPH-CHIP-H7-018 and SPH-CHIP-H7-019. The 1 % limit holds the delay of the debug probe between the two
+reads.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-H7-018
+- TYPE: Parent
+  VALUE: SPH-CHIP-H7-019
+- TYPE: Parent
+  VALUE: DEMO-NUCLEO-H7-002
+
+[REQUIREMENT]
+UID: DEMO-NUCLEO-H7-005
+STATUS: Draft
+PRIORITY: Should
+SCOPE: QM
+COMPONENT: DEMO-NUCLEO-H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: LD3 shows the user button of the NUCLEO-H753ZI
+STATEMENT: >>>
+While the demonstration system runs, the red LED LD3 shall be on while the user button B1 is pressed
+and off while B1 is released, within 0.1 s of each change of B1.
+<<<
+RATIONALE: >>>
+The button shows an interrupt line of a shared controller that a QM task owns, and a notification
+between two tasks, with an effect that a person can see. LD2 is the controlled pin of the board, so
+it cannot show the button. The 0.1 s limit holds the time that the contacts of B1 bounce. The bench
+shows the state at rest; a press needs a person at the board.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-029
+- TYPE: Parent
+  VALUE: DEMO-NUCLEO-H7-001
+
+[REQUIREMENT]
+UID: DEMO-NUCLEO-H7-006
+STATUS: Draft
+PRIORITY: Should
+SCOPE: QM
+COMPONENT: DEMO-NUCLEO-H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The console reports the user button of the NUCLEO-H753ZI
+STATEMENT: >>>
+The console of the demonstration system shall show one line for each press of the user button B1,
+after the contacts of B1 stop bouncing.
+<<<
+RATIONALE: >>>
+A bounce of the contacts gives more than one edge for one press. One line for each press lets a
+person count the presses on the console.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: DEMO-NUCLEO-H7-002
+
+[REQUIREMENT]
+UID: DEMO-NUCLEO-H7-007
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-NUCLEO-H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The network task
+STATEMENT: >>>
+The demonstration system shall hold a QM network task that owns `eth`, interrupt 61 and one DMA
+buffer with master `eth`.
+<<<
+RATIONALE: >>>
+One buffer holds the descriptor rings and the frame buffers, so the task uses one region for them.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: DEMO-NUCLEO-H7-001
+- TYPE: Parent
+  VALUE: SPH-PORT-033
+
+[REQUIREMENT]
+UID: DEMO-NUCLEO-H7-008
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-NUCLEO-H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Addresses of the demonstration
+STATEMENT: >>>
+The network task shall use the MAC address that the chip layer gives, and the IPv4 address
+192.168.77.2/24 of the manifest.
+<<<
+RATIONALE: >>>
+The MAC address comes from the device ID (SPH-LIB-NET-003). The host adapter of the direct link has
+the address 192.168.77.1/24.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: DEMO-NUCLEO-H7-007
+- TYPE: Parent
+  VALUE: SPH-LIB-NET-003
+- TYPE: Parent
+  VALUE: SPH-BLD-043
+
+[REQUIREMENT]
+UID: DEMO-NUCLEO-H7-009
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-NUCLEO-H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: ICMP echo
+STATEMENT: >>>
+The network task shall answer each ICMP echo request to its address.
+<<<
+RATIONALE: >>>
+An echo request is the simplest test of the receive path, the transmit path and the address of the
+board from a host, with a standard tool.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: DEMO-NUCLEO-H7-007
+
+[REQUIREMENT]
+UID: DEMO-NUCLEO-H7-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-NUCLEO-H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: UDP echo
+STATEMENT: >>>
+The network task shall send back each UDP datagram that it receives on port 7 to its sender.
+<<<
+RATIONALE: >>>
+RFC 862 gives the echo service on port 7.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: DEMO-NUCLEO-H7-007
+
+[REQUIREMENT]
+UID: DEMO-NUCLEO-H7-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-NUCLEO-H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Link state on the console
+STATEMENT: >>>
+The network task shall write a console line at its start with the MAC address, the IPv4 address and
+the prefix length that it uses, and a console line at each change of the link, with the speed and
+the duplex.
+<<<
+RATIONALE: >>>
+The PHY interrupt does not reach the processor, so the console is the sign of a link that the PHY
+reports. A wrong speed or duplex shows there before a frame is lost.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: DEMO-NUCLEO-H7-007
+- TYPE: Parent
+  VALUE: DEMO-NUCLEO-H7-002
+
+[REQUIREMENT]
+UID: DEMO-NUCLEO-H7-012
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-NUCLEO-H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: One advertised ability
+STATEMENT: >>>
+The network task shall advertise the link that the board declaration states, 100BASE-TX full duplex
+(BOARD-NUCLEO-H7-011), and no other ability.
+<<<
+RATIONALE: >>>
+ES0392, erratum 2.26.20: at 10 Mbit/s on RMII, false dribble and CRC errors make the MAC drop
+frames. The board states the link, so the task holds no speed of its own.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: DEMO-NUCLEO-H7-007
+- TYPE: Parent
+  VALUE: BOARD-NUCLEO-H7-011
+
+[REQUIREMENT]
+UID: DEMO-NUCLEO-H7-013
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-NUCLEO-H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Network bench evidence
+STATEMENT: >>>
+A bench recipe shall flash the demonstration, send 20 ICMP echo requests and 100 UDP datagrams to
+port 7 through a host interface that the user names, and fail when a reply is missing or differs.
+<<<
+RATIONALE: >>>
+The recipe reaches no address beyond the direct link.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: DEMO-NUCLEO-H7-009
+- TYPE: Parent
+  VALUE: DEMO-NUCLEO-H7-010
+- TYPE: Parent
+  VALUE: SPH-PROC-010
+
+[REQUIREMENT]
+UID: DEMO-NUCLEO-H7-014
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-NUCLEO-H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The CAN self-test task
+STATEMENT: >>>
+A second demonstration system on the NUCLEO-H753ZI shall hold a supervisor, the console task and a
+QM task that owns `fdcan`. The task shall start FDCAN1 in
+classic CAN at 500 kbit/s and run the self-test of the driver with a frame that a filter accepts.
+It shall then start FDCAN1 in CAN FD at 500 kbit/s with a data bit rate of 2 Mbit/s, and run the
+self-test with an FD frame of 64 bytes with bit rate switching, and with a frame that no filter
+accepts. It shall write the result of each step, and the error counters after the tests, to the
+console, with the value of FDCAN_CCU_CCFG.
+<<<
+RATIONALE: >>>
+The board has no transceiver, so the internal loopback is the only path. A system of its own keeps
+the FDCAN driver, which has its own support level, out of the build of the first system. The value
+of FDCAN_CCU_CCFG shows whether the clock calibration unit passes the kernel clock through after
+reset. The rejected frame shows
+that the filters reject; the error counters show that the loopback ran with no protocol error.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: DEMO-NUCLEO-H7-001
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32H7-054
+
+[REQUIREMENT]
+UID: DEMO-NUCLEO-H7-015
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-NUCLEO-H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: CAN self-test bench evidence
+STATEMENT: >>>
+A bench recipe shall flash the demonstration, read the console, and fail when a line of the CAN
+self-test task does not show the expected result.
+<<<
+RATIONALE: >>>
+The recipe needs only the ST-LINK of the board.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: DEMO-NUCLEO-H7-014
+
+[[/SECTION]]

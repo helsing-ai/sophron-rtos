@@ -1,0 +1,362 @@
+[DOCUMENT]
+TITLE: Sophron — Host Port
+UID: SPH-HOST-PORT
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-HOST
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Execution model
+
+[REQUIREMENT]
+UID: SPH-HOST-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: HOST
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: One virtual processor
+STATEMENT: >>>
+The host port shall run each task on its own operating-system thread, and shall let at most one
+task thread execute task code at any time.
+<<<
+RATIONALE: >>>
+The target has one core. A host with several cores must not run two tasks at the same time, or the
+priority behaviour that the experiment measures is not the target behaviour.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-043
+
+[REQUIREMENT]
+UID: SPH-HOST-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: HOST
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The host port uses the kernel core
+STATEMENT: >>>
+The host port shall make every scheduling, communication, budget and fault decision by a call to the
+kernel core, and shall apply each outcome as SPH-KRN-002 gives.
+<<<
+RATIONALE: >>>
+The host port is a second architecture shim. With the same core, an experiment on the host shows the
+decisions that the target makes.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-043
+- TYPE: Parent
+  VALUE: SPH-STK-041
+
+[REQUIREMENT]
+UID: SPH-HOST-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: HOST
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Asynchronous preemption
+STATEMENT: >>>
+When an outcome names a task other than the task that executes, the host port shall stop the
+executing task at its next instruction boundary, also when that task makes no system call, and
+shall resume it at the same point when an outcome names it again.
+<<<
+RATIONALE: >>>
+A task that computes without a system call is the case that temporal isolation exists for. A port
+that switches tasks only at system calls cannot show the effect of a QM overrun on the safety band.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-043
+- TYPE: Parent
+  VALUE: SPH-STK-012
+
+[REQUIREMENT]
+UID: SPH-HOST-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: HOST
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Time base
+STATEMENT: >>>
+The host port shall give the kernel core time in microseconds from a monotonic operating-system
+clock, measured from the start of the system. It shall deliver an alarm event no earlier than the
+alarm time of the outcome.
+
+The system starts at the boot event. The host port shall give the boot event after each task thread
+is ready to execute, and shall start a restarted task only after its new thread is ready.
+
+The time of an alarm event and of an injected interrupt event shall be the time at which the
+executing task stopped.
+
+The time shall not advance while the host port starts the thread of a task.
+<<<
+RATIONALE: >>>
+A host is not a real-time system, so an alarm can be late, but it must never be early, or a budget
+overrun could be reported for a task that did not overrun. The operating system can take tens of
+milliseconds to start a thread, or to run a thread so that it takes the signal that stops it. The
+kernel core charges the time before an event to the task that ran. When the host port reads the
+time before the task stops, the wait goes to the task that the outcome selects, which did not use
+it. A restart starts the new thread inside a system call of the supervisor, so the time to start the
+thread would go to the supervisor, which is a safety task.
+<<<
+COMMENT: >>>
+The host port charges wall-clock time to the selected task, including time in which the host
+operating system does not run its thread. A budget on the host shall therefore be larger than the
+scheduling jitter of the host. Budget values from a host experiment are not evidence for a target.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-043
+
+[REQUIREMENT]
+UID: SPH-HOST-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: HOST
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Task faults on the host
+STATEMENT: >>>
+A panic in task code shall give the kernel core a fault event for that task. A reset outcome shall
+start the task again from its entry point on a new thread, and the old thread shall execute no more
+task code.
+<<<
+RATIONALE: >>>
+The fault policy (SPH-STK-021, SPH-STK-022) is the behaviour the experiment examines, so a task fault
+must reach the kernel core as on the target.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-043
+- TYPE: Parent
+  VALUE: SPH-STK-021
+
+[REQUIREMENT]
+UID: SPH-HOST-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: HOST
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Safe state on the host
+STATEMENT: >>>
+A safe-state outcome shall stop the execution of all tasks, call the safe-state function that the
+system gives, and end the process with a status other than zero.
+<<<
+RATIONALE: >>>
+An experiment must see the safe state as a clear, observable result.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-043
+- TYPE: Parent
+  VALUE: SPH-STK-022
+
+[REQUIREMENT]
+UID: SPH-HOST-007
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: HOST
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Injected interrupts
+STATEMENT: >>>
+The host port shall let a test or a simulation raise an interrupt by number from a thread that is
+not a task thread.
+<<<
+RATIONALE: >>>
+A host has no device interrupts. Injection lets a simulation drive the interrupt path of the kernel
+core, which is the path a driver task uses on the target.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-043
+
+[REQUIREMENT]
+UID: SPH-HOST-009
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: HOST
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Stop a run on an external event
+STATEMENT: >>>
+The host port shall let a thread that is not a task thread end a run. After the request, no task
+shall execute task code, and the run report shall identify the stop request as the end of the run.
+<<<
+RATIONALE: >>>
+An experiment with an external peer ends when the peer has its result. A run that ends on a fixed
+time limit races the peer.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-043
+
+[REQUIREMENT]
+UID: SPH-HOST-013
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: HOST
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: End a run when its result holds
+STATEMENT: >>>
+The host port shall end a run at the first of these events: a condition that the caller of the run
+gives holds, or the time limit of the run expires. A run that ends on the condition shall report a
+stop request as its end.
+<<<
+RATIONALE: >>>
+A test that waits a fixed time for its tasks fails on a busy host, where the tasks need more time. A
+run that ends when its result holds takes only the time that the tasks need, and the time limit
+bounds only a run whose condition never holds.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-043
+
+[REQUIREMENT]
+UID: SPH-HOST-014
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: HOST
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: No park inside the global memory allocator
+STATEMENT: >>>
+The host port shall not park a task thread while the thread executes in the global memory allocator
+of the process. When a park is requested in that time, the host port shall park the thread when the
+allocator returns.
+<<<
+RATIONALE: >>>
+The host port parks a task thread with a signal at any point of its code (SPH-HOST-003). A thread
+that parks inside the allocator keeps a lock of the allocator. Each other thread that allocates then
+waits until the parked thread resumes. This includes the thread that holds the state of the kernel
+core, which alone can resume the parked thread, so the run stops: no task runs, and the time limit
+does not end the run. The global allocator serves each allocation of Rust code. A function of the C
+library that allocates memory for itself, such as a name lookup, does not use it, so task code on
+the host does not call such a function.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-043
+- TYPE: Parent
+  VALUE: SPH-HOST-003
+
+[REQUIREMENT]
+UID: SPH-HOST-008
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: HOST
+ALLOCATION: SW
+VERIFICATION: Review
+TITLE: The host port claims no spatial isolation
+STATEMENT: >>>
+The host port shall run all tasks in one address space, and its documentation shall state that it
+gives no spatial isolation between tasks.
+<<<
+RATIONALE: >>>
+Spatial isolation on the target comes from the memory protection unit and the checked region plan.
+A host claim of isolation would be evidence for nothing.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-043
+
+[REQUIREMENT]
+UID: SPH-HOST-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: HOST
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: File block device on the host
+STATEMENT: >>>
+The host port shall give a block device of 512-byte blocks over a file of a fixed size. When the
+file does not exist, it shall create the file at the size that the caller gives, and the file shall
+appear at its path only at that size. It shall refuse a size of zero blocks, and an existing file
+that holds no whole block. It shall refuse a read or a write that extends past the end of the file.
+<<<
+RATIONALE: >>>
+A file of fixed size is an SD card for a host experiment: the storage crates run on it unchanged,
+and the file can be inspected after the run. A restart can stop the block driver task while it
+creates the file. Because the file appears only at its full size, the next instance never opens a
+file that is partly made. A device of no blocks is a defect of the caller or of the file, not an
+empty card.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-BLK-001
+- TYPE: Parent
+  VALUE: SPH-STK-043
+
+[REQUIREMENT]
+UID: SPH-HOST-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: HOST
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: TCP stack on the host
+STATEMENT: >>>
+The host port shall give an implementation of the `embedded-nal` TCP client trait on the TCP sockets
+of the host operating system. No operation of the implementation shall block: an operation that
+cannot complete shall give the non-blocking result of the trait.
+<<<
+RATIONALE: >>>
+The network driver task of a host system then serves the same trait as on a target (SPH-PORT-033).
+The sockets of the host operating system need no privilege and no virtual network device, so CI can
+run a host system that uses the network.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-043
+
+[REQUIREMENT]
+UID: SPH-HOST-012
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: HOST
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Device ID on the host
+STATEMENT: >>>
+The host port shall give with the boot event the device ID that the host system states, and none
+when the host system states no device ID.
+<<<
+RATIONALE: >>>
+The host has no unique ID of a chip. An ID of the host computer would make a test depend on the
+computer on which it runs, and would put an identity of that computer into the logs. A test or an
+experiment that needs an ID states one, so the result is the same on each computer.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-KRN-085
+- TYPE: Parent
+  VALUE: SPH-STK-043
+
+[[/SECTION]]

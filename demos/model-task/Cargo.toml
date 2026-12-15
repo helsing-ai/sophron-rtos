@@ -1,0 +1,70 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-demo-model-task"
+description = "Sophron demonstration system on the QEMU machine mps2-an386: one task runs a control model in C++ behind a C interface, and a plant task closes the loop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[package.metadata.helsing]
+layer = "demonstration"
+profile = "baseline"
+support = 2
+
+[lints]
+workspace = true
+
+[dependencies]
+embedded-io = { version = "0.7", default-features = false }
+hs-sophron-arch-armv7m = { path = "../../crates/targets/arch/armv7m" }
+hs-sophron-cell = { path = "../../crates/kernel/cell" }
+hs-sophron-chip-qemu-mps2 = { path = "../../crates/targets/chip/qemu-mps2" }
+hs-sophron-cmsdk-uart = { path = "../../crates/drivers/arm/cmsdk-uart", features = ["task"] }
+hs-sophron-io = { path = "../../crates/lib/io" }
+hs-sophron-shim-core = { path = "../../crates/kernel/shim-core" }
+hs-sophron-supervisor = { path = "../../crates/kernel/supervisor" }
+hs-sophron-table = { path = "../../crates/kernel/table" }
+hs-sophron-task = { path = "../../crates/kernel/task" }
+hs-sophron-task-rt = { path = "../../crates/kernel/task-rt" }
+
+[build-dependencies]
+hs-sophron-build = { path = "../../crates/tools/build" }
+
+# The kernel image and the console task of the QEMU demonstration, unchanged. The task binaries keep
+# their names, because the build tool names a task by the file name of its executable.
+[[bin]]
+name = "kernel-qemu-an386"
+path = "../qemu/src/kernel_an386.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "supervisor"
+path = "src/supervisor.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "console"
+path = "../qemu/src/console.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "controller"
+path = "src/controller.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "plant"
+path = "src/plant.rs"
+test = false
+bench = false
+doc = false

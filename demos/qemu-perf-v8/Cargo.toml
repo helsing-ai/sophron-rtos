@@ -1,0 +1,263 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-demo-qemu-perf-v8"
+description = "Sophron scenario system on the QEMU MPS3 AN524 machine: the tasks of the MPS2 scenario system, built for thumbv8m.main"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[package.metadata.helsing]
+layer = "demonstration"
+profile = "baseline"
+support = 2
+
+[lints]
+workspace = true
+
+[dependencies]
+hs-sophron-arch-armv8m = { path = "../../crates/targets/arch/armv8m" }
+hs-sophron-chip-qemu-an524 = { path = "../../crates/targets/chip/qemu-an524" }
+hs-sophron-cell = { path = "../../crates/kernel/cell" }
+hs-sophron-shim-core = { path = "../../crates/kernel/shim-core", features = ["perf"] }
+hs-sophron-table = { path = "../../crates/kernel/table" }
+hs-sophron-task = { path = "../../crates/kernel/task" }
+hs-sophron-task-rt = { path = "../../crates/kernel/task-rt" }
+
+[build-dependencies]
+hs-sophron-build = { path = "../../crates/tools/build" }
+
+# The kernel binaries are the kernel binaries of the QEMU demonstration system: only the image table
+# differs (SPH-PORT-024).
+[[bin]]
+name = "kernel-qemu-an524"
+path = "../qemu-v8/src/kernel_an524.rs"
+test = false
+bench = false
+doc = false
+
+# One binary for each task. The build tool names a task by the file name of its executable.
+[[bin]]
+name = "supervisor"
+path = "../qemu-perf/src/supervisor.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "server"
+path = "../qemu-perf/src/server.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "waiter"
+path = "../qemu-perf/src/waiter.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "uart"
+path = "../qemu-perf/src/uart.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "poked"
+path = "../qemu-perf/src/clients/poked.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "poker"
+path = "../qemu-perf/src/clients/poker.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "blocks"
+path = "../qemu-perf/src/clients/blocks.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "filler07"
+path = "../qemu-perf/src/clients/filler07.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "filler08"
+path = "../qemu-perf/src/clients/filler08.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "filler09"
+path = "../qemu-perf/src/clients/filler09.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "filler10"
+path = "../qemu-perf/src/clients/filler10.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "filler11"
+path = "../qemu-perf/src/clients/filler11.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "filler12"
+path = "../qemu-perf/src/clients/filler12.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "filler13"
+path = "../qemu-perf/src/clients/filler13.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "filler14"
+path = "../qemu-perf/src/clients/filler14.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "filler15"
+path = "../qemu-perf/src/clients/filler15.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "filler16"
+path = "../qemu-perf/src/clients/filler16.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "filler17"
+path = "../qemu-perf/src/clients/filler17.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "filler18"
+path = "../qemu-perf/src/clients/filler18.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "filler19"
+path = "../qemu-perf/src/clients/filler19.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "filler20"
+path = "../qemu-perf/src/clients/filler20.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "filler21"
+path = "../qemu-perf/src/clients/filler21.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "filler22"
+path = "../qemu-perf/src/clients/filler22.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "filler23"
+path = "../qemu-perf/src/clients/filler23.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "filler24"
+path = "../qemu-perf/src/clients/filler24.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "filler25"
+path = "../qemu-perf/src/clients/filler25.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "filler26"
+path = "../qemu-perf/src/clients/filler26.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "filler27"
+path = "../qemu-perf/src/clients/filler27.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "filler28"
+path = "../qemu-perf/src/clients/filler28.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "filler29"
+path = "../qemu-perf/src/clients/filler29.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "filler30"
+path = "../qemu-perf/src/clients/filler30.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "filler31"
+path = "../qemu-perf/src/clients/filler31.rs"
+test = false
+bench = false
+doc = false

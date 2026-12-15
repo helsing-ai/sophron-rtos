@@ -1,0 +1,46 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# Dependency screening (HA-SCREEN-DEPS).
+
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+yanked = "deny"
+ignore = [
+    # proc-macro-error2 is unmaintained. Only hax-lib-macros uses it, and the supervisor depends on
+    # hax-lib only under cfg(hax), for the F* extraction (SPH-PROC-015). No product build contains
+    # it. Remove this entry when the hax pin moves to a hax-lib without it.
+    { id = "RUSTSEC-2026-0173", reason = "extraction-only dependency of hax-lib-macros under cfg(hax)" },
+    # paste is unmaintained. The mcap crate reaches it in the dev dependencies of the recorder and the
+    # host port, where the tests read back a recording. No target executable contains it.
+    { id = "RUSTSEC-2024-0436", reason = "proc-macro in a test dependency only" },
+]
+
+[licenses]
+version = 2
+# BSD-3-Clause arrives through ed25519-dalek, curve25519-dalek and subtle, which verify the
+# signature of an update image in ota-format. zstd-sys bundles the BSD-3-Clause zstd library; the
+# mcap crate of the recorder and host-port tests reaches it, and the crate states MIT or Apache-2.0.
+# 0BSD arrives through smoltcp and managed in the QM network task (pre-existing software register).
+# They are permissive. Each of them permits the publication of the workspace under Apache-2.0. The
+# screening does not read the workspace crates, which state `publish = false`.
+allow = ["Apache-2.0", "MIT", "Unicode-3.0", "BSD-3-Clause", "0BSD"]
+confidence-threshold = 0.93
+private = { ignore = true }
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+deny = [
+    { name = "serde_yaml", reason = "H-YAML-SERDE" },
+    { name = "serde_yml", reason = "H-YAML-SERDE" },
+    { name = "serde_norway", reason = "H-YAML-SERDE" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-git = []

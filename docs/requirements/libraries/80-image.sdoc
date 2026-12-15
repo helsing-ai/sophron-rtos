@@ -1,0 +1,259 @@
+[DOCUMENT]
+TITLE: Sophron libraries — Update image format
+UID: SPH-LIB-IMG-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-LIB-IMG
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Image trailer
+
+[REQUIREMENT]
+UID: SPH-LIB-IMG-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: IMAGE-FORMAT
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Image trailer format
+STATEMENT: >>>
+The firmware update crate shall define a fixed-length trailer that follows the image: a magic number, the image length, the SHA-256 of the image and an ed25519 signature over the trailer header. It shall define an update manifest that gives a bootloader the length of a staged image.
+<<<
+RATIONALE: >>>
+A bootloader finds the trailer from the manifest, and the signature over the header binds the length and the hash.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-040
+
+[REQUIREMENT]
+UID: SPH-LIB-IMG-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: IMAGE-FORMAT
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Image integrity
+STATEMENT: >>>
+The firmware update crate shall verify the SHA-256 of an image against its trailer, read through a function that the caller gives, and shall refuse an image whose hash differs.
+<<<
+RATIONALE: >>>
+A partial or corrupt image must not boot.
+The hash check refuses an image that changed after it was built (IEC 62443-4-2 CR 3.4).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-IMG-001
+
+[REQUIREMENT]
+UID: SPH-LIB-IMG-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: IMAGE-FORMAT
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Image authenticity
+STATEMENT: >>>
+The firmware update crate shall verify the ed25519 signature of the trailer header against a public key that the caller gives, and shall refuse an image that the key did not sign.
+<<<
+RATIONALE: >>>
+Only an image from the holder of the signing key may boot.
+The signature check refuses an image that the holder of the key did not sign (IEC 62443-4-2 EDR 3.10
+RE1, CR 3.4 RE1).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-IMG-001
+
+[REQUIREMENT]
+UID: SPH-LIB-IMG-012
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: IMAGE-FORMAT
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Strict signature verification
+STATEMENT: >>>
+The firmware update crate shall refuse a signature whose scalar S is not less than the group order,
+and a signature or a public key that holds a point of small order.
+<<<
+RATIONALE: >>>
+RFC 8032 section 5.1.7 permits verifiers that differ in these cases. A verifier that accepts them
+accepts more than one signature for one image, or accepts a signature from a public key of small
+order for each image. A signature from such a key proves nothing about the signer.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-IMG-003
+
+[REQUIREMENT]
+UID: SPH-LIB-IMG-009
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: IMAGE-FORMAT
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Refuse an image with a lower security version
+STATEMENT: >>>
+The firmware update crate shall refuse an image whose security version in the signed image metadata record is lower than the minimum security version that the caller gives.
+<<<
+RATIONALE: >>>
+A signature shows that the key holder signed the image. It does not show that the image is the latest one. Without this check, an attacker can install an older signed image with a known vulnerability (IEC 62443-4-2 EDR 3.10; CC FPT_INI.1.2).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-IMG-003
+- TYPE: Parent
+  VALUE: SPH-LIB-IMG-010
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Image metadata
+
+[REQUIREMENT]
+UID: SPH-LIB-IMG-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: IMAGE-FORMAT
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Image metadata fields
+STATEMENT: >>>
+The firmware update crate shall define an image metadata record that holds the image name, the board, the image version, the security version, the source revision as a git commit, the SHA-256 of the system manifest, and the format version of the record.
+<<<
+RATIONALE: >>>
+A bootloader, the OTA receiver and a bench tool identify an image without a run of the image.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-IMG-001
+
+[REQUIREMENT]
+UID: SPH-LIB-IMG-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: IMAGE-FORMAT
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Image metadata in the signed region
+STATEMENT: >>>
+The firmware update crate shall place the image metadata record inside the region that the trailer signature covers, so that a change to any field makes the signature check fail.
+<<<
+RATIONALE: >>>
+An unsigned identity could name an image that the key did not sign.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-IMG-003
+
+[REQUIREMENT]
+UID: SPH-LIB-IMG-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: IMAGE-FORMAT
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Image metadata layout
+STATEMENT: >>>
+The image metadata record shall have a fixed layout of little-endian integers and fixed-size fields, and a fixed maximum size.
+<<<
+RATIONALE: >>>
+A reader with no allocator and no parser library decodes the record from a byte slice.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-IMG-004
+
+[REQUIREMENT]
+UID: SPH-LIB-IMG-007
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: IMAGE-FORMAT
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Image metadata position
+STATEMENT: >>>
+The firmware update crate shall locate the image metadata record at a fixed offset from the start of the image, without a search of the image.
+<<<
+RATIONALE: >>>
+A bootloader finds the record in bounded time, with no knowledge of the image contents. The record is in the kernel image, which is at the start of the image, so the record is inside the region that the trailer signature covers (SPH-LIB-IMG-005).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-IMG-004
+
+[REQUIREMENT]
+UID: SPH-LIB-IMG-008
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: IMAGE-FORMAT
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Image metadata rejection
+STATEMENT: >>>
+The firmware update crate shall reject an image metadata record that is shorter than the minimum size, that has a format version it does not support, or that has a field longer than the field size, and shall not read a default value in place of the field.
+<<<
+RATIONALE: >>>
+A guessed identity is worse than no identity.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-IMG-004
+
+[REQUIREMENT]
+UID: SPH-LIB-IMG-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: IMAGE-FORMAT
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Security version in the image metadata
+STATEMENT: >>>
+The image metadata record shall hold a security version as an unsigned 32-bit integer.
+<<<
+RATIONALE: >>>
+The image version is text, which a reader cannot compare with a minimum. A number gives the rollback check of SPH-LIB-IMG-009 an order. The record is in the signed payload, so the signature covers the security version.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-IMG-004
+
+[REQUIREMENT]
+UID: SPH-LIB-IMG-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: IMAGE-FORMAT
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Load address and length in the image metadata
+STATEMENT: >>>
+The image metadata record shall hold the load address of the image and the length of the signed payload, each as an unsigned 32-bit integer.
+<<<
+RATIONALE: >>>
+A bootloader refuses an image that is linked for another slot or for another region, with no run of the image (SPH-BOOT-026, SPH-BOOT-051). The length tells a verifier where the trailer starts, so the verifier needs no record outside the image. The signature covers both fields (SPH-LIB-IMG-005).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-IMG-004
+
+[[/SECTION]]

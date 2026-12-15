@@ -1,0 +1,65 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# The I2C bring-up system on the ST B-U585I-IOT02A (DEMO-U5-IOT-009).
+#
+# The scan task owns I2C2, scans the bus one time at its start, and writes each address that
+# acknowledged, and each difference from the devices of the board declaration, to the console task.
+# The console task owns USART1, the virtual COM port of the STLINK-V3E. Only one task can own a bus,
+# so the scan is a system of its own, and no product system holds it.
+supervisor = "supervisor"
+fault_bit = 31
+family = "disco-u5"
+boards = ["b-u585i-iot02a"]
+
+[image]
+name = "i2c-b-u585i-iot02a"
+version = "0.1.0"
+revision = "0000000000000000000000000000000000000000"
+security_version = 0
+
+[[task]]
+name = "supervisor"
+entry = "crate::image::Supervisor"
+band = "safety"
+priority = 0
+budget_us = 50000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 8192
+data_bytes = 1024
+
+[[task]]
+name = "console"
+entry = "crate::image::Console"
+band = "qm"
+restart_times = 3
+restart_within_s = 10
+priority = 1
+budget_us = 50000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 2048
+data_bytes = 1024
+
+# A scan makes 112 short transactions at 100 kHz, about 50 ms with its polled waits.
+[[task]]
+name = "scan"
+entry = "crate::image::Scan"
+band = "qm"
+restart_times = 0
+priority = 2
+budget_us = 200000
+period_us = 1000000
+period_budget_us = 500000
+stack_bytes = 4096
+data_bytes = 1024
+code_bytes = 32768
+sends_to = ["console"]
+
+[[peripheral]]
+name = "usart1"
+owner = "console"
+
+[[peripheral]]
+name = "i2c2"
+owner = "scan"

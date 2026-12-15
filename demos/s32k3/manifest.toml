@@ -1,0 +1,119 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# The demonstration system on the NXP FRDM-A-S32K358 (DEMO-S32K3-001).
+#
+# Each task is its own executable (SPH-BLD-010). The console task holds an RTT up-buffer in its own
+# data region and serves writes to the other tasks (DEMO-S32K3-006). A debugger reads the buffer
+# through the debug port; no task holds an address of the board. The faults task commits one fault in
+# each start, and reads in the restarts cell, which the supervisor writes, which fault comes next.
+# The network task owns the GMAC, its interrupt and one DMA buffer, and answers ARP, ICMP echo and UDP
+# echo on port 7 (DEMO-S32K3-007).
+supervisor = "supervisor"
+fault_bit = 31
+family = "frdm-s32k3"
+boards = ["frdm-a-s32k358"]
+
+# The identity of the image, for the image metadata record of the kernel image (SPH-BLD-009).
+[image]
+name = "demo-s32k3"
+version = "0.1.0"
+revision = "0000000000000000000000000000000000000000"
+security_version = 0
+
+[[task]]
+name = "supervisor"
+entry = "crate::image::Supervisor"
+band = "safety"
+priority = 0
+budget_us = 50000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 8192
+data_bytes = 1024
+
+[[task]]
+name = "console"
+entry = "crate::image::Console"
+band = "qm"
+restart_times = 3
+restart_within_s = 10
+priority = 1
+budget_us = 50000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 2048
+data_bytes = 4096
+
+[[task]]
+name = "hello"
+entry = "crate::image::Hello"
+band = "qm"
+restart_times = 2
+restart_within = "forever"
+priority = 2
+budget_us = 50000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 2048
+data_bytes = 1024
+sends_to = ["console"]
+
+[[task]]
+name = "faults"
+entry = "crate::image::Faults"
+band = "qm"
+restart_times = 4
+restart_within = "forever"
+priority = 3
+budget_us = 20000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 1024
+data_bytes = 1024
+sends_to = ["console"]
+
+# The network task runs smoltcp over the GMAC (DEMO-S32K3-007), with the task source of the
+# NUCLEO-H753ZI demonstration. The code size holds the debug build too.
+[[task]]
+name = "net"
+entry = "crate::image::Net"
+band = "qm"
+restart_times = 3
+restart_within_s = 10
+priority = 4
+budget_us = 20000
+period_us = 100000
+period_budget_us = 50000
+stack_bytes = 16384
+data_bytes = 1024
+code_bytes = 65536
+sends_to = ["console"]
+
+[[cell]]
+name = "restarts"
+value_type = "u32"
+words = 1
+writer = "supervisor"
+readers = ["faults"]
+
+# The GMAC, its common interrupt and its DMA buffer: the descriptor rings and the frame buffers of
+# the driver, 15520 bytes, in one region (DEMO-S32K3-007).
+[[peripheral]]
+name = "eth"
+owner = "net"
+
+[[irq]]
+irq = 224
+owner = "net"
+bit = 1
+
+[[dma_buffer]]
+name = "eth_frames"
+owner = "net"
+bytes = 16384
+master = "eth"
+
+# The address of the board on the network of the host interface, 192.168.77.1/24, and of the
+# NUCLEO-H753ZI, 192.168.77.2/24 (DEMO-S32K3-008).
+[network]
+address = "192.168.77.3/24"

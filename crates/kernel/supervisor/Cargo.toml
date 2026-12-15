@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-supervisor"
+description = "Sophron supervisor task: the QM restart policy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.helsing]
+layer = "kernel"
+profile = "safety"
+area = "kernel"
+role = "Supervisor task and restart policy"
+kani = true
+mcdc = true
+metrics = true
+arithmetic = "total"
+
+[lints]
+workspace = true
+
+[dependencies]
+hs-sophron-task = { path = "../task" }
+
+# The hax frontend sets `cfg(hax)` when it extracts the crate to F* (SPH-PROC-015). The crate
+# depends on hax-lib only then, so a normal build has no third-party dependency (HA-QUALIFIED-DEPS).
+[target.'cfg(hax)'.dependencies]
+hax-lib = { version = "=0.3.7", default-features = false, features = ["macros"] }
+
+[build-dependencies]
+hs-ha-lint = { path = "../../tools/ha-lint" }

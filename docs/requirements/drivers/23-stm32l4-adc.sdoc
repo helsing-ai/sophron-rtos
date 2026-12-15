@@ -1,0 +1,472 @@
+[DOCUMENT]
+TITLE: Sophron — STM32L4 ADC driver
+UID: SPH-DRV-STM32L4-ADC-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-DRV-STM32L4
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: STM32L4 ADC
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-060
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: ADC driver
+STATEMENT: >>>
+A driver crate shall power up and calibrate the ADC of the STM32L41x to STM32L46x parts of RM0394,
+which have one ADC, and shall then convert, in one run on request, the internal reference VREFINT
+and two external channels that its owner states. It shall check the factory calibration value of
+VREFINT that its owner gives, and shall give it with the counts of a run, so that the owner can
+compute the supply of the ADC. The driver shall reach the registers only through a register trait
+and the time only through a clock trait. Each fixed wait of the driver shall last at least its
+stated time for a clock that counts whole microseconds, whatever the phase of the clock at the start
+of the wait.
+<<<
+RATIONALE: >>>
+RM0394 Rev 5, chapter 16, and DS11453 Rev 3, table 9. On a part with more than one ADC, ADC_CCR is
+common to the ADCs and takes a write only while each of them is disabled, so this driver does not
+serve such a part. A task that monitors supply rails converts a few channels at a low rate, and the
+reference of the ADC is often the supply that it measures, so the count of VREFINT and its factory
+calibration give the supply voltage (RM0394, section 16.4.34). The driver reads no system memory, so
+the owner reads the calibration value. A supply monitor is not part of a safety function of the
+RTOS, so the driver is a QM crate. The time of a Sophron task counts whole microseconds, so a wait
+that ends when the count has grown by N can last only N - 1 µs when it starts just before a tick.
+The fixed waits are maxima of the data sheet with no margin.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-030
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-061
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The ADC power-up follows the reference order
+STATEMENT: >>>
+The ADC driver shall power up the ADC in this order: clear ADC_CR.DEEPPWD, set ADC_CR.ADVREGEN, wait
+for the regulator start-up time, calibrate the ADC with ADEN = 0 and ADCALDIF = 0, clear ADC_ISR.ADRDY,
+set ADEN, and wait for ADRDY.
+<<<
+RATIONALE: >>>
+RM0394, sections 16.4.6, 16.4.8 and 16.4.9. The ADC starts in deep power-down. A calibration starts
+only with ADEN = 0 and the regulator on. The driver converts single-ended inputs, so ADCALDIF = 0
+gives the calibration factor that applies. DS11453, section 6.3.18, recommends a calibration after
+each power-up.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-060
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-062
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The ADC regulator has its start-up time
+STATEMENT: >>>
+The ADC driver shall wait at least 20 µs between the setting of ADC_CR.ADVREGEN and the setting of
+ADC_CR.ADCAL.
+<<<
+RATIONALE: >>>
+DS11453, table 66: the start-up time of the ADC voltage regulator, tADCVREG_STUP, is at most 20 µs.
+ADVREGEN has no ready flag (RM0394, section 16.4.6), so the driver waits for a time.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-061
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-063
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The ADC is enabled after the end of the calibration
+STATEMENT: >>>
+The ADC driver shall set ADC_CR.ADEN only after ADCAL reads 0 and after a further wait of at least
+29 µs.
+<<<
+RATIONALE: >>>
+ES0318 Rev 11, section 2.7.2, and RM0394, section 16.4.9: the calibration logic resets an ADEN that
+is set during four ADC clock cycles after ADCAL clears, and the ADC stays disabled. 29 µs is four
+cycles at 0.14 MHz, the lowest ADC clock of DS11453, table 66, so the wait holds for each ADC clock.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-061
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-064
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The ADC control bits are written only in their permitted state
+STATEMENT: >>>
+The ADC driver shall write ADC_CCR, ADC_DIFSEL, ADCAL and ADEN only while ADEN = 0, shall write
+ADC_CFGR, ADC_CFGR2, ADC_IER, ADC_SMPR1, ADC_SMPR2 and ADC_SQR1 only while ADEN = 1 and ADSTART = 0,
+and shall write ADSTART only while ADEN = 1 and ADDIS = 0. It shall keep ADVREGEN at 1 and DEEPPWD at 0
+in each write to ADC_CR after the regulator start.
+<<<
+RATIONALE: >>>
+RM0394, section 16.4.10: the ADC has no hardware protection against a forbidden write, and its
+behaviour can become unknown. ADVREGEN and DEEPPWD are read and write bits of ADC_CR (section 16.7.3),
+so a write of ADSTART alone would clear ADVREGEN.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-060
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-065
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An ADC in use is not powered up
+STATEMENT: >>>
+The ADC driver shall refuse the power-up, and write no register, when one of ADCAL, JADSTP, ADSTP,
+JADSTART, ADSTART, ADDIS and ADEN reads 1 in ADC_CR.
+<<<
+RATIONALE: >>>
+RM0394, sections 16.4.10 and 16.7.3: DEEPPWD, ADVREGEN and ADCAL accept a write only while each of
+these bits is 0. The chip layer resets the peripherals of a task before the task starts, so a bit
+that is set means that another owner uses the ADC, or that an earlier power-up failed. The sequence
+of SPH-DRV-STM32L4-061 then cannot be followed.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-061
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-066
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The ADC clock is HCLK/4
+STATEMENT: >>>
+The ADC driver shall select the synchronous clock HCLK/4 (ADC_CCR.CKMODE = 0b11), with DUAL = 0,
+before it calibrates the ADC.
+<<<
+RATIONALE: >>>
+RM0394, sections 16.4.3 and 16.8.2. CKMODE = 0b00 needs the kernel clock of the RCC, and
+RCC_CCIPR.ADCSEL selects no clock after a reset (section 6.4.27). CKMODE = 0b01 needs a system clock
+with a duty cycle of 50 %. HCLK/4 gives 20 MHz at an AHB clock of 80 MHz, inside the 0.14 MHz to
+80 MHz of DS11453, table 66, in voltage range 1. A register access is not supported while the ADC
+clock is off (RM0394, section 6.4.16), so the chip layer sets RCC_AHB2ENR.ADCEN before the driver
+starts.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-060
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-067
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The VREFINT channel is enabled
+STATEMENT: >>>
+The ADC driver shall set ADC_CCR.VREFEN before it enables the ADC.
+<<<
+RATIONALE: >>>
+RM0394, sections 16.4.11 and 16.4.34: the internal reference voltage converts only while VREFEN = 1,
+and ADC_CCR accepts a write only while ADEN = 0 (section 16.8.2).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-060
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-068
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The VREFINT buffer has its start time
+STATEMENT: >>>
+The ADC driver shall wait at least 12 µs after ADRDY sets before it starts the first conversion.
+<<<
+RATIONALE: >>>
+DS11453, table 25: the start time of the reference voltage buffer when the ADC is enabled is at most
+12 µs, guaranteed by design. The driver counts from ADRDY, which sets after the enable.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-067
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-069
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The sampling time of VREFINT is at least 4 µs
+STATEMENT: >>>
+The ADC driver shall select a sampling time of at least 4 µs for channel 0 (VREFINT) at each AHB clock
+up to 80 MHz.
+<<<
+RATIONALE: >>>
+DS11453, table 25: the ADC sampling time when it reads the internal reference voltage is at least 4 µs.
+The owner computes the supply of the ADC from this count (RM0394, section 16.4.34), so an error in it
+scales each other count. The sampling time in cycles is fixed (RM0394, section 16.4.12) and the ADC
+clock is HCLK/4 (SPH-DRV-STM32L4-066), so the time is shortest at 80 MHz.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-060
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-070
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The sampling time of an external channel suits 5 kΩ
+STATEMENT: >>>
+The ADC driver shall select a sampling time of at least 3.1 µs for each external channel that it
+converts, at each AHB clock up to 80 MHz.
+<<<
+RATIONALE: >>>
+A divider of two 10 kΩ resistors has a source impedance of 5 kΩ. DS11453, table 67, 12-bit
+resolution: a sampling time of 1156.25 ns allows 4.7 kΩ on a fast channel and 3.9 kΩ on a slow
+channel, which is too low. 3093.75 ns allows 12 kΩ and 10 kΩ. The requirement takes the limit of a
+slow channel, so that it holds for each channel.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-060
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-071
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An ADC wait is bounded
+STATEMENT: >>>
+The ADC driver shall end the wait for ADCAL to clear after at most 1658 µs, and each wait for ADRDY, for
+EOS and for ADSTART to clear after at most 9329 µs. It shall report a timeout only when the flag is
+still wrong at a read of its register that starts after that time, and shall then write no further
+register.
+<<<
+RATIONALE: >>>
+DS11453, table 66: a calibration takes 116 ADC clock cycles, and a conversion takes at most 653 cycles.
+The power-up time is one conversion cycle, and the driver takes the longest one. At 0.14 MHz, the lowest
+ADC clock, these are 828.6 µs and 4664.3 µs. The bounds are two times these times, rounded up. A
+stopped ADC clock leaves each flag as it was, so a wait with no bound stops the task (SPH-PORT-039). A
+timeout leaves the ADC in a state that only a reset through RCC clears with certainty, and a task does
+not own RCC. Another task of a higher priority can run between two reads of the driver, so a time check
+that follows the register read can report a timeout for a flag that has set in the meantime.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-039
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-060
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-072
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The ADC converts single regular conversions by software
+STATEMENT: >>>
+The ADC driver shall run regular conversions in single conversion mode (CONT = 0) with a software
+trigger (EXTEN = 0b00), 12-bit resolution, right alignment, OVRMOD = 0, single-ended inputs
+(ADC_DIFSEL = 0), no discontinuous mode, no oversampling, no interrupt (ADC_IER = 0) and no DMA.
+<<<
+RATIONALE: >>>
+RM0394, sections 16.4.7, 16.4.13, 16.4.15, 16.4.26 and 16.7.4. The owner polls and uses no interrupt
+and no DMA. OVRMOD = 0 keeps an overrun visible as an error. The owner scales a 12-bit count with a
+full scale of 4095 (RM0394, section 16.4.34). The driver writes each of these registers, so it does
+not rely on a reset value.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-060
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-073
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An ADC run converts VREFINT twice and keeps the second result
+STATEMENT: >>>
+The ADC driver shall convert four times in this order: channel 0, channel 0, the first requested
+channel and the second requested channel. It shall start each conversion with its own ADSTART after it
+has read the result of the one before, and shall reject the result of the first conversion.
+<<<
+RATIONALE: >>>
+ES0318, section 2.7.9: the result of a conversion that starts more than 1 ms after the previous
+conversion or calibration can be wrong. The workaround is two consecutive conversions, with the first
+result rejected. A monitor that runs at a low rate starts each run more than 1 ms after the one
+before. ADC_DR holds one result (RM0394, section 16.4.26). In a sequence of conversions, the next
+result overwrites it or is discarded within one conversion time, and a polling task that another task
+or an interrupt preempts cannot meet that time. One ADSTART for each conversion leaves the result in
+ADC_DR for as long as the driver needs.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-060
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-074
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An ADC conversion starts only on an idle ADC
+STATEMENT: >>>
+Before each conversion, the ADC driver shall read ADC_CR, and shall refuse the conversion and write no
+register unless ADEN = 1 and each of ADCAL, ADDIS, ADSTART, ADSTP, JADSTART and JADSTP is 0. It shall
+then clear EOC, EOS, OVR and EOSMP in ADC_ISR, write ADC_SQR1 with a sequence of one conversion, and
+set ADSTART.
+<<<
+RATIONALE: >>>
+RM0394, sections 16.4.15 and 16.4.10: ADSTART must not be set while EOC is 1 in software trigger mode,
+and ADC_SQR1 and ADSTART accept a write only while the ADC is enabled and ADSTART is 0. A stale EOS or
+OVR from an earlier conversion would end the wait for the new one at once, or fail it. The ADC clears
+ADSTART at the end of a conversion in single mode (RM0394, section 16.4.15).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-073
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-075
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An ADC overrun fails the run
+STATEMENT: >>>
+The ADC driver shall report an overrun, and give no result of the run, when ADC_ISR.OVR reads 1 at the
+end of a conversion. It shall then clear OVR, EOC, EOS and EOSMP, and leave the ADC enabled and idle.
+It shall not write ADSTP.
+<<<
+RATIONALE: >>>
+RM0394, section 16.4.26: OVR sets when a conversion completes while EOC is 1, and with OVRMOD = 0 the
+ADC discards that result. The driver reads ADC_DR, which clears EOC, before it starts the next
+conversion, so OVR can set only for a conversion that another owner started. ADSTP is allowed only
+while ADSTART = 1 (section 16.7.3), and a conversion can end between the read and the write, which is
+a forbidden write (section 16.4.10).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-073
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-076
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An ADC channel that the driver does not convert is refused
+STATEMENT: >>>
+The ADC driver shall refuse a requested channel that is 0 or above 16, and write no register.
+<<<
+RATIONALE: >>>
+RM0394, sections 16.4.4 and 16.4.11: channel 0 is VREFINT, which the driver converts in each run.
+Channels 17 and 18 are the temperature sensor and VBAT/3, which need ADC_CCR.CH17SEL and CH18SEL, and
+which this driver does not enable.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-060
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-077
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A VREFINT calibration value out of range is refused
+STATEMENT: >>>
+The ADC driver shall refuse a VREFINT calibration value of 0 or above 4095, and write no register.
+<<<
+RATIONALE: >>>
+DS11453, table 9: the calibration value is the raw data of a conversion at VDDA = 3.0 V. A 12-bit
+conversion gives 4095 at most (RM0394, section 16.4.34). A value outside the range is an unprogrammed
+or damaged word, and a scale with it gives a wrong supply voltage.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-060
+
+[REQUIREMENT]
+UID: SPH-DRV-STM32L4-078
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An ADC result out of range fails the run
+STATEMENT: >>>
+The ADC driver shall report a failure, and give no result of the run, when ADC_DR reads above 4095
+after a conversion.
+<<<
+RATIONALE: >>>
+RM0394, sections 16.4.26 and 16.4.34: a 12-bit right-aligned result is 4095 at most. A larger value
+means that the alignment, the resolution or an offset differs from the configuration of
+SPH-DRV-STM32L4-072, and a scale with it gives a wrong voltage.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-DRV-STM32L4-060
+
+[[/SECTION]]

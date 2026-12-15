@@ -1,0 +1,64 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-demo-b-u585i-iot02a-i2c"
+description = "Sophron I2C bring-up system on the ST B-U585I-IOT02A: a scan of I2C2, compared with the devices of the board declaration, on the console"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[package.metadata.helsing]
+layer = "demonstration"
+profile = "baseline"
+support = 1
+
+[lints]
+workspace = true
+
+[dependencies]
+hs-sophron-arch-armv8m = { path = "../../crates/targets/arch/armv8m" }
+hs-sophron-chip-stm32u5 = { path = "../../crates/targets/chip/stm32u5" }
+hs-sophron-cell = { path = "../../crates/kernel/cell" }
+hs-sophron-demo-b-u585i-iot02a = { path = "../b-u585i-iot02a" }
+hs-sophron-device-cores = { path = "../../crates/lib/device-cores", features = ["i2c_scan"] }
+embedded-io = { version = "0.7", default-features = false }
+hs-sophron-io = { path = "../../crates/lib/io" }
+hs-sophron-shim-core = { path = "../../crates/kernel/shim-core" }
+hs-sophron-stm32-i2c = { path = "../../crates/drivers/st/stm32-i2c", features = ["task"] }
+hs-sophron-supervisor = { path = "../../crates/kernel/supervisor" }
+hs-sophron-task = { path = "../../crates/kernel/task" }
+hs-sophron-task-rt = { path = "../../crates/kernel/task-rt" }
+
+[build-dependencies]
+hs-sophron-build = { path = "../../crates/tools/build" }
+
+# The kernel shares its source with the demonstration system of the board, and the supervisor with
+# the CAN self-test system, which also uses the supervisor library and no cell.
+[[bin]]
+name = "kernel-b-u585i-iot02a"
+path = "../b-u585i-iot02a/src/kernel.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "supervisor"
+path = "../nucleo-h753zi-can/src/supervisor.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "console"
+path = "src/console.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "scan"
+path = "src/scan.rs"
+test = false
+bench = false
+doc = false

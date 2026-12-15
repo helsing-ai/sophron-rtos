@@ -1,0 +1,68 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-demo-rp2350-hybrid-core1"
+description = "Sophron demonstration of two architectures on the RP2350-PiZero: the kernel and the tasks of core 1, built for riscv32imac"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[package.metadata.helsing]
+layer = "demonstration"
+profile = "baseline"
+support = 0
+
+[lints]
+workspace = true
+
+[features]
+# The kernel source of core 1 is shared with the two-core demonstration, which has the build whose
+# kernel of core 1 writes the memory of core 0. This system does not use it.
+core1-write = []
+# The shell source is shared with the compound demonstration, which has the build whose shell
+# faults at each tenth line. This system does not use it.
+shell-fault = []
+
+[dependencies]
+hs-sophron-arch-rv32 = { path = "../../../crates/targets/arch/rv32" }
+hs-sophron-chip-rp2350 = { path = "../../../crates/targets/chip/rp2350" }
+hs-sophron-table = { path = "../../../crates/kernel/table" }
+hs-sophron-cell = { path = "../../../crates/kernel/cell" }
+hs-sophron-port = { path = "../../../crates/kernel/port" }
+hs-sophron-command = { path = "../../../crates/lib/command" }
+hs-sophron-shim-core = { path = "../../../crates/kernel/shim-core" }
+hs-sophron-supervisor = { path = "../../../crates/kernel/supervisor" }
+hs-sophron-task = { path = "../../../crates/kernel/task" }
+hs-sophron-task-rt = { path = "../../../crates/kernel/task-rt" }
+
+[build-dependencies]
+hs-sophron-build = { path = "../../../crates/tools/build" }
+
+[[bin]]
+name = "kernel-rp2350-pizero-core1"
+path = "../../rp2350/src/kernel_core1.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "warden"
+path = "../../rp2350/src/warden.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "shell"
+path = "../../rp2350-compound/src/shell.rs"
+test = false
+bench = false
+doc = false
+
+[[bin]]
+name = "logfmt"
+path = "../../rp2350-compound/src/logfmt.rs"
+test = false
+bench = false
+doc = false

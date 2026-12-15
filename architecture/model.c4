@@ -1,0 +1,851 @@
+// SPDX-FileCopyrightText: 2026 Helsing GmbH
+// SPDX-License-Identifier: Apache-2.0
+// The Sophron element model. Each element states the requirements it covers in
+// a StrictDoc range marker and in its requirements metadata. Change both together.
+model {
+
+  broker = ext 'NATS broker' {
+    #qm
+    technology 'A NATS server, for example nats-server; NATS protocol over TCP'
+    description 'Routes subjects and request inboxes between a gateway task and its peers.'
+  }
+
+  integrator = actor 'System integrator' {
+    description 'Writes the manifest and the task crates, and runs the build and the host port.'
+  }
+
+  app_tasks = ext 'Application task crates' {
+    description 'Safety and QM tasks. Each task obeys the task interface and calls function, library and application crates.'
+  }
+
+  function_crates = ext 'Function crates' {
+    description 'Crates of pure computation, for example an estimator or a control law. no_std, no alloc, no async; waits are returned values.'
+  }
+
+  sophron = system 'Sophron' {
+    description 'Static, MPU-isolated task executor for safety and QM tasks on one core.'
+
+    // @relation(SPH-STK-001, SPH-BLD-001, scope=range_start)
+    manifest = artefact 'System manifest' {
+      #tool
+      technology 'TOML'
+      description 'Tasks, bands, priorities, budgets, restart policies, watch windows, cells, rings, interrupts, polling periods, peripherals, block clients, shared block buffers, DMA buffers, permissions, image identity.'
+      metadata {
+        requirements 'SPH-STK-001, SPH-BLD-001'
+      }
+    }
+    // @relation(SPH-STK-001, SPH-BLD-001, scope=range_end)
+
+    // @relation(SPH-PORT-020, SPH-PORT-021, SPH-PORT-022, SPH-PORT-043, SPH-PORT-054, scope=range_start)
+    boards = artefact 'Board declarations' {
+      #tool
+      technology 'TOML; boards/<family>/<board>.toml'
+      description 'Each board family states its instruction set, floating-point ABI, task memory areas and bus masters. Each board states its layers, its memory areas, its peripherals, and its controlled pins with their inactive states.'
+      metadata {
+        requirements 'SPH-PORT-020, SPH-PORT-021, SPH-PORT-022, SPH-PORT-043, SPH-PORT-054'
+      }
+    }
+    // @relation(SPH-PORT-020, SPH-PORT-021, SPH-PORT-022, SPH-PORT-043, SPH-PORT-054, scope=range_end)
+
+    // @relation(SPH-BLD-002, SPH-BLD-048, SPH-BLD-005, SPH-BLD-006, SPH-BLD-007, SPH-BLD-008, SPH-BLD-009, SPH-BLD-010, SPH-BLD-013, SPH-BLD-015, SPH-BLD-016, SPH-BLD-017, SPH-BLD-018, SPH-BLD-019, SPH-BLD-020, SPH-BLD-021, SPH-BLD-022, SPH-BLD-023, SPH-BLD-024, SPH-BLD-025, SPH-BLD-026, SPH-BLD-027, SPH-BLD-028, SPH-BLD-029, SPH-BLD-030, SPH-BLD-031, SPH-PORT-028, SPH-PORT-029, SPH-PORT-045, SPH-DBG-061, SPH-MC-002, SPH-MC-003, SPH-MC-004, SPH-MC-010, SPH-MC-011, SPH-MC-040, SPH-MC-043, SPH-BLD-043, scope=range_start)
+    build_tool = container 'sophron-build' {
+      #tool
+      technology 'Rust, host binary; crates/tools/build'
+      description 'Validates the manifest and the board declarations. Writes the image table, the region plan, the linker scripts, the image metadata record and the start code of each task: its handles, pin grants, timer bit, polling period, block clients and buffer tables. Gives the kernel build the controlled pins and the pins that each task holds on a port. Stops the build on a conflict of pins, addresses, interrupt lines, block ranges or bands.'
+      metadata {
+        requirements 'SPH-BLD-002, SPH-BLD-048, SPH-BLD-005, SPH-BLD-006, SPH-BLD-007, SPH-BLD-008, SPH-BLD-009, SPH-BLD-010, SPH-BLD-013, SPH-BLD-015, SPH-BLD-016, SPH-BLD-017, SPH-BLD-018, SPH-BLD-019, SPH-BLD-020, SPH-BLD-021, SPH-BLD-022, SPH-BLD-023, SPH-BLD-024, SPH-BLD-025, SPH-BLD-026, SPH-BLD-027, SPH-BLD-028, SPH-BLD-029, SPH-BLD-030, SPH-BLD-031, SPH-PORT-028, SPH-PORT-029, SPH-PORT-045, SPH-DBG-061, SPH-MC-002, SPH-MC-003, SPH-MC-004, SPH-MC-010, SPH-MC-011, SPH-MC-040, SPH-MC-043, SPH-BLD-043'
+      }
+    }
+    // @relation(SPH-BLD-002, SPH-BLD-048, SPH-BLD-005, SPH-BLD-006, SPH-BLD-007, SPH-BLD-008, SPH-BLD-009, SPH-BLD-010, SPH-BLD-013, SPH-BLD-015, SPH-BLD-016, SPH-BLD-017, SPH-BLD-018, SPH-BLD-019, SPH-BLD-020, SPH-BLD-021, SPH-BLD-022, SPH-BLD-023, SPH-BLD-024, SPH-BLD-025, SPH-BLD-026, SPH-BLD-027, SPH-BLD-028, SPH-BLD-029, SPH-BLD-030, SPH-BLD-031, SPH-PORT-028, SPH-PORT-029, SPH-PORT-045, SPH-DBG-061, SPH-MC-002, SPH-MC-003, SPH-MC-004, SPH-MC-010, SPH-MC-011, SPH-MC-040, SPH-MC-043, SPH-BLD-043, scope=range_end)
+
+    // @relation(SPH-BLD-007, SPH-KRN-003, SPH-MC-006, scope=range_start)
+    image_table = container 'sophron-table' {
+      #safety
+      technology 'Rust, no_std; crates/kernel/table'
+      description 'Byte layout of the image table in .sophron.table. Shared by the kernel and the build tool.'
+      metadata {
+        requirements 'SPH-BLD-007, SPH-KRN-003, SPH-MC-006'
+      }
+    }
+    // @relation(SPH-BLD-007, SPH-KRN-003, SPH-MC-006, scope=range_end)
+
+    // @relation(SPH-PORT-010, SPH-PORT-011, SPH-PORT-012, scope=range_start)
+    port_crate = container 'sophron-port' {
+      #safety
+      technology 'Rust, no_std, no dependencies; crates/kernel/port'
+      description 'The portability crate: the Step result and the Plain declaration, with composite plain types.'
+      metadata {
+        requirements 'SPH-PORT-010, SPH-PORT-011, SPH-PORT-012'
+      }
+    }
+    // @relation(SPH-PORT-010, SPH-PORT-011, SPH-PORT-012, scope=range_end)
+
+    // @relation(SPH-PORT-096, SPH-PORT-097, SPH-PORT-098, scope=range_start)
+    register_crate = container 'sophron-register' {
+      #safety
+      technology 'Rust, no_std; crates/kernel/register'
+      description 'The peripheral registers of the chip layers: an address that the compiler checks against the register areas of the chip, and the one volatile load and store of each width, with no check that can call the panic handler.'
+      metadata {
+        requirements 'SPH-PORT-096, SPH-PORT-097, SPH-PORT-098'
+      }
+    }
+    // @relation(SPH-PORT-096, SPH-PORT-097, SPH-PORT-098, scope=range_end)
+
+    // @relation(SPH-CELL-001, SPH-CELL-002, SPH-CELL-003, SPH-CELL-010, SPH-CELL-011, SPH-CELL-020, SPH-CELL-021, SPH-CELL-022, scope=range_start)
+    cells = container 'sophron-cell' {
+      #safety
+      technology 'Rust, no_std, atomics; crates/kernel/cell'
+      description 'Single-writer latest-value cells (seqlock) and single-writer rings with reader-owned cursors.'
+      metadata {
+        requirements 'SPH-CELL-001, SPH-CELL-002, SPH-CELL-003, SPH-CELL-010, SPH-CELL-011, SPH-CELL-020, SPH-CELL-021, SPH-CELL-022'
+      }
+    }
+    // @relation(SPH-CELL-001, SPH-CELL-002, SPH-CELL-003, SPH-CELL-010, SPH-CELL-011, SPH-CELL-020, SPH-CELL-021, SPH-CELL-022, scope=range_end)
+
+    // @relation(SPH-PORT-003, SPH-PORT-004, SPH-PORT-013, SPH-PORT-014, SPH-PORT-015, SPH-PORT-017, SPH-PORT-055, SPH-BLD-015, SPH-STK-040, SPH-PORT-079, SPH-STK-034, scope=range_start)
+    task_api = container 'sophron-task' {
+      #safety
+      technology 'Rust, no_std; crates/kernel/task'
+      description 'The task interface: recv, post, send, reply, time, irq enable, panic, supervisor calls; Sys methods take a shared reference. The Timer handle and its deadline set, the start kind, the SPI and I2C device handles, the pin grants and the block client tables that the start code gives a task. One API, a backend for each port.'
+      metadata {
+        requirements 'SPH-PORT-003, SPH-PORT-004, SPH-PORT-013, SPH-PORT-014, SPH-PORT-015, SPH-PORT-017, SPH-PORT-055, SPH-BLD-015, SPH-STK-040, SPH-PORT-079, SPH-STK-034'
+      }
+    }
+    // @relation(SPH-PORT-003, SPH-PORT-004, SPH-PORT-013, SPH-PORT-014, SPH-PORT-015, SPH-PORT-017, SPH-PORT-055, SPH-BLD-015, SPH-STK-040, SPH-PORT-079, SPH-STK-034, scope=range_end)
+
+    // @relation(SPH-TGT-010, SPH-ARCH-V7M-002, SPH-BLD-011, SPH-PORT-041, SPH-PORT-042, SPH-SHIM-031, SPH-TGT-012, SPH-TGT-013, scope=range_start)
+    task_rt = container 'sophron-task-rt' {
+      #safety
+      technology 'Rust, no_std, asm!; crates/kernel/task-rt'
+      description 'Task runtime in each task executable: start code, the task interface over the system call instruction, and Region, the handle of a peripheral that the task owns. The only register access of a task; task code holds no unsafe code for registers.'
+      metadata {
+        requirements 'SPH-TGT-010, SPH-ARCH-V7M-002, SPH-BLD-011, SPH-PORT-041, SPH-PORT-042, SPH-SHIM-031, SPH-TGT-012, SPH-TGT-013'
+      }
+    }
+    // @relation(SPH-TGT-010, SPH-ARCH-V7M-002, SPH-BLD-011, SPH-PORT-041, SPH-PORT-042, SPH-SHIM-031, SPH-TGT-012, SPH-TGT-013, scope=range_end)
+
+    kernel = container 'Kernel' {
+      #safety
+      description 'Pure core, the shim core, one architecture layer and one chip layer for each target.'
+
+      // @relation(SPH-KRN-001, SPH-KRN-004, SPH-KRN-005, SPH-KRN-010, SPH-KRN-021, SPH-KRN-024, SPH-KRN-040, SPH-KRN-051, SPH-KRN-061, SPH-KRN-062, SPH-KRN-070, SPH-KRN-080, SPH-KRN-081, SPH-KRN-082, SPH-KRN-083, SPH-KRN-084, SPH-KRN-085, scope=range_start)
+      core = component 'sophron-kernel' {
+        #safety
+        technology 'Rust, no_std, no unsafe; crates/kernel/kernel'
+        description 'step(state, event) -> outcome. Scheduling, notifications, timers, IPC, budgets, faults, and the fault report and task state query that the manifest grants. Builds for host; Kani target.'
+        metadata {
+          requirements 'SPH-KRN-001, SPH-KRN-004, SPH-KRN-005, SPH-KRN-010, SPH-KRN-021, SPH-KRN-024, SPH-KRN-040, SPH-KRN-051, SPH-KRN-061, SPH-KRN-062, SPH-KRN-070, SPH-KRN-080, SPH-KRN-081, SPH-KRN-082, SPH-KRN-083, SPH-KRN-084, SPH-KRN-085'
+        }
+      }
+      // @relation(SPH-KRN-001, SPH-KRN-004, SPH-KRN-005, SPH-KRN-010, SPH-KRN-021, SPH-KRN-024, SPH-KRN-040, SPH-KRN-051, SPH-KRN-061, SPH-KRN-062, SPH-KRN-070, SPH-KRN-080, SPH-KRN-081, SPH-KRN-082, SPH-KRN-083, SPH-KRN-084, SPH-KRN-085, scope=range_end)
+
+      // @relation(SPH-SHIM-001, SPH-SHIM-002, SPH-SHIM-003, SPH-SHIM-004, SPH-SHIM-005, SPH-SHIM-006, SPH-SHIM-010, SPH-SHIM-011, SPH-SHIM-012, SPH-SHIM-015, SPH-SHIM-020, SPH-SHIM-021, SPH-SHIM-022, SPH-SHIM-023, SPH-SHIM-024, SPH-SHIM-025, SPH-SHIM-026, SPH-SHIM-027, SPH-SHIM-028, SPH-SUP-011, SPH-MC-006, SPH-SHIM-050, SPH-PORT-077, SPH-PORT-078, SPH-PORT-080, scope=range_start)
+      shim_core = component 'sophron-shim-core' {
+        #safety
+        technology 'Rust, no_std, no unsafe; crates/kernel/shim-core'
+        description 'The target-independent shim: turns what the processor reports into kernel events, checks task buffers, and applies each outcome through the Arch and Chip operations. Asks the chip layer to acknowledge an interrupt of a shared controller, and to reset the peripherals of a restarted task, before the task runs again. Passes the start kind.'
+        metadata {
+          requirements 'SPH-SHIM-001, SPH-SHIM-002, SPH-SHIM-003, SPH-SHIM-004, SPH-SHIM-005, SPH-SHIM-006, SPH-SHIM-010, SPH-SHIM-011, SPH-SHIM-012, SPH-SHIM-015, SPH-SHIM-020, SPH-SHIM-021, SPH-SHIM-022, SPH-SHIM-023, SPH-SHIM-024, SPH-SHIM-025, SPH-SHIM-026, SPH-SHIM-027, SPH-SHIM-028, SPH-SUP-011, SPH-MC-006, SPH-SHIM-050, SPH-PORT-077, SPH-PORT-078, SPH-PORT-080'
+        }
+      }
+      // @relation(SPH-SHIM-001, SPH-SHIM-002, SPH-SHIM-003, SPH-SHIM-004, SPH-SHIM-005, SPH-SHIM-006, SPH-SHIM-010, SPH-SHIM-011, SPH-SHIM-012, SPH-SHIM-015, SPH-SHIM-020, SPH-SHIM-021, SPH-SHIM-022, SPH-SHIM-023, SPH-SHIM-024, SPH-SHIM-025, SPH-SHIM-026, SPH-SHIM-027, SPH-SHIM-028, SPH-SUP-011, SPH-MC-006, SPH-SHIM-050, SPH-PORT-077, SPH-PORT-078, SPH-PORT-080, scope=range_end)
+
+      // @relation(SPH-KRN-002, SPH-ARCH-V7M-001, SPH-ARCH-V7M-002, SPH-ARCH-V7M-003, SPH-ARCH-V7M-004, SPH-ARCH-V7M-005, SPH-ARCH-V7M-007, SPH-ARCH-V7M-010, SPH-ARCH-V7M-011, SPH-ARCH-V7M-009, SPH-ARCH-ARM-001, SPH-ARCH-V7M-006, SPH-SHIM-030, SPH-SHIM-031, SPH-SHIM-032, SPH-SHIM-033, SPH-SHIM-034, SPH-SHIM-036, SPH-SHIM-037, SPH-SHIM-040, SPH-SHIM-041, SPH-SHIM-039, SPH-SHIM-029, SPH-SHIM-035, SPH-ARCH-V7M-014, SPH-ARCH-V7M-015, scope=range_start)
+      arch_armv7m = component 'sophron-arch-armv7m' {
+        #safety #level2
+        technology 'Rust, asm!, thumbv7em-none-eabihf; crates/targets/arch/armv7m'
+        description 'ARMv7-M architecture layer: SVC entry, PendSV context switch, fault entry and classification, PMSAv7 MPU encoding, the start kind in the first frame.'
+        metadata {
+          requirements 'SPH-KRN-002, SPH-ARCH-V7M-001, SPH-ARCH-V7M-002, SPH-ARCH-V7M-003, SPH-ARCH-V7M-004, SPH-ARCH-V7M-005, SPH-ARCH-V7M-007, SPH-ARCH-V7M-010, SPH-ARCH-V7M-011, SPH-ARCH-V7M-009, SPH-ARCH-ARM-001, SPH-ARCH-V7M-006, SPH-SHIM-030, SPH-SHIM-031, SPH-SHIM-032, SPH-SHIM-033, SPH-SHIM-034, SPH-SHIM-036, SPH-SHIM-037, SPH-SHIM-040, SPH-SHIM-041, SPH-SHIM-039, SPH-SHIM-029, SPH-SHIM-035, SPH-ARCH-V7M-014, SPH-ARCH-V7M-015'
+        }
+      }
+      // @relation(SPH-KRN-002, SPH-ARCH-V7M-001, SPH-ARCH-V7M-002, SPH-ARCH-V7M-003, SPH-ARCH-V7M-004, SPH-ARCH-V7M-005, SPH-ARCH-V7M-007, SPH-ARCH-V7M-010, SPH-ARCH-V7M-011, SPH-ARCH-V7M-009, SPH-ARCH-ARM-001, SPH-ARCH-V7M-006, SPH-SHIM-030, SPH-SHIM-031, SPH-SHIM-032, SPH-SHIM-033, SPH-SHIM-034, SPH-SHIM-036, SPH-SHIM-037, SPH-SHIM-040, SPH-SHIM-041, SPH-SHIM-039, SPH-SHIM-029, SPH-SHIM-035, SPH-ARCH-V7M-014, SPH-ARCH-V7M-015, scope=range_end)
+
+      // @relation(SPH-KRN-002, SPH-ARCH-V8M-001, SPH-ARCH-V8M-002, SPH-ARCH-V8M-003, SPH-ARCH-V8M-004, SPH-ARCH-V8M-005, SPH-ARCH-V8M-006, SPH-ARCH-V8M-009, SPH-ARCH-V8M-008, SPH-ARCH-V8M-011, SPH-ARCH-V8M-012, SPH-SHIM-034, SPH-SHIM-030, SPH-SHIM-031, SPH-SHIM-032, SPH-SHIM-033, SPH-SHIM-038, SPH-SHIM-036, SPH-SHIM-037, SPH-SHIM-040, SPH-SHIM-041, SPH-ARCH-V8M-015, SPH-ARCH-V8M-016, SPH-ARCH-V8M-017, SPH-ARCH-V8M-018, SPH-ARCH-V8M-019, SPH-ARCH-V8M-020, SPH-ARCH-V8M-024, SPH-ARCH-V8M-025, scope=range_start)
+      arch_armv8m = component 'sophron-arch-armv8m' {
+        #safety #level2
+        technology 'Rust, asm!, thumbv8m.main-none-eabi and thumbv8m.main-none-eabihf; crates/targets/arch/armv8m'
+        description 'ARMv8-M architecture layer in the Secure state, soft-float and hard-float: SVC entry, context switch with the floating-point state, stack limits, fault entry and classification, PMSAv8 MPU encoding with a cache policy for task code, the Security Extension check, the start kind in the first frame.'
+        metadata {
+          requirements 'SPH-KRN-002, SPH-ARCH-V8M-001, SPH-ARCH-V8M-002, SPH-ARCH-V8M-003, SPH-ARCH-V8M-004, SPH-ARCH-V8M-005, SPH-ARCH-V8M-006, SPH-ARCH-V8M-009, SPH-ARCH-V8M-008, SPH-ARCH-V8M-011, SPH-ARCH-V8M-012, SPH-SHIM-034, SPH-SHIM-030, SPH-SHIM-031, SPH-SHIM-032, SPH-SHIM-033, SPH-SHIM-038, SPH-SHIM-036, SPH-SHIM-037, SPH-SHIM-040, SPH-SHIM-041, SPH-ARCH-V8M-015, SPH-ARCH-V8M-016, SPH-ARCH-V8M-017, SPH-ARCH-V8M-018, SPH-ARCH-V8M-019, SPH-ARCH-V8M-020, SPH-ARCH-V8M-024, SPH-ARCH-V8M-025'
+        }
+      }
+      // @relation(SPH-KRN-002, SPH-ARCH-V8M-001, SPH-ARCH-V8M-002, SPH-ARCH-V8M-003, SPH-ARCH-V8M-004, SPH-ARCH-V8M-005, SPH-ARCH-V8M-006, SPH-ARCH-V8M-009, SPH-ARCH-V8M-008, SPH-ARCH-V8M-011, SPH-ARCH-V8M-012, SPH-SHIM-034, SPH-SHIM-030, SPH-SHIM-031, SPH-SHIM-032, SPH-SHIM-033, SPH-SHIM-038, SPH-SHIM-036, SPH-SHIM-037, SPH-SHIM-040, SPH-SHIM-041, SPH-ARCH-V8M-015, SPH-ARCH-V8M-016, SPH-ARCH-V8M-017, SPH-ARCH-V8M-018, SPH-ARCH-V8M-019, SPH-ARCH-V8M-020, SPH-ARCH-V8M-024, SPH-ARCH-V8M-025, scope=range_end)
+
+      // @relation(SPH-ARCH-RV32-001, SPH-ARCH-RV32-002, SPH-ARCH-RV32-003, SPH-ARCH-RV32-004, SPH-ARCH-RV32-005, SPH-ARCH-RV32-006, SPH-ARCH-RV32-007, SPH-ARCH-RV32-009, SPH-ARCH-RV32-010, SPH-ARCH-RV32-011, SPH-ARCH-RV32-012, SPH-ARCH-RV32-013, SPH-ARCH-RV32-014, scope=range_start)
+      arch_rv32 = component 'sophron-arch-rv32' {
+        #safety #level0
+        technology 'Rust, asm!, riscv32imac-unknown-none-elf; crates/targets/arch/rv32'
+        description 'RV32 architecture layer in machine mode with tasks in user mode: trap entry, context switch, the ecall interface, fault classification, NAPOT encoding of the physical memory protection unit, and the covers of the hardwired regions of the Hazard3 core.'
+        metadata {
+          requirements 'SPH-ARCH-RV32-001, SPH-ARCH-RV32-002, SPH-ARCH-RV32-003, SPH-ARCH-RV32-004, SPH-ARCH-RV32-005, SPH-ARCH-RV32-006, SPH-ARCH-RV32-007, SPH-ARCH-RV32-009, SPH-ARCH-RV32-010, SPH-ARCH-RV32-011, SPH-ARCH-RV32-012, SPH-ARCH-RV32-013, SPH-ARCH-RV32-014'
+        }
+      }
+      // @relation(SPH-ARCH-RV32-001, SPH-ARCH-RV32-002, SPH-ARCH-RV32-003, SPH-ARCH-RV32-004, SPH-ARCH-RV32-005, SPH-ARCH-RV32-006, SPH-ARCH-RV32-007, SPH-ARCH-RV32-009, SPH-ARCH-RV32-010, SPH-ARCH-RV32-011, SPH-ARCH-RV32-012, SPH-ARCH-RV32-013, SPH-ARCH-RV32-014, scope=range_end)
+
+      // @relation(SPH-CHIP-RP2350-001, SPH-CHIP-RP2350-002, SPH-CHIP-RP2350-003, SPH-CHIP-RP2350-004, SPH-CHIP-RP2350-005, SPH-CHIP-RP2350-006, SPH-CHIP-RP2350-007, SPH-CHIP-RP2350-008, SPH-CHIP-RP2350-009, SPH-CHIP-RP2350-010, SPH-CHIP-RP2350-011, SPH-CHIP-RP2350-012, SPH-CHIP-RP2350-013, SPH-CHIP-RP2350-014, SPH-CHIP-RP2350-015, SPH-CHIP-RP2350-016, SPH-CHIP-RP2350-017, SPH-CHIP-RP2350-018, SPH-CHIP-RP2350-020, SPH-CHIP-RP2350-021, SPH-CHIP-RP2350-023, SPH-MC-005, SPH-MC-020, SPH-MC-022, SPH-MC-032, SPH-PORT-066, SPH-CHIP-RP2350-024, SPH-CHIP-RP2350-025, SPH-CHIP-RP2350-026, scope=range_start)
+      chip_rp2350 = component 'sophron-chip-rp2350' {
+        #safety #level1
+        technology 'Rust, no_std; RP2350; crates/targets/chip/rp2350'
+        description 'Chip layer of the RP2350: TIMER0 and TIMER1 time bases and alarms, the clocks of the USB controller, ACCESSCTRL for the peripherals of each task and the domain of core 1, the start of an Arm or a RISC-V core 1, the doorbells as sources of a shared interrupt line, and the safe state of two cores.'
+        metadata {
+          requirements 'SPH-CHIP-RP2350-001, SPH-CHIP-RP2350-002, SPH-CHIP-RP2350-003, SPH-CHIP-RP2350-004, SPH-CHIP-RP2350-005, SPH-CHIP-RP2350-006, SPH-CHIP-RP2350-007, SPH-CHIP-RP2350-008, SPH-CHIP-RP2350-009, SPH-CHIP-RP2350-010, SPH-CHIP-RP2350-011, SPH-CHIP-RP2350-012, SPH-CHIP-RP2350-013, SPH-CHIP-RP2350-014, SPH-CHIP-RP2350-015, SPH-CHIP-RP2350-016, SPH-CHIP-RP2350-017, SPH-CHIP-RP2350-018, SPH-CHIP-RP2350-020, SPH-CHIP-RP2350-021, SPH-CHIP-RP2350-023, SPH-MC-005, SPH-MC-020, SPH-MC-022, SPH-MC-032, SPH-PORT-066, SPH-CHIP-RP2350-024, SPH-CHIP-RP2350-025, SPH-CHIP-RP2350-026'
+        }
+      }
+      // @relation(SPH-CHIP-RP2350-001, SPH-CHIP-RP2350-002, SPH-CHIP-RP2350-003, SPH-CHIP-RP2350-004, SPH-CHIP-RP2350-005, SPH-CHIP-RP2350-006, SPH-CHIP-RP2350-007, SPH-CHIP-RP2350-008, SPH-CHIP-RP2350-009, SPH-CHIP-RP2350-010, SPH-CHIP-RP2350-011, SPH-CHIP-RP2350-012, SPH-CHIP-RP2350-013, SPH-CHIP-RP2350-014, SPH-CHIP-RP2350-015, SPH-CHIP-RP2350-016, SPH-CHIP-RP2350-017, SPH-CHIP-RP2350-018, SPH-CHIP-RP2350-020, SPH-CHIP-RP2350-021, SPH-CHIP-RP2350-023, SPH-MC-005, SPH-MC-020, SPH-MC-022, SPH-MC-032, SPH-PORT-066, SPH-CHIP-RP2350-024, SPH-CHIP-RP2350-025, SPH-CHIP-RP2350-026, scope=range_end)
+
+      // @relation(SPH-CHIP-S32K3-001, SPH-CHIP-S32K3-002, SPH-CHIP-S32K3-003, SPH-CHIP-S32K3-004, SPH-CHIP-S32K3-005, SPH-CHIP-S32K3-006, SPH-CHIP-S32K3-007, SPH-CHIP-S32K3-008, SPH-CHIP-S32K3-009, SPH-CHIP-S32K3-010, SPH-CHIP-S32K3-011, SPH-CHIP-S32K3-012, SPH-CHIP-S32K3-013, SPH-CHIP-S32K3-014, SPH-CHIP-S32K3-015, SPH-PORT-075, SPH-PORT-076, SPH-CHIP-S32K3-016, SPH-CHIP-S32K3-017, SPH-CHIP-S32K3-018, SPH-CHIP-S32K3-019, SPH-CHIP-S32K3-020, SPH-CHIP-S32K3-021, SPH-CHIP-S32K3-022, SPH-CHIP-S32K3-023, SPH-CHIP-S32K3-024, SPH-CHIP-S32K3-025, SPH-CHIP-S32K3-026, SPH-CHIP-S32K3-027, SPH-CHIP-S32K3-028, SPH-CHIP-S32K3-029, SPH-CHIP-S32K3-030, scope=range_start)
+      chip_s32k3 = component 'sophron-chip-s32k3' {
+        #safety #level2
+        technology 'Rust, no_std; NXP S32K358; crates/targets/chip/s32k3'
+        description 'Chip layer of the S32K358 on its CM7_0 lockstep pair: the image header, the RAM initialisation, the PLL from the crystal of the board, the STM_0 time base and alarm, the interrupt routing, the XRDC domains of the DMA masters, the GMAC with its RMII pins and clocks, the controlled pins and the safe state.'
+        metadata {
+          requirements 'SPH-CHIP-S32K3-001, SPH-CHIP-S32K3-002, SPH-CHIP-S32K3-003, SPH-CHIP-S32K3-004, SPH-CHIP-S32K3-005, SPH-CHIP-S32K3-006, SPH-CHIP-S32K3-007, SPH-CHIP-S32K3-008, SPH-CHIP-S32K3-009, SPH-CHIP-S32K3-010, SPH-CHIP-S32K3-011, SPH-CHIP-S32K3-012, SPH-CHIP-S32K3-013, SPH-CHIP-S32K3-014, SPH-CHIP-S32K3-015, SPH-PORT-075, SPH-PORT-076, SPH-CHIP-S32K3-016, SPH-CHIP-S32K3-017, SPH-CHIP-S32K3-018, SPH-CHIP-S32K3-019, SPH-CHIP-S32K3-020, SPH-CHIP-S32K3-021, SPH-CHIP-S32K3-022, SPH-CHIP-S32K3-023, SPH-CHIP-S32K3-024, SPH-CHIP-S32K3-025, SPH-CHIP-S32K3-026, SPH-CHIP-S32K3-027, SPH-CHIP-S32K3-028, SPH-CHIP-S32K3-029, SPH-CHIP-S32K3-030'
+        }
+      }
+      // @relation(SPH-CHIP-S32K3-001, SPH-CHIP-S32K3-002, SPH-CHIP-S32K3-003, SPH-CHIP-S32K3-004, SPH-CHIP-S32K3-005, SPH-CHIP-S32K3-006, SPH-CHIP-S32K3-007, SPH-CHIP-S32K3-008, SPH-CHIP-S32K3-009, SPH-CHIP-S32K3-010, SPH-CHIP-S32K3-011, SPH-CHIP-S32K3-012, SPH-CHIP-S32K3-013, SPH-CHIP-S32K3-014, SPH-CHIP-S32K3-015, SPH-PORT-075, SPH-PORT-076, SPH-CHIP-S32K3-016, SPH-CHIP-S32K3-017, SPH-CHIP-S32K3-018, SPH-CHIP-S32K3-019, SPH-CHIP-S32K3-020, SPH-CHIP-S32K3-021, SPH-CHIP-S32K3-022, SPH-CHIP-S32K3-023, SPH-CHIP-S32K3-024, SPH-CHIP-S32K3-025, SPH-CHIP-S32K3-026, SPH-CHIP-S32K3-027, SPH-CHIP-S32K3-028, SPH-CHIP-S32K3-029, SPH-CHIP-S32K3-030, scope=range_end)
+
+      // @relation(DEMO-QEMU-001, SPH-CHIP-MPS2-001, SPH-CHIP-MPS2-002, DEMO-QEMU-002, SPH-CHIP-AN524-001, SPH-CHIP-AN524-002, SPH-CHIP-AN524-003, SPH-PORT-026, SPH-PORT-027, SPH-BLD-026, SPH-BLD-027, SPH-BLD-031, SPH-STK-014, SPH-PORT-065, SPH-CHIP-MPS2-003, SPH-CHIP-AN524-004, scope=range_start)
+      chip_qemu = component 'QEMU chip layers' {
+        #safety #level2
+        technology 'Rust, no_std; crates/targets/chip/qemu-mps2, crates/targets/chip/qemu-an524'
+        description 'Time base, alarm and safe state of the QEMU machines mps2-an386, mps2-an500 and mps3-an524, the peripherals that their tasks can own, and the peripheral protection controllers of mps3-an524.'
+        metadata {
+          requirements 'DEMO-QEMU-001, SPH-CHIP-MPS2-001, SPH-CHIP-MPS2-002, DEMO-QEMU-002, SPH-CHIP-AN524-001, SPH-CHIP-AN524-002, SPH-CHIP-AN524-003, SPH-PORT-026, SPH-PORT-027, SPH-BLD-026, SPH-BLD-027, SPH-BLD-031, SPH-STK-014, SPH-PORT-065, SPH-CHIP-MPS2-003, SPH-CHIP-AN524-004'
+        }
+      }
+      // @relation(DEMO-QEMU-001, SPH-CHIP-MPS2-001, SPH-CHIP-MPS2-002, DEMO-QEMU-002, SPH-CHIP-AN524-001, SPH-CHIP-AN524-002, SPH-CHIP-AN524-003, SPH-PORT-026, SPH-PORT-027, SPH-BLD-026, SPH-BLD-027, SPH-BLD-031, SPH-STK-014, SPH-PORT-065, SPH-CHIP-MPS2-003, SPH-CHIP-AN524-004, scope=range_end)
+
+      // @relation(SPH-CHIP-H7-002, SPH-CHIP-H7-008, SPH-CHIP-H7-007, SPH-CHIP-H7-009, SPH-CHIP-H7-001, SPH-CHIP-H7-003, SPH-CHIP-H7-004, SPH-CHIP-H7-006, SPH-CHIP-H7-010, SPH-CHIP-H7-005, SPH-CHIP-H7-011, SPH-CHIP-H7-012, SPH-CHIP-H7-013, SPH-CHIP-H7-015, SPH-CHIP-H7-017, SPH-CHIP-H7-014, SPH-PORT-026, SPH-PORT-027, SPH-SHIM-027, SPH-SUP-010, SPH-SUP-011, SPH-STK-014, SPH-BLD-026, SPH-BLD-027, SPH-BLD-031, SPH-PORT-059, SPH-PORT-061, SPH-PORT-058, SPH-PORT-060, SPH-PORT-062, SPH-PORT-065, SPH-CHIP-H7-018, SPH-CHIP-H7-019, SPH-CHIP-H7-020, SPH-CHIP-H7-021, SPH-CHIP-H7-022, SPH-CHIP-H7-023, SPH-CHIP-H7-031, SPH-CHIP-H7-024, SPH-CHIP-H7-025, SPH-CHIP-H7-026, SPH-CHIP-H7-027, SPH-CHIP-H7-028, SPH-CHIP-H7-029, SPH-CHIP-H7-030, scope=range_start)
+      chip_stm32h7 = component 'sophron-chip-stm32h7x3' {
+        #safety #level2
+        technology 'Rust, no_std; STM32H743 and STM32H753; crates/targets/chip/stm32h7x3'
+        description 'Chip layer of the STM32H743 and STM32H753: controlled pins inactive from reset and in the safe state, 480 MHz from the HSE oscillator of the board, caches, TIM2 time base and alarm, the clocks of the task peripherals and the check of the pins that the board states (USART2, USART3, SPI1, SPI2, I2C2, SDMMC1, USB2 OTG, IWDG1), the EXTI lines that it sets and acknowledges, and the reset of the peripherals and the restore of the held pins of a restarted task. Its kernel runs task memory write-back.'
+        metadata {
+          requirements 'SPH-CHIP-H7-002, SPH-CHIP-H7-008, SPH-CHIP-H7-007, SPH-CHIP-H7-009, SPH-CHIP-H7-001, SPH-CHIP-H7-003, SPH-CHIP-H7-004, SPH-CHIP-H7-006, SPH-CHIP-H7-010, SPH-CHIP-H7-005, SPH-CHIP-H7-011, SPH-CHIP-H7-012, SPH-CHIP-H7-013, SPH-CHIP-H7-015, SPH-CHIP-H7-017, SPH-CHIP-H7-014, SPH-PORT-026, SPH-PORT-027, SPH-SHIM-027, SPH-SUP-010, SPH-SUP-011, SPH-STK-014, SPH-BLD-026, SPH-BLD-027, SPH-BLD-031, SPH-PORT-059, SPH-PORT-061, SPH-PORT-058, SPH-PORT-060, SPH-PORT-062, SPH-PORT-065, SPH-CHIP-H7-018, SPH-CHIP-H7-019, SPH-CHIP-H7-020, SPH-CHIP-H7-021, SPH-CHIP-H7-022, SPH-CHIP-H7-023, SPH-CHIP-H7-031, SPH-CHIP-H7-024, SPH-CHIP-H7-025, SPH-CHIP-H7-026, SPH-CHIP-H7-027, SPH-CHIP-H7-028, SPH-CHIP-H7-029, SPH-CHIP-H7-030'
+        }
+      }
+      // @relation(SPH-CHIP-H7-002, SPH-CHIP-H7-008, SPH-CHIP-H7-007, SPH-CHIP-H7-009, SPH-CHIP-H7-001, SPH-CHIP-H7-003, SPH-CHIP-H7-004, SPH-CHIP-H7-006, SPH-CHIP-H7-010, SPH-CHIP-H7-005, SPH-CHIP-H7-011, SPH-CHIP-H7-012, SPH-CHIP-H7-013, SPH-CHIP-H7-015, SPH-CHIP-H7-017, SPH-CHIP-H7-014, SPH-PORT-026, SPH-PORT-027, SPH-SHIM-027, SPH-SUP-010, SPH-SUP-011, SPH-STK-014, SPH-BLD-026, SPH-BLD-027, SPH-BLD-031, SPH-PORT-059, SPH-PORT-061, SPH-PORT-058, SPH-PORT-060, SPH-PORT-062, SPH-PORT-065, SPH-CHIP-H7-018, SPH-CHIP-H7-019, SPH-CHIP-H7-020, SPH-CHIP-H7-021, SPH-CHIP-H7-022, SPH-CHIP-H7-023, SPH-CHIP-H7-031, SPH-CHIP-H7-024, SPH-CHIP-H7-025, SPH-CHIP-H7-026, SPH-CHIP-H7-027, SPH-CHIP-H7-028, SPH-CHIP-H7-029, SPH-CHIP-H7-030, scope=range_end)
+
+      // @relation(SPH-CHIP-L4-001, SPH-CHIP-L4-002, SPH-CHIP-L4-003, SPH-CHIP-L4-004, SPH-CHIP-L4-005, SPH-CHIP-L4-006, SPH-CHIP-L4-007, SPH-CHIP-L4-008, SPH-CHIP-L4-009, SPH-CHIP-L4-010, SPH-CHIP-L4-011, SPH-CHIP-L4-012, SPH-CHIP-L4-013, SPH-CHIP-L4-014, SPH-CHIP-L4-015, SPH-CHIP-L4-016, SPH-CHIP-L4-017, SPH-CHIP-L4-018, SPH-CHIP-L4-019, SPH-CHIP-L4-020, SPH-CHIP-L4-021, SPH-CHIP-L4-022, SPH-CHIP-L4-023, SPH-CHIP-L4-024, SPH-CHIP-L4-025, SPH-CHIP-L4-026, SPH-CHIP-L4-027, SPH-CHIP-L4-028, SPH-CHIP-L4-029, SPH-CHIP-L4-030, SPH-CHIP-L4-031, SPH-CHIP-L4-032, SPH-CHIP-L4-033, SPH-CHIP-L4-034, SPH-CHIP-L4-035, SPH-CHIP-L4-036, SPH-CHIP-L4-037, scope=range_start)
+      chip_stm32l4 = component 'sophron-chip-stm32l4' {
+        #qm #level1
+        technology 'Rust, no_std; STM32L431, STM32L433 and QEMU b-l475e-iot01a; crates/targets/chip/stm32l4'
+        description 'Chip layer of the STM32L431 and the STM32L433, a QM crate: one read of each SRAM instance before the first stack use, controlled pins inactive from reset and in the safe state, the identity check, 80 MHz from the PLL on a 24 MHz crystal or, for a board with no crystal, on the HSI16, TIM2 time base and alarm, the bootloader record region that the RAM test does not write, the clocks and pins of the task peripherals (GPIO ports, USART1, USART2, DMA1, I2C1, CAN1, IWDG, ADC), the RTC and the flash interface for a safety task only, the factory data for reading, and the report of a double flash error. A variant serves the emulated machine QEMU b-l475e-iot01a.'
+        metadata {
+          requirements 'SPH-CHIP-L4-001, SPH-CHIP-L4-002, SPH-CHIP-L4-003, SPH-CHIP-L4-004, SPH-CHIP-L4-005, SPH-CHIP-L4-006, SPH-CHIP-L4-007, SPH-CHIP-L4-008, SPH-CHIP-L4-009, SPH-CHIP-L4-010, SPH-CHIP-L4-011, SPH-CHIP-L4-012, SPH-CHIP-L4-013, SPH-CHIP-L4-014, SPH-CHIP-L4-015, SPH-CHIP-L4-016, SPH-CHIP-L4-017, SPH-CHIP-L4-018, SPH-CHIP-L4-019, SPH-CHIP-L4-020, SPH-CHIP-L4-021, SPH-CHIP-L4-022, SPH-CHIP-L4-023, SPH-CHIP-L4-024, SPH-CHIP-L4-025, SPH-CHIP-L4-026, SPH-CHIP-L4-027, SPH-CHIP-L4-028, SPH-CHIP-L4-029, SPH-CHIP-L4-030, SPH-CHIP-L4-031, SPH-CHIP-L4-032, SPH-CHIP-L4-033, SPH-CHIP-L4-034, SPH-CHIP-L4-035, SPH-CHIP-L4-036, SPH-CHIP-L4-037'
+        }
+      }
+      // @relation(SPH-CHIP-L4-001, SPH-CHIP-L4-002, SPH-CHIP-L4-003, SPH-CHIP-L4-004, SPH-CHIP-L4-005, SPH-CHIP-L4-006, SPH-CHIP-L4-007, SPH-CHIP-L4-008, SPH-CHIP-L4-009, SPH-CHIP-L4-010, SPH-CHIP-L4-011, SPH-CHIP-L4-012, SPH-CHIP-L4-013, SPH-CHIP-L4-014, SPH-CHIP-L4-015, SPH-CHIP-L4-016, SPH-CHIP-L4-017, SPH-CHIP-L4-018, SPH-CHIP-L4-019, SPH-CHIP-L4-020, SPH-CHIP-L4-021, SPH-CHIP-L4-022, SPH-CHIP-L4-023, SPH-CHIP-L4-024, SPH-CHIP-L4-025, SPH-CHIP-L4-026, SPH-CHIP-L4-027, SPH-CHIP-L4-028, SPH-CHIP-L4-029, SPH-CHIP-L4-030, SPH-CHIP-L4-031, SPH-CHIP-L4-032, SPH-CHIP-L4-033, SPH-CHIP-L4-034, SPH-CHIP-L4-035, SPH-CHIP-L4-036, SPH-CHIP-L4-037, scope=range_end)
+
+      // @relation(SPH-CHIP-U5-001, SPH-CHIP-U5-002, SPH-CHIP-U5-003, SPH-CHIP-U5-004, SPH-CHIP-U5-005, SPH-CHIP-U5-006, SPH-CHIP-U5-007, SPH-CHIP-U5-008, SPH-CHIP-U5-009, SPH-CHIP-U5-010, SPH-CHIP-U5-011, SPH-CHIP-U5-012, SPH-CHIP-U5-013, SPH-CHIP-U5-014, SPH-CHIP-U5-015, SPH-CHIP-U5-016, SPH-CHIP-U5-017, SPH-CHIP-U5-018, SPH-CHIP-U5-019, SPH-CHIP-U5-020, SPH-CHIP-U5-021, SPH-CHIP-U5-022, SPH-CHIP-U5-023, SPH-CHIP-U5-024, SPH-CHIP-U5-025, SPH-CHIP-U5-026, SPH-CHIP-U5-027, scope=range_start)
+      chip_stm32u5 = component 'sophron-chip-stm32u5' {
+        #safety #level2
+        technology 'Rust, no_std; STM32U575 and STM32U585 with TrustZone enabled; crates/targets/chip/stm32u5'
+        description 'Chip layer of the STM32U575 and STM32U585 in Secure state: the clocks of the SRAM before the first stack use, controlled pins inactive from reset and in the safe state, 160 MHz from PLL1 and HSI16, the ICACHE, TIM2 time base and alarm, the Secure and privilege attributes of the SRAM blocks and the peripherals with their locks, the clocks and pins of the task peripherals (GPIO ports, USART1, I2C2, IWDG), the end of the VDDIO2 isolation when a task uses a pin of PG2 to PG15, the EXTI lines, the flash ECC step and the CRC unit. Its kernel runs task code write-through.'
+        metadata {
+          requirements 'SPH-CHIP-U5-001, SPH-CHIP-U5-002, SPH-CHIP-U5-003, SPH-CHIP-U5-004, SPH-CHIP-U5-005, SPH-CHIP-U5-006, SPH-CHIP-U5-007, SPH-CHIP-U5-008, SPH-CHIP-U5-009, SPH-CHIP-U5-010, SPH-CHIP-U5-011, SPH-CHIP-U5-012, SPH-CHIP-U5-013, SPH-CHIP-U5-014, SPH-CHIP-U5-015, SPH-CHIP-U5-016, SPH-CHIP-U5-017, SPH-CHIP-U5-018, SPH-CHIP-U5-019, SPH-CHIP-U5-020, SPH-CHIP-U5-021, SPH-CHIP-U5-022, SPH-CHIP-U5-023, SPH-CHIP-U5-024, SPH-CHIP-U5-025, SPH-CHIP-U5-026, SPH-CHIP-U5-027'
+        }
+      }
+      // @relation(SPH-CHIP-U5-001, SPH-CHIP-U5-002, SPH-CHIP-U5-003, SPH-CHIP-U5-004, SPH-CHIP-U5-005, SPH-CHIP-U5-006, SPH-CHIP-U5-007, SPH-CHIP-U5-008, SPH-CHIP-U5-009, SPH-CHIP-U5-010, SPH-CHIP-U5-011, SPH-CHIP-U5-012, SPH-CHIP-U5-013, SPH-CHIP-U5-014, SPH-CHIP-U5-015, SPH-CHIP-U5-016, SPH-CHIP-U5-017, SPH-CHIP-U5-018, SPH-CHIP-U5-019, SPH-CHIP-U5-020, SPH-CHIP-U5-021, SPH-CHIP-U5-022, SPH-CHIP-U5-023, SPH-CHIP-U5-024, SPH-CHIP-U5-025, SPH-CHIP-U5-026, SPH-CHIP-U5-027, scope=range_end)
+
+      // @relation(SPH-KRN-002, SPH-HOST-001, SPH-HOST-002, SPH-HOST-003, SPH-HOST-004, SPH-HOST-005, SPH-HOST-006, SPH-HOST-007, SPH-HOST-008, SPH-HOST-009, SPH-HOST-010, SPH-HOST-011, SPH-HOST-012, scope=range_start)
+      shim_host = component 'sophron-host' {
+        #qm #level2
+        technology 'Rust, std, POSIX threads and signals; crates/host'
+        description 'One thread for each task, one CPU token, signal-driven preemption, panic capture, injected interrupts, a file block device and a TCP stack on host sockets. No spatial isolation.'
+        metadata {
+          requirements 'SPH-KRN-002, SPH-HOST-001, SPH-HOST-002, SPH-HOST-003, SPH-HOST-004, SPH-HOST-005, SPH-HOST-006, SPH-HOST-007, SPH-HOST-008, SPH-HOST-009, SPH-HOST-010, SPH-HOST-011, SPH-HOST-012'
+        }
+      }
+      // @relation(SPH-KRN-002, SPH-HOST-001, SPH-HOST-002, SPH-HOST-003, SPH-HOST-004, SPH-HOST-005, SPH-HOST-006, SPH-HOST-007, SPH-HOST-008, SPH-HOST-009, SPH-HOST-010, SPH-HOST-011, SPH-HOST-012, scope=range_end)
+    }
+
+    // @relation(SPH-SUP-001, SPH-SUP-002, SPH-SUP-003, SPH-SUP-004, SPH-SUP-005, scope=range_start)
+    supervisor = container 'sophron-supervisor' {
+      #safety
+      technology 'Rust, no_std, task; crates/kernel/supervisor'
+      description 'Highest-priority safety task. Reads fault records, restarts each QM task at most N times in any T seconds, and arms its timer for a deferred restart.'
+      metadata {
+        requirements 'SPH-SUP-001, SPH-SUP-002, SPH-SUP-003, SPH-SUP-004, SPH-SUP-005'
+      }
+    }
+    // @relation(SPH-SUP-001, SPH-SUP-002, SPH-SUP-003, SPH-SUP-004, SPH-SUP-005, scope=range_end)
+
+    // @relation(SPH-STK-047, SPH-SUP-020, SPH-SUP-021, SPH-SUP-022, SPH-SUP-023, SPH-SUP-024, SPH-SUP-025, scope=range_start)
+    watchdog = container 'sophron-watchdog' {
+      #safety
+      technology 'Rust, no_std, task; crates/kernel/watchdog'
+      description 'Optional safety task. Takes the check-in of each watched task, reports a task outside its window with the fault report, and services the hardware watchdogs while each watched safety task keeps its window.'
+      metadata {
+        requirements 'SPH-STK-047, SPH-SUP-020, SPH-SUP-021, SPH-SUP-022, SPH-SUP-023, SPH-SUP-024, SPH-SUP-025'
+      }
+    }
+    // @relation(SPH-STK-047, SPH-SUP-020, SPH-SUP-021, SPH-SUP-022, SPH-SUP-023, SPH-SUP-024, SPH-SUP-025, scope=range_end)
+
+    // @relation(SPH-STK-055, SPH-SUP-030, SPH-SUP-031, SPH-SUP-032, SPH-SUP-033, SPH-SUP-034, scope=range_start)
+    health = container 'sophron-health' {
+      #safety
+      technology 'Rust, no_std, task; crates/kernel/health'
+      description 'Optional safety task. Takes the health word of each task with a health policy, publishes the health record in one cell, and reports a failure of a task with the policy fault with the fault report.'
+      metadata {
+        requirements 'SPH-STK-055, SPH-SUP-030, SPH-SUP-031, SPH-SUP-032, SPH-SUP-033, SPH-SUP-034'
+      }
+    }
+    // @relation(SPH-STK-055, SPH-SUP-030, SPH-SUP-031, SPH-SUP-032, SPH-SUP-033, SPH-SUP-034, scope=range_end)
+
+    // @relation(SPH-CHIP-H7-016, scope=range_start)
+    iwdg = container 'hs-sophron-stm32h7-iwdg' {
+      #safety #level2
+      technology 'Rust, no_std, driver; crates/drivers/st/stm32h7-iwdg'
+      description 'The independent watchdog IWDG1 of the STM32H7 behind the watchdog interface: arm with a timeout and an earliest service time, and service.'
+      metadata {
+        requirements 'SPH-CHIP-H7-016'
+      }
+    }
+    // @relation(SPH-CHIP-H7-016, scope=range_end)
+
+    // @relation(SPH-STK-011, scope=range_start)
+    dma_isolation = container 'DMA isolation' {
+      #safety #undecided
+      description 'A mechanism that stops a DMA transfer of a QM task from writing memory outside the grants of that task. The S32K3 chip layer gives each bus master its own XRDC domain (SPH-PORT-076). The STM32H7x3 chip layer claims no DMA isolation.'
+      metadata {
+        requirements 'SPH-STK-011'
+        blockedBy 'SPH-STK-011: the mechanism depends on the target, a bus firewall or DMA set-up only through a checking safety service'
+      }
+    }
+    // @relation(SPH-STK-011, scope=range_end)
+
+    // @relation(SPH-PROC-001, SPH-PROC-002, SPH-PROC-012, scope=range_start)
+    ha_lint = container 'hs-ha-lint' {
+      #tool
+      technology 'Rust, host binary and build-script library; crates/tools/ha-lint'
+      description 'Checks the High-Assurance Rust Coding Standard in the build script of each Safety and Tool crate. Measures size and complexity.'
+      metadata {
+        requirements 'SPH-PROC-001, SPH-PROC-002, SPH-PROC-012'
+      }
+    }
+    // @relation(SPH-PROC-001, SPH-PROC-002, SPH-PROC-012, scope=range_end)
+
+    // @relation(SPH-PORT-016, SPH-PORT-040, SPH-PORT-081, SPH-PORT-082, SPH-PORT-083, scope=range_start)
+    safe_io = container 'sophron-safe-io' {
+      #safety
+      technology 'Rust, no_std, no alloc; embedded-hal; crates/lib/safe-io'
+      description 'The Safety pin path: the GPIO driver task drives only granted pins, a client gets an output pin through requests, and an SPI device frames each transaction with a chip select of the GPIO driver task, also after a bus error. TimerDelay is the embedded-hal DelayNs over the timer handle.'
+      metadata {
+        requirements 'SPH-PORT-016, SPH-PORT-040, SPH-PORT-081, SPH-PORT-082, SPH-PORT-083'
+      }
+    }
+    // @relation(SPH-PORT-016, SPH-PORT-040, SPH-PORT-081, SPH-PORT-082, SPH-PORT-083, scope=range_end)
+
+    // @relation(SPH-PORT-031, SPH-PORT-032, SPH-PORT-033, SPH-PORT-034, SPH-PORT-035, SPH-PORT-036, SPH-PORT-044, SPH-PORT-051, SPH-PORT-052, SPH-PORT-053, scope=range_start)
+    io = container 'sophron-io' {
+      #qm
+      technology 'Rust, no_std, no alloc; embedded-io and embedded-nal; crates/lib/io'
+      description 'QM driver task protocols: a client gets the embedded-io Write, the embedded-nal TCP client trait, a block device or a DMA transfer through requests. A block driver task serves several clients on their own ranges, the waiting client of the highest priority first, through shared block buffers, and learns the end of an operation from an interrupt or a polling period.'
+      metadata {
+        requirements 'SPH-PORT-031, SPH-PORT-032, SPH-PORT-033, SPH-PORT-034, SPH-PORT-035, SPH-PORT-036, SPH-PORT-044, SPH-PORT-051, SPH-PORT-052, SPH-PORT-053'
+      }
+    }
+    // @relation(SPH-PORT-031, SPH-PORT-032, SPH-PORT-033, SPH-PORT-034, SPH-PORT-035, SPH-PORT-036, SPH-PORT-044, SPH-PORT-051, SPH-PORT-052, SPH-PORT-053, scope=range_end)
+
+    // @relation(SPH-DRV-STM32H7-001, SPH-DRV-STM32H7-006, SPH-DRV-STM32H7-007, SPH-DRV-STM32H7-008, SPH-DRV-STM32H7-009, SPH-DRV-STM32H7-010, SPH-DRV-STM32H7-011, SPH-DRV-STM32H7-012, SPH-DRV-STM32H7-013, SPH-DRV-STM32H7-014, SPH-DRV-STM32H7-015, SPH-DRV-STM32H7-016, SPH-DRV-STM32H7-002, SPH-DRV-STM32H7-018, SPH-DRV-STM32H7-019, SPH-DRV-STM32H7-020, SPH-DRV-STM32H7-021, SPH-DRV-STM32H7-022, SPH-DRV-STM32H7-023, SPH-DRV-STM32H7-024, SPH-DRV-STM32H7-025, SPH-DRV-STM32H7-026, SPH-DRV-STM32H7-027, SPH-DRV-STM32H7-028, SPH-DRV-STM32H7-029, SPH-DRV-STM32H7-030, SPH-DRV-STM32H7-031, SPH-DRV-STM32H7-032, SPH-DRV-STM32H7-033, SPH-DRV-STM32H7-057, SPH-DRV-STM32H7-059, scope=range_start)
+    bus_drivers = container 'STM32 SPI and I2C drivers' {
+      #safety #level2
+      technology 'Rust, no_std, driver; embedded-hal; crates/drivers/st/stm32h7-spi, crates/drivers/st/stm32-i2c'
+      description 'The SPI controller of the STM32H7 and the I2C controller of the STM32H7 and the STM32U5 behind embedded-hal SpiBus and I2c, in the Safety profile. Each wait and each operation has a bound of status reads. The configuration is read back. A transaction is checked before it starts. After an error the peripheral is reset, and each read buffer holds zero.'
+      metadata {
+        requirements 'SPH-DRV-STM32H7-001, SPH-DRV-STM32H7-006, SPH-DRV-STM32H7-007, SPH-DRV-STM32H7-008, SPH-DRV-STM32H7-009, SPH-DRV-STM32H7-010, SPH-DRV-STM32H7-011, SPH-DRV-STM32H7-012, SPH-DRV-STM32H7-013, SPH-DRV-STM32H7-014, SPH-DRV-STM32H7-015, SPH-DRV-STM32H7-016, SPH-DRV-STM32H7-002, SPH-DRV-STM32H7-018, SPH-DRV-STM32H7-019, SPH-DRV-STM32H7-020, SPH-DRV-STM32H7-021, SPH-DRV-STM32H7-022, SPH-DRV-STM32H7-023, SPH-DRV-STM32H7-024, SPH-DRV-STM32H7-025, SPH-DRV-STM32H7-026, SPH-DRV-STM32H7-027, SPH-DRV-STM32H7-028, SPH-DRV-STM32H7-029, SPH-DRV-STM32H7-030, SPH-DRV-STM32H7-031, SPH-DRV-STM32H7-032, SPH-DRV-STM32H7-033, SPH-DRV-STM32H7-057, SPH-DRV-STM32H7-059'
+      }
+    }
+    // @relation(SPH-DRV-STM32H7-001, SPH-DRV-STM32H7-006, SPH-DRV-STM32H7-007, SPH-DRV-STM32H7-008, SPH-DRV-STM32H7-009, SPH-DRV-STM32H7-010, SPH-DRV-STM32H7-011, SPH-DRV-STM32H7-012, SPH-DRV-STM32H7-013, SPH-DRV-STM32H7-014, SPH-DRV-STM32H7-015, SPH-DRV-STM32H7-016, SPH-DRV-STM32H7-002, SPH-DRV-STM32H7-018, SPH-DRV-STM32H7-019, SPH-DRV-STM32H7-020, SPH-DRV-STM32H7-021, SPH-DRV-STM32H7-022, SPH-DRV-STM32H7-023, SPH-DRV-STM32H7-024, SPH-DRV-STM32H7-025, SPH-DRV-STM32H7-026, SPH-DRV-STM32H7-027, SPH-DRV-STM32H7-028, SPH-DRV-STM32H7-029, SPH-DRV-STM32H7-030, SPH-DRV-STM32H7-031, SPH-DRV-STM32H7-032, SPH-DRV-STM32H7-033, SPH-DRV-STM32H7-057, SPH-DRV-STM32H7-059, scope=range_end)
+
+    // @relation(SPH-DRV-STM32H7-035, SPH-DRV-STM32H7-036, SPH-DRV-STM32H7-037, SPH-DRV-STM32H7-038, SPH-DRV-STM32H7-039, SPH-DRV-STM32H7-040, SPH-DRV-STM32H7-041, SPH-DRV-STM32H7-042, SPH-DRV-STM32H7-043, SPH-DRV-STM32H7-044, SPH-DRV-STM32H7-045, SPH-DRV-STM32H7-046, SPH-DRV-STM32H7-047, SPH-DRV-STM32H7-048, SPH-DRV-STM32H7-049, SPH-DRV-STM32H7-050, SPH-DRV-STM32H7-051, SPH-DRV-STM32H7-052, SPH-DRV-STM32H7-053, SPH-DRV-STM32H7-054, SPH-DRV-STM32H7-055, SPH-CHIP-H7-040, SPH-CHIP-H7-041, scope=range_start)
+    can_driver = container 'STM32H7 FDCAN driver' {
+      #safety #level1
+      technology 'Rust, no_std, driver; crates/drivers/st/stm32h7-fdcan'
+      description 'FDCAN1 and FDCAN2 of the STM32H7 with classic CAN and CAN FD, through the message RAM that both share; one task owns the whole block. The configuration is written while INIT and CCE read 1 and read back before the node joins the bus. A Tx FIFO, Rx FIFO 0 with filters that reject the rest, a health read, bus-off recovery on request, and an internal loopback self-test. Each wait is bounded. Safety profile, target level 2.'
+      metadata {
+        requirements 'SPH-DRV-STM32H7-035, SPH-DRV-STM32H7-036, SPH-DRV-STM32H7-037, SPH-DRV-STM32H7-038, SPH-DRV-STM32H7-039, SPH-DRV-STM32H7-040, SPH-DRV-STM32H7-041, SPH-DRV-STM32H7-042, SPH-DRV-STM32H7-043, SPH-DRV-STM32H7-044, SPH-DRV-STM32H7-045, SPH-DRV-STM32H7-046, SPH-DRV-STM32H7-047, SPH-DRV-STM32H7-048, SPH-DRV-STM32H7-049, SPH-DRV-STM32H7-050, SPH-DRV-STM32H7-051, SPH-DRV-STM32H7-052, SPH-DRV-STM32H7-053, SPH-DRV-STM32H7-054, SPH-DRV-STM32H7-055, SPH-CHIP-H7-040, SPH-CHIP-H7-041'
+      }
+    }
+    // @relation(SPH-DRV-STM32H7-035, SPH-DRV-STM32H7-036, SPH-DRV-STM32H7-037, SPH-DRV-STM32H7-038, SPH-DRV-STM32H7-039, SPH-DRV-STM32H7-040, SPH-DRV-STM32H7-041, SPH-DRV-STM32H7-042, SPH-DRV-STM32H7-043, SPH-DRV-STM32H7-044, SPH-DRV-STM32H7-045, SPH-DRV-STM32H7-046, SPH-DRV-STM32H7-047, SPH-DRV-STM32H7-048, SPH-DRV-STM32H7-049, SPH-DRV-STM32H7-050, SPH-DRV-STM32H7-051, SPH-DRV-STM32H7-052, SPH-DRV-STM32H7-053, SPH-DRV-STM32H7-054, SPH-DRV-STM32H7-055, SPH-CHIP-H7-040, SPH-CHIP-H7-041, scope=range_end)
+
+    // @relation(SPH-PORT-030, SPH-PORT-039, SPH-DRV-DWC2-001, SPH-DRV-USB-001, SPH-DRV-USB-002, SPH-DRV-STM32H7-003, SPH-DRV-STM32H7-004, scope=range_start)
+    peripheral_drivers = container 'Peripheral drivers' {
+      #qm #level2
+      technology 'Rust, no_std; embedded-hal; stm32h7-sdmmc, stm32h7-dma, dwc2-usb, usb-device, usbd-serial, cmsdk-uart'
+      description 'The SDMMC and DMA controllers of the STM32H7 family, the DWC2 USB device core with the USB serial class, and the CMSDK UART, for any base address. Each wait is bounded. A task reaches the registers through its peripheral handle.'
+      metadata {
+        requirements 'SPH-PORT-030, SPH-PORT-039, SPH-DRV-DWC2-001, SPH-DRV-USB-001, SPH-DRV-USB-002, SPH-DRV-STM32H7-003, SPH-DRV-STM32H7-004'
+      }
+    }
+    // @relation(SPH-PORT-030, SPH-PORT-039, SPH-DRV-DWC2-001, SPH-DRV-USB-001, SPH-DRV-USB-002, SPH-DRV-STM32H7-003, SPH-DRV-STM32H7-004, scope=range_end)
+
+    // @relation(SPH-DRV-EQOS-001, SPH-DRV-EQOS-002, SPH-DRV-EQOS-003, SPH-DRV-EQOS-004, SPH-DRV-EQOS-005, SPH-DRV-EQOS-006, SPH-DRV-EQOS-007, SPH-DRV-EQOS-008, SPH-DRV-EQOS-009, SPH-DRV-EQOS-010, SPH-DRV-EQOS-011, SPH-DRV-EQOS-012, SPH-DRV-EQOS-013, SPH-DRV-EQOS-014, SPH-DRV-EQOS-015, SPH-DRV-EQOS-016, SPH-DRV-EQOS-017, scope=range_start)
+    ethernet_driver = container 'DWC Ethernet QoS driver' {
+      #qm #level2
+      technology 'Rust, no_std; hs-sophron-net; crates/drivers/synopsys/dwc-eqos'
+      description 'The Synopsys DWC Ethernet QoS MAC and its DMA, for any base address. The driver reads the gigabit support, the queues and the FIFO sizes from the feature registers of the IP, and starts with the link of the board. The descriptor rings and the frame buffers are in one DMA buffer of the task. The OWN word goes last and a barrier comes before each tail pointer. Each wait is bounded, and a fatal bus error stops the driver.'
+      metadata {
+        requirements 'SPH-DRV-EQOS-001, SPH-DRV-EQOS-002, SPH-DRV-EQOS-003, SPH-DRV-EQOS-004, SPH-DRV-EQOS-005, SPH-DRV-EQOS-006, SPH-DRV-EQOS-007, SPH-DRV-EQOS-008, SPH-DRV-EQOS-009, SPH-DRV-EQOS-010, SPH-DRV-EQOS-011, SPH-DRV-EQOS-012, SPH-DRV-EQOS-013, SPH-DRV-EQOS-014, SPH-DRV-EQOS-015, SPH-DRV-EQOS-016, SPH-DRV-EQOS-017'
+      }
+    }
+    // @relation(SPH-DRV-EQOS-001, SPH-DRV-EQOS-002, SPH-DRV-EQOS-003, SPH-DRV-EQOS-004, SPH-DRV-EQOS-005, SPH-DRV-EQOS-006, SPH-DRV-EQOS-007, SPH-DRV-EQOS-008, SPH-DRV-EQOS-009, SPH-DRV-EQOS-010, SPH-DRV-EQOS-011, SPH-DRV-EQOS-012, SPH-DRV-EQOS-013, SPH-DRV-EQOS-014, SPH-DRV-EQOS-015, SPH-DRV-EQOS-016, SPH-DRV-EQOS-017, scope=range_end)
+
+    // @relation(SPH-DRV-PL022-001, SPH-DRV-PL022-002, SPH-DRV-PL022-003, SPH-DRV-RPUSB-001, scope=range_start)
+    rp2350_drivers = container 'RP2350 peripheral drivers' {
+      #qm #level1
+      technology 'Rust, no_std; embedded-hal, usb-device; pl022-spi, rp2350-usb'
+      description 'The Arm PL022 SPI controller and the USB controller of the RP2350, for any base address. Each wait is bounded. A task reaches the registers through its peripheral handle.'
+      metadata {
+        requirements 'SPH-DRV-PL022-001, SPH-DRV-PL022-002, SPH-DRV-PL022-003, SPH-DRV-RPUSB-001'
+      }
+    }
+    // @relation(SPH-DRV-PL022-001, SPH-DRV-PL022-002, SPH-DRV-PL022-003, SPH-DRV-RPUSB-001, scope=range_end)
+
+    // @relation(SPH-DRV-STM32L4-060, SPH-DRV-STM32L4-061, SPH-DRV-STM32L4-062, SPH-DRV-STM32L4-063, SPH-DRV-STM32L4-064, SPH-DRV-STM32L4-065, SPH-DRV-STM32L4-066, SPH-DRV-STM32L4-067, SPH-DRV-STM32L4-068, SPH-DRV-STM32L4-069, SPH-DRV-STM32L4-070, SPH-DRV-STM32L4-071, SPH-DRV-STM32L4-072, SPH-DRV-STM32L4-073, SPH-DRV-STM32L4-074, SPH-DRV-STM32L4-075, SPH-DRV-STM32L4-076, SPH-DRV-STM32L4-077, SPH-DRV-STM32L4-078, scope=range_start)
+    stm32l4_adc = container 'STM32L4 ADC driver' {
+      #qm #level0
+      technology 'Rust, no_std, driver; crates/drivers/st/stm32l4-adc'
+      description 'The ADC of the STM32L4: the power-up and calibration in the order and with the waits of the reference manual and the errata, then a run of single conversions of VREFINT and two channels. Each register write is made only in its permitted state, and each wait is bounded.'
+      metadata {
+        requirements 'SPH-DRV-STM32L4-060, SPH-DRV-STM32L4-061, SPH-DRV-STM32L4-062, SPH-DRV-STM32L4-063, SPH-DRV-STM32L4-064, SPH-DRV-STM32L4-065, SPH-DRV-STM32L4-066, SPH-DRV-STM32L4-067, SPH-DRV-STM32L4-068, SPH-DRV-STM32L4-069, SPH-DRV-STM32L4-070, SPH-DRV-STM32L4-071, SPH-DRV-STM32L4-072, SPH-DRV-STM32L4-073, SPH-DRV-STM32L4-074, SPH-DRV-STM32L4-075, SPH-DRV-STM32L4-076, SPH-DRV-STM32L4-077, SPH-DRV-STM32L4-078'
+      }
+    }
+    // @relation(SPH-DRV-STM32L4-060, SPH-DRV-STM32L4-061, SPH-DRV-STM32L4-062, SPH-DRV-STM32L4-063, SPH-DRV-STM32L4-064, SPH-DRV-STM32L4-065, SPH-DRV-STM32L4-066, SPH-DRV-STM32L4-067, SPH-DRV-STM32L4-068, SPH-DRV-STM32L4-069, SPH-DRV-STM32L4-070, SPH-DRV-STM32L4-071, SPH-DRV-STM32L4-072, SPH-DRV-STM32L4-073, SPH-DRV-STM32L4-074, SPH-DRV-STM32L4-075, SPH-DRV-STM32L4-076, SPH-DRV-STM32L4-077, SPH-DRV-STM32L4-078, scope=range_end)
+
+    // @relation(SPH-DRV-STM32L4-050, SPH-DRV-STM32L4-051, SPH-DRV-STM32L4-052, SPH-DRV-STM32L4-053, scope=range_start)
+    stm32l4_flash = container 'STM32L4 flash driver' {
+      #qm #level0
+      technology 'Rust, no_std, driver; crates/drivers/st/stm32l4-flash'
+      description 'The main flash of the STM32L4: page erase and double word program in a range of pages that the owner states, with the sequence of the reference manual, a bounded wait for each operation and a reset of the data cache after an erase. A chip layer gives the flash interface only to a safety task.'
+      metadata {
+        requirements 'SPH-DRV-STM32L4-050, SPH-DRV-STM32L4-051, SPH-DRV-STM32L4-052, SPH-DRV-STM32L4-053'
+      }
+    }
+    // @relation(SPH-DRV-STM32L4-050, SPH-DRV-STM32L4-051, SPH-DRV-STM32L4-052, SPH-DRV-STM32L4-053, scope=range_end)
+
+    // @relation(SPH-DRV-STM32L4-030, SPH-DRV-STM32L4-031, SPH-DRV-STM32L4-032, SPH-DRV-STM32L4-033, SPH-DRV-STM32L4-034, SPH-DRV-STM32L4-035, SPH-DRV-STM32L4-036, SPH-DRV-STM32L4-037, SPH-DRV-STM32L4-038, SPH-DRV-STM32L4-039, SPH-DRV-STM32L4-040, scope=range_start)
+    stm32l4_usart = container 'STM32L4 USART driver' {
+      #qm #level0
+      technology 'Rust, no_std, driver; crates/drivers/st/stm32l4-usart'
+      description 'The USART of the STM32L4, for any base address: reception through a DMA channel in circular mode into a DMA buffer of the task, the counts of the reception errors and of a late drain, a bounded blocking write and the read-back of the configuration. The task owns the DMA engine whole. A task reaches the registers through its peripheral handle.'
+      metadata {
+        requirements 'SPH-DRV-STM32L4-030, SPH-DRV-STM32L4-031, SPH-DRV-STM32L4-032, SPH-DRV-STM32L4-033, SPH-DRV-STM32L4-034, SPH-DRV-STM32L4-035, SPH-DRV-STM32L4-036, SPH-DRV-STM32L4-037, SPH-DRV-STM32L4-038, SPH-DRV-STM32L4-039, SPH-DRV-STM32L4-040'
+      }
+    }
+    // @relation(SPH-DRV-STM32L4-030, SPH-DRV-STM32L4-031, SPH-DRV-STM32L4-032, SPH-DRV-STM32L4-033, SPH-DRV-STM32L4-034, SPH-DRV-STM32L4-035, SPH-DRV-STM32L4-036, SPH-DRV-STM32L4-037, SPH-DRV-STM32L4-038, SPH-DRV-STM32L4-039, SPH-DRV-STM32L4-040, scope=range_end)
+
+    // @relation(SPH-DRV-LPUART-001, SPH-DRV-LPUART-002, SPH-DRV-LPUART-003, scope=range_start)
+    nxp_drivers = container 'NXP peripheral drivers' {
+      #qm #level1
+      technology 'Rust, no_std; embedded-io; lpuart'
+      description 'The NXP LPUART, for any base address: transmit, receive and its receive errors. Each wait is bounded. A task reaches the registers through its peripheral handle.'
+      metadata {
+        requirements 'SPH-DRV-LPUART-001, SPH-DRV-LPUART-002, SPH-DRV-LPUART-003'
+      }
+    }
+    // @relation(SPH-DRV-LPUART-001, SPH-DRV-LPUART-002, SPH-DRV-LPUART-003, scope=range_end)
+
+    // @relation(SPH-DRV-STM32L4-001, SPH-DRV-STM32L4-002, SPH-DRV-STM32L4-003, SPH-DRV-STM32L4-004, SPH-DRV-STM32L4-005, SPH-DRV-STM32L4-006, SPH-DRV-STM32L4-007, SPH-DRV-STM32L4-008, SPH-DRV-STM32L4-009, SPH-DRV-STM32L4-010, SPH-DRV-STM32L4-011, SPH-DRV-STM32L4-012, SPH-DRV-STM32L4-013, SPH-DRV-STM32L4-014, SPH-DRV-STM32L4-015, SPH-DRV-STM32L4-016, SPH-DRV-STM32L4-017, SPH-DRV-STM32L4-018, SPH-DRV-STM32L4-019, SPH-DRV-STM32L4-020, SPH-DRV-STM32L4-021, SPH-DRV-STM32L4-022, SPH-DRV-STM32L4-023, scope=range_start)
+    stm32l4_drivers = container 'STM32L4 peripheral drivers' {
+      #qm #level1
+      technology 'Rust, no_std, driver; crates/drivers/st/stm32l4-bxcan'
+      description 'The bxCAN controller of the STM32L4, for any base address: classic CAN data frames with 29-bit identifiers through the three transmit mailboxes and receive FIFO 0. The configuration is written in initialisation mode and read back before the node joins the bus. Each wait is bounded. A task reaches the registers through its peripheral handle.'
+      metadata {
+        requirements 'SPH-DRV-STM32L4-001, SPH-DRV-STM32L4-002, SPH-DRV-STM32L4-003, SPH-DRV-STM32L4-004, SPH-DRV-STM32L4-005, SPH-DRV-STM32L4-006, SPH-DRV-STM32L4-007, SPH-DRV-STM32L4-008, SPH-DRV-STM32L4-009, SPH-DRV-STM32L4-010, SPH-DRV-STM32L4-011, SPH-DRV-STM32L4-012, SPH-DRV-STM32L4-013, SPH-DRV-STM32L4-014, SPH-DRV-STM32L4-015, SPH-DRV-STM32L4-016, SPH-DRV-STM32L4-017, SPH-DRV-STM32L4-018, SPH-DRV-STM32L4-019, SPH-DRV-STM32L4-020, SPH-DRV-STM32L4-021, SPH-DRV-STM32L4-022, SPH-DRV-STM32L4-023'
+      }
+    }
+    // @relation(SPH-DRV-STM32L4-001, SPH-DRV-STM32L4-002, SPH-DRV-STM32L4-003, SPH-DRV-STM32L4-004, SPH-DRV-STM32L4-005, SPH-DRV-STM32L4-006, SPH-DRV-STM32L4-007, SPH-DRV-STM32L4-008, SPH-DRV-STM32L4-009, SPH-DRV-STM32L4-010, SPH-DRV-STM32L4-011, SPH-DRV-STM32L4-012, SPH-DRV-STM32L4-013, SPH-DRV-STM32L4-014, SPH-DRV-STM32L4-015, SPH-DRV-STM32L4-016, SPH-DRV-STM32L4-017, SPH-DRV-STM32L4-018, SPH-DRV-STM32L4-019, SPH-DRV-STM32L4-020, SPH-DRV-STM32L4-021, SPH-DRV-STM32L4-022, SPH-DRV-STM32L4-023, scope=range_end)
+
+    // @relation(SPH-DBG-060, scope=range_start)
+    monitor = container 'sophron-monitor' {
+      #qm
+      technology 'Rust, no_std; crates/tools/monitor'
+      description 'The status block of a debug build: the state, activations, run time, faults, restarts and budget overruns of each task. The shim records it, and a monitor task reads it through a read-only region.'
+      metadata {
+        requirements 'SPH-DBG-060'
+      }
+    }
+    // @relation(SPH-DBG-060, scope=range_end)
+
+    // @relation(SPH-DBG-001, SPH-DBG-020, SPH-DBG-021, SPH-DBG-032, SPH-DBG-040, SPH-DBG-041, SPH-DBG-042, scope=range_start)
+    debug_aids = container 'Debug aids' {
+      #qm
+      technology 'Rust, host binaries; crates/tools/gdb, crates/tools/trace'
+      description 'The debug proxy shows each task of a target as a gdb thread with its saved registers. The trace converter writes the scheduler trace of the host port for Perfetto. Neither is on the safety path.'
+      metadata {
+        requirements 'SPH-DBG-001, SPH-DBG-020, SPH-DBG-021, SPH-DBG-032, SPH-DBG-040, SPH-DBG-041, SPH-DBG-042'
+      }
+    }
+    // @relation(SPH-DBG-001, SPH-DBG-020, SPH-DBG-021, SPH-DBG-032, SPH-DBG-040, SPH-DBG-041, SPH-DBG-042, scope=range_end)
+
+    // @relation(SPH-BOOT-001, SPH-BOOT-002, SPH-BOOT-003, SPH-BOOT-004, SPH-BOOT-005, SPH-BOOT-010, SPH-BOOT-011, SPH-BOOT-012, SPH-BOOT-013, SPH-BOOT-014, SPH-BOOT-015, SPH-BOOT-020, SPH-BOOT-021, SPH-BOOT-022, SPH-BOOT-023, SPH-BOOT-024, SPH-BOOT-025, SPH-BOOT-026, SPH-BOOT-027, SPH-BOOT-028, SPH-BOOT-029, SPH-BOOT-030, SPH-BOOT-040, SPH-BOOT-041, SPH-BOOT-042, SPH-BOOT-043, SPH-BOOT-044, SPH-BOOT-045, SPH-BOOT-046, SPH-BOOT-047, SPH-BOOT-050, SPH-BOOT-051, SPH-BOOT-052, SPH-BOOT-053, scope=range_start)
+    bootloader = container 'Bootloader' {
+      #safety #undecided
+      technology 'Rust, no_std; not implemented'
+      description 'Starts after each reset. The start path (Safety profile) starts slot A or B from the selection record, or a single trial start from the request record in RAM, and writes no flash. An update trigger starts the update path (QM), which receives an image through a transport and writes only the slot that is not selected. Library functions let a task install and select an image, and replace the bootloader.'
+      metadata {
+        requirements 'SPH-BOOT-001, SPH-BOOT-002, SPH-BOOT-003, SPH-BOOT-004, SPH-BOOT-005, SPH-BOOT-010, SPH-BOOT-011, SPH-BOOT-012, SPH-BOOT-013, SPH-BOOT-014, SPH-BOOT-015, SPH-BOOT-020, SPH-BOOT-021, SPH-BOOT-022, SPH-BOOT-023, SPH-BOOT-024, SPH-BOOT-025, SPH-BOOT-026, SPH-BOOT-027, SPH-BOOT-028, SPH-BOOT-029, SPH-BOOT-030, SPH-BOOT-040, SPH-BOOT-041, SPH-BOOT-042, SPH-BOOT-043, SPH-BOOT-044, SPH-BOOT-045, SPH-BOOT-046, SPH-BOOT-047, SPH-BOOT-050, SPH-BOOT-051, SPH-BOOT-052, SPH-BOOT-053'
+        blockedBy 'Open: how a task reads the start report (a fixed-address region in the manifest), and the slot layout of each board'
+      }
+    }
+    // @relation(SPH-BOOT-001, SPH-BOOT-002, SPH-BOOT-003, SPH-BOOT-004, SPH-BOOT-005, SPH-BOOT-010, SPH-BOOT-011, SPH-BOOT-012, SPH-BOOT-013, SPH-BOOT-014, SPH-BOOT-015, SPH-BOOT-020, SPH-BOOT-021, SPH-BOOT-022, SPH-BOOT-023, SPH-BOOT-024, SPH-BOOT-025, SPH-BOOT-026, SPH-BOOT-027, SPH-BOOT-028, SPH-BOOT-029, SPH-BOOT-030, SPH-BOOT-040, SPH-BOOT-041, SPH-BOOT-042, SPH-BOOT-043, SPH-BOOT-044, SPH-BOOT-045, SPH-BOOT-046, SPH-BOOT-047, SPH-BOOT-050, SPH-BOOT-051, SPH-BOOT-052, SPH-BOOT-053, scope=range_end)
+
+    elf = artefact 'Linked executable' {
+      technology 'ELF with .sophron.table'
+      description 'One kernel executable for each board, with its shim, its image table and its image metadata record, and one executable for each task.'
+    }
+  }
+
+  libraries = system 'Sophron libraries' {
+    #qm
+    description 'Generic libraries that a Sophron system can use, with no knowledge of an application. Outside the RTOS specification.'
+
+    // @relation(SPH-LIB-RTT-001, SPH-LIB-RTT-002, SPH-LIB-RTT-003, scope=range_start)
+    rtt = container 'hs-sophron-rtt' {
+      #qm
+      technology 'Rust, no_std, no alloc; embedded-io; crates/lib/rtt'
+      description 'A console in a SEGGER RTT up-buffer in the data region of the console task, which a debugger reads through the debug port. A write puts the bytes that fit and drops the rest, so it never waits for a debugger.'
+      metadata {
+        requirements 'SPH-LIB-RTT-001, SPH-LIB-RTT-002, SPH-LIB-RTT-003'
+      }
+    }
+    // @relation(SPH-LIB-RTT-001, SPH-LIB-RTT-002, SPH-LIB-RTT-003, scope=range_end)
+
+    // @relation(SPH-LIB-BLK-001, SPH-LIB-BLK-002, SPH-LIB-BLK-003, scope=range_start)
+    block_device = container 'hs-sophron-block-device' {
+      #qm
+      technology 'Rust, no_std, no alloc; crates/lib/block-device'
+      description 'The blocking block device interface, with block buffers in the alignment of the device, and the split-phase block device interface that a block driver task serves.'
+      metadata {
+        requirements 'SPH-LIB-BLK-001, SPH-LIB-BLK-002, SPH-LIB-BLK-003'
+      }
+    }
+    // @relation(SPH-LIB-BLK-001, SPH-LIB-BLK-002, SPH-LIB-BLK-003, scope=range_end)
+
+    // @relation(SPH-LIB-EXFAT-001, SPH-LIB-EXFAT-002, SPH-LIB-EXFAT-003, SPH-LIB-EXFAT-004, SPH-LIB-EXFAT-005, SPH-LIB-EXFAT-006, SPH-LIB-EXFAT-007, SPH-LIB-MCAP-001, SPH-LIB-MCAP-002, SPH-LIB-MCAP-003, SPH-LIB-MCAP-004, scope=range_start)
+    storage = container 'Storage crates' {
+      #qm
+      technology 'Rust, no_std, no alloc, blocking; crates/lib/exfat, crates/lib/storage, crates/lib/mcap'
+      description 'exFAT file system, the partition table and formatter, and the MCAP record writer. A corrupt or full medium gives an error, not a panic. No executor.'
+      metadata {
+        requirements 'SPH-LIB-EXFAT-001, SPH-LIB-EXFAT-002, SPH-LIB-EXFAT-003, SPH-LIB-EXFAT-004, SPH-LIB-EXFAT-005, SPH-LIB-EXFAT-006, SPH-LIB-EXFAT-007, SPH-LIB-MCAP-001, SPH-LIB-MCAP-002, SPH-LIB-MCAP-003, SPH-LIB-MCAP-004'
+      }
+    }
+    // @relation(SPH-LIB-EXFAT-001, SPH-LIB-EXFAT-002, SPH-LIB-EXFAT-003, SPH-LIB-EXFAT-004, SPH-LIB-EXFAT-005, SPH-LIB-EXFAT-006, SPH-LIB-EXFAT-007, SPH-LIB-MCAP-001, SPH-LIB-MCAP-002, SPH-LIB-MCAP-003, SPH-LIB-MCAP-004, scope=range_end)
+
+    // @relation(SPH-LIB-SD-001, SPH-LIB-SD-002, SPH-LIB-SD-003, scope=range_start)
+    sd = container 'hs-sophron-sd' {
+      #qm
+      technology 'Rust, no_std; crates/lib/sd'
+      description 'SD card protocol core: commands, responses, the card initialisation and the block addresses, for any card controller.'
+      metadata {
+        requirements 'SPH-LIB-SD-001, SPH-LIB-SD-002, SPH-LIB-SD-003'
+      }
+    }
+    // @relation(SPH-LIB-SD-001, SPH-LIB-SD-002, SPH-LIB-SD-003, scope=range_end)
+
+    // @relation(SPH-LIB-MSC-001, SPH-LIB-MSC-002, SPH-LIB-MSC-003, SPH-LIB-MSC-010, SPH-LIB-MSC-011, SPH-LIB-MSC-012, SPH-LIB-MSC-013, scope=range_start)
+    usb_msc = container 'hs-sophron-usbd-msc' {
+      #qm
+      technology 'Rust, no_std, no alloc; usb-device class; crates/lib/usbd-msc'
+      description 'USB mass storage class: Bulk-Only Transport and the SCSI transparent command set for one logical unit. Asks its caller for each block and does not wait.'
+      metadata {
+        requirements 'SPH-LIB-MSC-001, SPH-LIB-MSC-002, SPH-LIB-MSC-003, SPH-LIB-MSC-010, SPH-LIB-MSC-011, SPH-LIB-MSC-012, SPH-LIB-MSC-013'
+      }
+    }
+    // @relation(SPH-LIB-MSC-001, SPH-LIB-MSC-002, SPH-LIB-MSC-003, SPH-LIB-MSC-010, SPH-LIB-MSC-011, SPH-LIB-MSC-012, SPH-LIB-MSC-013, scope=range_end)
+
+    // @relation(SPH-LIB-DEV-001, SPH-LIB-DEV-002, SPH-LIB-DEV-003, SPH-LIB-DEV-004, SPH-LIB-DEV-005, SPH-LIB-DEV-006, SPH-LIB-DEV-007, SPH-LIB-DEV-008, SPH-LIB-DEV-009, SPH-LIB-DEV-010, SPH-LIB-DEV-011, SPH-LIB-DEV-012, SPH-LIB-DEV-013, SPH-LIB-DEV-014, SPH-LIB-XTS-001, SPH-LIB-XTS-002, SPH-LIB-DEV-015, SPH-LIB-DEV-016, SPH-LIB-DEV-017, SPH-LIB-DEV-049, SPH-LIB-DEV-050, SPH-LIB-DEV-051, SPH-LIB-DEV-052, SPH-LIB-DEV-053, SPH-LIB-DEV-054, SPH-LIB-DEV-055, SPH-LIB-DEV-056, SPH-LIB-DEV-057, SPH-LIB-DEV-058, SPH-LIB-DEV-059, SPH-LIB-DEV-060, SPH-LIB-DEV-061, SPH-LIB-DEV-062, SPH-LIB-DEV-063, SPH-LIB-DEV-086, SPH-LIB-DEV-087, SPH-LIB-DEV-088, SPH-LIB-DEV-089, SPH-LIB-DEV-090, scope=range_start)
+    drivers = container 'Device protocol cores' {
+      #qm
+      technology 'Rust, no_std, no alloc; each driver is a cargo feature; crates/lib/device-cores'
+      description 'DroneCAN for a client and a node, CRSF, clock alignment, AES-256-XTS sector encryption as a block device, the ICM-45686 IMU, BMM350 magnetometer and ICP-201xx barometer, the ISM330DHCX IMU, IIS2MDC magnetometer, LPS22HH barometer and HTS221 hygrometer over embedded-hal buses, each with its data sheet ranges, a saturation error and a self-test where the part has one, an I2C bus scan for bring-up, and an Ethernet PHY through the Clause 22 registers on MDIO. The owner task moves bytes and frames, and gives each wait.'
+      metadata {
+        requirements 'SPH-LIB-DEV-001, SPH-LIB-DEV-002, SPH-LIB-DEV-003, SPH-LIB-DEV-004, SPH-LIB-DEV-005, SPH-LIB-DEV-006, SPH-LIB-DEV-007, SPH-LIB-DEV-008, SPH-LIB-DEV-009, SPH-LIB-DEV-010, SPH-LIB-DEV-011, SPH-LIB-DEV-012, SPH-LIB-DEV-013, SPH-LIB-DEV-014, SPH-LIB-XTS-001, SPH-LIB-XTS-002, SPH-LIB-DEV-015, SPH-LIB-DEV-016, SPH-LIB-DEV-017, SPH-LIB-DEV-049, SPH-LIB-DEV-050, SPH-LIB-DEV-051, SPH-LIB-DEV-052, SPH-LIB-DEV-053, SPH-LIB-DEV-054, SPH-LIB-DEV-055, SPH-LIB-DEV-056, SPH-LIB-DEV-057, SPH-LIB-DEV-058, SPH-LIB-DEV-059, SPH-LIB-DEV-060, SPH-LIB-DEV-061, SPH-LIB-DEV-062, SPH-LIB-DEV-063, SPH-LIB-DEV-086, SPH-LIB-DEV-087, SPH-LIB-DEV-088, SPH-LIB-DEV-089, SPH-LIB-DEV-090'
+      }
+    }
+    // @relation(SPH-LIB-DEV-001, SPH-LIB-DEV-002, SPH-LIB-DEV-003, SPH-LIB-DEV-004, SPH-LIB-DEV-005, SPH-LIB-DEV-006, SPH-LIB-DEV-007, SPH-LIB-DEV-008, SPH-LIB-DEV-009, SPH-LIB-DEV-010, SPH-LIB-DEV-011, SPH-LIB-DEV-012, SPH-LIB-DEV-013, SPH-LIB-DEV-014, SPH-LIB-XTS-001, SPH-LIB-XTS-002, SPH-LIB-DEV-015, SPH-LIB-DEV-016, SPH-LIB-DEV-017, SPH-LIB-DEV-049, SPH-LIB-DEV-050, SPH-LIB-DEV-051, SPH-LIB-DEV-052, SPH-LIB-DEV-053, SPH-LIB-DEV-054, SPH-LIB-DEV-055, SPH-LIB-DEV-056, SPH-LIB-DEV-057, SPH-LIB-DEV-058, SPH-LIB-DEV-059, SPH-LIB-DEV-060, SPH-LIB-DEV-061, SPH-LIB-DEV-062, SPH-LIB-DEV-063, SPH-LIB-DEV-086, SPH-LIB-DEV-087, SPH-LIB-DEV-088, SPH-LIB-DEV-089, SPH-LIB-DEV-090, scope=range_end)
+
+    // @relation(SPH-LIB-NET-001, SPH-LIB-NET-002, SPH-LIB-NET-003, scope=range_start)
+    net = container 'hs-sophron-net' {
+      #qm
+      technology 'Rust, no_std, no alloc; smoltcp behind a feature; crates/lib/net'
+      description 'The frame device trait that a MAC driver implements, with a receive part and a transmit part, a locally administered MAC address from the device ID, and the smoltcp device over each frame device. No Safety crate depends on smoltcp.'
+      metadata {
+        requirements 'SPH-LIB-NET-001, SPH-LIB-NET-002, SPH-LIB-NET-003'
+      }
+    }
+    // @relation(SPH-LIB-NET-001, SPH-LIB-NET-002, SPH-LIB-NET-003, scope=range_end)
+
+    // @relation(SPH-LIB-IMG-001, SPH-LIB-IMG-002, SPH-LIB-IMG-003, SPH-LIB-IMG-004, SPH-LIB-IMG-005, SPH-LIB-IMG-006, SPH-LIB-IMG-007, SPH-LIB-IMG-008, SPH-LIB-IMG-009, SPH-LIB-IMG-010, scope=range_start)
+    ota_format = container 'hs-sophron-ota-format' {
+      #qm
+      technology 'Rust, no_std; sha2, ed25519-dalek; crates/lib/ota-format'
+      description 'Signed image trailer, SHA-256 and ed25519 verification, the image metadata record in the signed region, and the board and security version checks.'
+      metadata {
+        requirements 'SPH-LIB-IMG-001, SPH-LIB-IMG-002, SPH-LIB-IMG-003, SPH-LIB-IMG-004, SPH-LIB-IMG-005, SPH-LIB-IMG-006, SPH-LIB-IMG-007, SPH-LIB-IMG-008, SPH-LIB-IMG-009, SPH-LIB-IMG-010'
+      }
+    }
+    // @relation(SPH-LIB-IMG-001, SPH-LIB-IMG-002, SPH-LIB-IMG-003, SPH-LIB-IMG-004, SPH-LIB-IMG-005, SPH-LIB-IMG-006, SPH-LIB-IMG-007, SPH-LIB-IMG-008, SPH-LIB-IMG-009, SPH-LIB-IMG-010, scope=range_end)
+
+    // @relation(SPH-LIB-MSG-001, SPH-LIB-MSG-002, SPH-LIB-MSG-003, SPH-LIB-MSG-004, SPH-LIB-MSG-005, SPH-LIB-MSG-006, SPH-LIB-MSG-007, scope=range_start)
+    nats = container 'sophron-nats' {
+      #qm
+      technology 'Rust, no_std, no alloc, sans-IO; crates/lib/nats'
+      description 'NATS client: CONNECT, PUB, SUB, MSG, PING, inbox request and reply. Bytes in, bytes out, time as a parameter.'
+      metadata {
+        requirements 'SPH-LIB-MSG-001, SPH-LIB-MSG-002, SPH-LIB-MSG-003, SPH-LIB-MSG-004, SPH-LIB-MSG-005, SPH-LIB-MSG-006, SPH-LIB-MSG-007'
+      }
+    }
+    // @relation(SPH-LIB-MSG-001, SPH-LIB-MSG-002, SPH-LIB-MSG-003, SPH-LIB-MSG-004, SPH-LIB-MSG-005, SPH-LIB-MSG-006, SPH-LIB-MSG-007, scope=range_end)
+
+  }
+
+  demos = system 'Demonstrations' {
+    #qm
+    description 'Demonstration systems on the host port, on QEMU and on the boards. Outside the RTOS specification.'
+
+    // @relation(DEMO-REC-001, DEMO-REC-002, DEMO-REC-003, DEMO-REC-004, DEMO-REC-005, scope=range_start)
+    recorder_parts = container 'hs-sophron-recorder' {
+      #qm
+      technology 'Rust, no_std, no alloc; demos/recorder-parts'
+      description 'Recorder parts of the demonstrations: session names without a clock, the reclaim of the oldest recordings, and the buffer between the producers and the medium that never blocks a producer.'
+      metadata {
+        requirements 'DEMO-REC-001, DEMO-REC-002, DEMO-REC-003, DEMO-REC-004, DEMO-REC-005'
+      }
+    }
+    // @relation(DEMO-REC-001, DEMO-REC-002, DEMO-REC-003, DEMO-REC-004, DEMO-REC-005, scope=range_end)
+
+    // @relation(DEMO-HOST-005, DEMO-HOST-006, DEMO-HOST-007, scope=range_start)
+    recorder = container 'Recorder demonstration' {
+      #qm
+      technology 'Rust, host port; demos/recorder'
+      description 'A safety sensor task publishes attitude samples into a ring; a QM recorder task writes them as MCAP on exFAT through a block driver task, over an encrypted host file, and the run gives a scheduler trace.'
+      metadata {
+        requirements 'DEMO-HOST-005, DEMO-HOST-006, DEMO-HOST-007'
+      }
+    }
+    // @relation(DEMO-HOST-005, DEMO-HOST-006, DEMO-HOST-007, scope=range_end)
+
+    basic = container 'Basic demonstration' {
+      #qm
+      technology 'Rust, host port; demos/basic'
+      description 'Safety and QM tasks with cells, rings, requests, faults and restarts on the host port.'
+    }
+
+    // @relation(DEMO-RP2350-001, DEMO-RP2350-002, DEMO-RP2350-003, DEMO-RP2350-004, DEMO-RP2350-005, DEMO-RP2350-006, DEMO-RP2350-007, DEMO-RP2350-008, scope=range_start)
+    rp2350 = container 'RP2350 demonstrations' {
+      #qm #level1
+      technology 'Rust; Waveshare RP2350-PiZero; demos/rp2350, demos/rp2350-compound'
+      description 'A kernel on each Arm core: a TF card as a USB drive, the domain and the doorbells of core 1, and a compound USB device with mass storage on core 0 and a serial shell on core 1.'
+      metadata {
+        requirements 'DEMO-RP2350-001, DEMO-RP2350-002, DEMO-RP2350-003, DEMO-RP2350-004, DEMO-RP2350-005, DEMO-RP2350-006, DEMO-RP2350-007, DEMO-RP2350-008'
+      }
+    }
+    // @relation(DEMO-RP2350-001, DEMO-RP2350-002, DEMO-RP2350-003, DEMO-RP2350-004, DEMO-RP2350-005, DEMO-RP2350-006, DEMO-RP2350-007, DEMO-RP2350-008, scope=range_end)
+
+    // @relation(DEMO-RP2350-009, scope=range_start)
+    rp2350_hybrid = container 'RP2350 hybrid demonstration' {
+      #qm #level0
+      technology 'Rust; Waveshare RP2350-PiZero; demos/rp2350-hybrid'
+      description 'The compound USB device with core 0 on its Arm core and core 1 on its RISC-V core.'
+      metadata {
+        requirements 'DEMO-RP2350-009'
+      }
+    }
+    // @relation(DEMO-RP2350-009, scope=range_end)
+
+    // @relation(DEMO-NUCLEO-H7-001, DEMO-NUCLEO-H7-002, DEMO-NUCLEO-H7-003, DEMO-NUCLEO-H7-004, DEMO-NUCLEO-H7-005, DEMO-NUCLEO-H7-006, BOARD-NUCLEO-H7-001, BOARD-NUCLEO-H7-002, BOARD-NUCLEO-H7-003, BOARD-NUCLEO-H7-004, BOARD-NUCLEO-H7-005, BOARD-NUCLEO-H7-006, BOARD-NUCLEO-H7-007, BOARD-NUCLEO-H7-008, BOARD-NUCLEO-H7-009, DEMO-NUCLEO-H7-007, DEMO-NUCLEO-H7-008, DEMO-NUCLEO-H7-009, DEMO-NUCLEO-H7-010, DEMO-NUCLEO-H7-011, DEMO-NUCLEO-H7-012, DEMO-NUCLEO-H7-013, BOARD-NUCLEO-H7-010, BOARD-NUCLEO-H7-011, scope=range_start)
+    nucleo_h753zi = container 'NUCLEO-H753ZI demonstration' {
+      #qm #level2
+      technology 'Rust; ST NUCLEO-H753ZI; boards/nucleo-h7, demos/nucleo-h753zi'
+      description 'The tasks of the QEMU demonstration with a console on the virtual COM port of the ST-LINK, an LED task, a button task that shows the user button on LD3, and a network task with smoltcp that answers ICMP echo and UDP echo over the Ethernet MAC, flashed and read through the on-board ST-LINK with probe-rs.'
+      metadata {
+        requirements 'DEMO-NUCLEO-H7-001, DEMO-NUCLEO-H7-002, DEMO-NUCLEO-H7-003, DEMO-NUCLEO-H7-004, DEMO-NUCLEO-H7-005, DEMO-NUCLEO-H7-006, BOARD-NUCLEO-H7-001, BOARD-NUCLEO-H7-002, BOARD-NUCLEO-H7-003, BOARD-NUCLEO-H7-004, BOARD-NUCLEO-H7-005, BOARD-NUCLEO-H7-006, BOARD-NUCLEO-H7-007, BOARD-NUCLEO-H7-008, BOARD-NUCLEO-H7-009, DEMO-NUCLEO-H7-007, DEMO-NUCLEO-H7-008, DEMO-NUCLEO-H7-009, DEMO-NUCLEO-H7-010, DEMO-NUCLEO-H7-011, DEMO-NUCLEO-H7-012, DEMO-NUCLEO-H7-013, BOARD-NUCLEO-H7-010, BOARD-NUCLEO-H7-011'
+      }
+    }
+    // @relation(DEMO-NUCLEO-H7-001, DEMO-NUCLEO-H7-002, DEMO-NUCLEO-H7-003, DEMO-NUCLEO-H7-004, DEMO-NUCLEO-H7-005, DEMO-NUCLEO-H7-006, BOARD-NUCLEO-H7-001, BOARD-NUCLEO-H7-002, BOARD-NUCLEO-H7-003, BOARD-NUCLEO-H7-004, BOARD-NUCLEO-H7-005, BOARD-NUCLEO-H7-006, BOARD-NUCLEO-H7-007, BOARD-NUCLEO-H7-008, BOARD-NUCLEO-H7-009, DEMO-NUCLEO-H7-007, DEMO-NUCLEO-H7-008, DEMO-NUCLEO-H7-009, DEMO-NUCLEO-H7-010, DEMO-NUCLEO-H7-011, DEMO-NUCLEO-H7-012, DEMO-NUCLEO-H7-013, BOARD-NUCLEO-H7-010, BOARD-NUCLEO-H7-011, scope=range_end)
+
+    // @relation(DEMO-NUCLEO-L4-001, DEMO-NUCLEO-L4-002, DEMO-NUCLEO-L4-003, DEMO-NUCLEO-L4-004, DEMO-NUCLEO-L4-005, BOARD-NUCLEO-L4-001, BOARD-NUCLEO-L4-002, BOARD-NUCLEO-L4-003, BOARD-NUCLEO-L4-004, BOARD-NUCLEO-L4-005, BOARD-NUCLEO-L4-006, BOARD-NUCLEO-L4-007, scope=range_start)
+    nucleo_l433rc_p = container 'NUCLEO-L433RC-P demonstration' {
+      #qm #level1
+      technology 'Rust; ST NUCLEO-L433RC-P; boards/nucleo-l4, demos/nucleo-l433rc-p'
+      description 'A supervisor, a console on USART2 at the virtual COM port of the ST-LINK, a button task that polls the user button, and a faults task that waits on the clock before each fault, on the STM32L4 chip layer with the PLL on the HSI16, flashed and read through the on-board ST-LINK with probe-rs.'
+      metadata {
+        requirements 'DEMO-NUCLEO-L4-001, DEMO-NUCLEO-L4-002, DEMO-NUCLEO-L4-003, DEMO-NUCLEO-L4-004, DEMO-NUCLEO-L4-005, BOARD-NUCLEO-L4-001, BOARD-NUCLEO-L4-002, BOARD-NUCLEO-L4-003, BOARD-NUCLEO-L4-004, BOARD-NUCLEO-L4-005, BOARD-NUCLEO-L4-006, BOARD-NUCLEO-L4-007'
+      }
+    }
+    // @relation(DEMO-NUCLEO-L4-001, DEMO-NUCLEO-L4-002, DEMO-NUCLEO-L4-003, DEMO-NUCLEO-L4-004, DEMO-NUCLEO-L4-005, BOARD-NUCLEO-L4-001, BOARD-NUCLEO-L4-002, BOARD-NUCLEO-L4-003, BOARD-NUCLEO-L4-004, BOARD-NUCLEO-L4-005, BOARD-NUCLEO-L4-006, BOARD-NUCLEO-L4-007, scope=range_end)
+
+    // @relation(DEMO-U5-IOT-001, DEMO-U5-IOT-002, DEMO-U5-IOT-003, DEMO-U5-IOT-004, DEMO-U5-IOT-005, DEMO-U5-IOT-006, DEMO-U5-IOT-007, DEMO-U5-IOT-008, DEMO-U5-IOT-009, BOARD-U5-IOT-001, BOARD-U5-IOT-002, BOARD-U5-IOT-003, BOARD-U5-IOT-004, BOARD-U5-IOT-005, BOARD-U5-IOT-006, BOARD-U5-IOT-007, BOARD-U5-IOT-008, BOARD-U5-IOT-009, scope=range_start)
+    b_u585i_iot02a = container 'B-U585I-IOT02A demonstration' {
+      #qm #level2
+      technology 'Rust; ST B-U585I-IOT02A; boards/disco-u5, demos/b-u585i-iot02a, demos/b-u585i-iot02a-i2c'
+      description 'The supervisor and faults tasks of the QEMU demonstration with a console on the virtual COM port of the STLINK-V3E, a floating-point task, the health task, and in the safety band an LED task and a sensor task that reads the ISM330DHCX, IIS2MDC, LPS22HH and HTS221 on I2C2 on their data-ready lines and gives the values to the console through a cell, in Secure state; a second image scans I2C2 for bring-up; both flashed and read through the on-board STLINK-V3E with probe-rs on the machine that holds the probe.'
+      metadata {
+        requirements 'DEMO-U5-IOT-001, DEMO-U5-IOT-002, DEMO-U5-IOT-003, DEMO-U5-IOT-004, DEMO-U5-IOT-005, DEMO-U5-IOT-006, DEMO-U5-IOT-007, DEMO-U5-IOT-008, DEMO-U5-IOT-009, BOARD-U5-IOT-001, BOARD-U5-IOT-002, BOARD-U5-IOT-003, BOARD-U5-IOT-004, BOARD-U5-IOT-005, BOARD-U5-IOT-006, BOARD-U5-IOT-007, BOARD-U5-IOT-008, BOARD-U5-IOT-009'
+      }
+    }
+    // @relation(DEMO-U5-IOT-001, DEMO-U5-IOT-002, DEMO-U5-IOT-003, DEMO-U5-IOT-004, DEMO-U5-IOT-005, DEMO-U5-IOT-006, DEMO-U5-IOT-007, DEMO-U5-IOT-008, DEMO-U5-IOT-009, BOARD-U5-IOT-001, BOARD-U5-IOT-002, BOARD-U5-IOT-003, BOARD-U5-IOT-004, BOARD-U5-IOT-005, BOARD-U5-IOT-006, BOARD-U5-IOT-007, BOARD-U5-IOT-008, BOARD-U5-IOT-009, scope=range_end)
+
+    // @relation(DEMO-S32K3-001, DEMO-S32K3-002, DEMO-S32K3-006, BOARD-FRDM-S32K3-001, BOARD-FRDM-S32K3-002, BOARD-FRDM-S32K3-003, BOARD-FRDM-S32K3-004, BOARD-FRDM-S32K3-005, BOARD-FRDM-S32K3-006, BOARD-FRDM-S32K3-007, BOARD-FRDM-S32K3-008, DEMO-S32K3-007, DEMO-S32K3-008, DEMO-S32K3-009, DEMO-S32K3-010, DEMO-S32K3-011, DEMO-S32K3-012, DEMO-S32K3-013, DEMO-S32K3-014, DEMO-S32K3-015, scope=range_start)
+    s32k3 = container 'FRDM-A-S32K358 demonstration' {
+      #qm #level2
+      technology 'Rust; NXP FRDM-A-S32K358; boards/frdm-s32k3, demos/s32k3'
+      description 'The tasks of the QEMU demonstration with a console in an RTT up-buffer, and the network task of the NUCLEO-H753ZI demonstration over the GMAC and the KSZ8091, flashed as one S-record file and read through the on-board PEmicro probe.'
+      metadata {
+        requirements 'DEMO-S32K3-001, DEMO-S32K3-002, DEMO-S32K3-006, BOARD-FRDM-S32K3-001, BOARD-FRDM-S32K3-002, BOARD-FRDM-S32K3-003, BOARD-FRDM-S32K3-004, BOARD-FRDM-S32K3-005, BOARD-FRDM-S32K3-006, BOARD-FRDM-S32K3-007, BOARD-FRDM-S32K3-008, DEMO-S32K3-007, DEMO-S32K3-008, DEMO-S32K3-009, DEMO-S32K3-010, DEMO-S32K3-011, DEMO-S32K3-012, DEMO-S32K3-013, DEMO-S32K3-014, DEMO-S32K3-015'
+      }
+    }
+    // @relation(DEMO-S32K3-001, DEMO-S32K3-002, DEMO-S32K3-006, BOARD-FRDM-S32K3-001, BOARD-FRDM-S32K3-002, BOARD-FRDM-S32K3-003, BOARD-FRDM-S32K3-004, BOARD-FRDM-S32K3-005, BOARD-FRDM-S32K3-006, BOARD-FRDM-S32K3-007, BOARD-FRDM-S32K3-008, DEMO-S32K3-007, DEMO-S32K3-008, DEMO-S32K3-009, DEMO-S32K3-010, DEMO-S32K3-011, DEMO-S32K3-012, DEMO-S32K3-013, DEMO-S32K3-014, DEMO-S32K3-015, scope=range_end)
+
+    qemu = container 'QEMU demonstrations' {
+      #qm #level2
+      technology 'Rust; demos/qemu, demos/qemu-v8'
+      description 'One kernel image for each QEMU board and one image for each task: a console task on the CMSDK UART, a faults task, and a RAM disk task that serves two block clients, one through a shared block buffer.'
+    }
+
+  }
+
+  // Relationships
+  integrator -> sophron.manifest 'writes'
+  integrator -> app_tasks 'writes'
+  sophron.build_tool -> sophron.manifest 'reads'
+  sophron.build_tool -> sophron.boards 'reads'
+  sophron.build_tool -> sophron.image_table 'encodes with'
+  sophron.build_tool -[builds]-> sophron.elf 'generates table, metadata record, linker script, handles for'
+  sophron.kernel.core -> sophron.image_table 'decodes'
+  sophron.kernel.shim_core -[calls]-> sophron.kernel.core 'step(event)'
+  sophron.kernel.arch_armv7m -[calls]-> sophron.kernel.shim_core 'processor events; Arch operations'
+  sophron.kernel.arch_armv8m -[calls]-> sophron.kernel.shim_core 'processor events; Arch operations'
+  sophron.kernel.chip_qemu -> sophron.kernel.shim_core 'Chip operations: time, alarm, safe state'
+  sophron.kernel.arch_rv32 -[calls]-> sophron.kernel.shim_core 'processor events; Arch operations'
+  sophron.kernel.chip_rp2350 -> sophron.kernel.shim_core 'Chip operations: time, alarm, safe state, interrupt sources'
+  sophron.kernel.chip_stm32h7 -> sophron.kernel.shim_core 'Chip operations: time, alarm, safe state, acknowledge'
+  sophron.kernel.chip_stm32u5 -> sophron.kernel.shim_core 'Chip operations: time, alarm, safe state, acknowledge'
+  sophron.kernel.chip_stm32l4 -> sophron.kernel.shim_core 'Chip operations: time, alarm, safe state, NMI report'
+  sophron.kernel.chip_s32k3 -> sophron.kernel.shim_core 'Chip operations: time, alarm, safe state'
+  sophron.kernel.chip_qemu -> sophron.register_crate 'register access'
+  sophron.kernel.chip_rp2350 -> sophron.register_crate 'register access'
+  sophron.kernel.chip_stm32h7 -> sophron.register_crate 'register access'
+  sophron.kernel.chip_stm32u5 -> sophron.register_crate 'register access'
+  sophron.kernel.chip_stm32l4 -> sophron.register_crate 'register access'
+  sophron.kernel.chip_s32k3 -> sophron.register_crate 'register access'
+  sophron.kernel.shim_core -[calls]-> sophron.kernel.chip_stm32h7 'reset peripherals, restore held pins of a restarted task'
+  sophron.kernel.shim_core -[calls]-> sophron.kernel.chip_stm32u5 'reset peripherals, restore held pins of a restarted task'
+  sophron.kernel.shim_core -[calls]-> sophron.kernel.chip_stm32l4 'reset peripherals, restore held pins of a restarted task'
+  sophron.build_tool -> sophron.task_rt 'start code with handles and grants'
+  sophron.bootloader -[calls]-> sophron.elf 'checks and starts the system image of the selected slot'
+  sophron.bootloader -> libraries.ota_format 'verifies the signature and the image metadata record'
+  sophron.build_tool -> sophron.kernel.chip_stm32h7 'controlled pins, held pins'
+  sophron.build_tool -> sophron.kernel.chip_stm32u5 'controlled pins, held pins'
+  sophron.build_tool -> sophron.kernel.chip_stm32l4 'controlled pins, held pins'
+  sophron.task_rt -> sophron.task_api 'implements Sys'
+  sophron.kernel.shim_host -[calls]-> sophron.kernel.core 'step(event)'
+  app_tasks -> sophron.task_api 'system calls'
+  app_tasks -> sophron.cells 'publish, read'
+  app_tasks -> function_crates 'calls'
+  function_crates -> sophron.port_crate 'Step, Plain'
+  sophron.cells -> sophron.port_crate 'Plain bound'
+  sophron.task_rt -> sophron.kernel.arch_armv7m 'SVC'
+  sophron.task_rt -> sophron.kernel.arch_armv8m 'SVC'
+  sophron.task_rt -> sophron.kernel.arch_rv32 'ecall'
+  sophron.task_api -> sophron.kernel.shim_host 'host backend'
+  sophron.supervisor -> sophron.task_api 'fault query, restart'
+  sophron.supervisor -> sophron.kernel.core 'restart policy (pure decide)'
+  sophron.ha_lint -[checks]-> sophron.kernel.core 'coding standard at build time'
+  app_tasks -> sophron.watchdog 'check in within the window'
+  sophron.watchdog -> sophron.task_api 'fault report, task state query'
+  sophron.watchdog -> sophron.iwdg 'arm, service'
+  app_tasks -> sophron.health 'report the health word'
+  sophron.health -> sophron.task_api 'fault report'
+  sophron.health -> sophron.cells 'publish the health record'
+  sophron.iwdg -> sophron.task_rt 'register access through Region'
+  sophron.dma_isolation -> sophron.kernel.chip_stm32h7 'bus firewall or checked DMA set-up'
+  sophron.kernel.shim_core -> sophron.monitor 'records the status'
+  app_tasks -> sophron.monitor 'monitor task reads the status block'
+  app_tasks -> sophron.io 'sockets, blocks, DMA through driver tasks'
+  sophron.io -> sophron.task_api 'send, recv, reply, post'
+  sophron.io -> sophron.peripheral_drivers 'driver task serves the device'
+  sophron.io -> libraries.block_device 'remote block device; block driver task serves a split-phase device'
+  app_tasks -> sophron.peripheral_drivers 'UART, USB, SDMMC'
+  app_tasks -> sophron.bus_drivers 'SPI, I2C'
+  app_tasks -> sophron.stm32l4_adc 'VREFINT and channel counts'
+  sophron.stm32l4_adc -> sophron.task_rt 'register access through Region'
+  app_tasks -> sophron.stm32l4_flash 'page erase, double word program'
+  sophron.stm32l4_flash -> sophron.task_rt 'register access through Region'
+  app_tasks -> sophron.stm32l4_usart 'received bytes, error counts'
+  sophron.stm32l4_usart -> sophron.task_rt 'register access through Region, DMA buffer'
+  sophron.safe_io -> sophron.bus_drivers 'SPI device on the bus'
+  sophron.safe_io -> sophron.task_api 'requests, timer handle'
+  app_tasks -> sophron.safe_io 'chip select, output pin, delay'
+  sophron.bus_drivers -> sophron.task_rt 'register access through Region'
+  app_tasks -> sophron.can_driver 'CAN frames, health, self-test'
+  app_tasks -> sophron.stm32l4_drivers 'CAN frames, health'
+  sophron.stm32l4_drivers -> sophron.task_rt 'register access through Region'
+  sophron.can_driver -> sophron.task_rt 'register access through Region'
+  sophron.peripheral_drivers -> sophron.task_rt 'register access through Region'
+  sophron.peripheral_drivers -> libraries.block_device 'SDMMC driver implements'
+  sophron.peripheral_drivers -> libraries.sd 'card protocol'
+  sophron.kernel.shim_host -> libraries.block_device 'file block device (SPH-HOST-010)'
+  sophron.kernel.shim_host -> broker 'TCP stack on host sockets, embedded-nal (SPH-HOST-011)'
+  sophron.debug_aids -[checks]-> sophron.elf 'reads the image table and the task contexts'
+
+  app_tasks -> libraries.nats 'QM gateway task: receive, publish, request'
+  app_tasks -> libraries.storage 'record, read files'
+  app_tasks -> libraries.drivers 'decode, encode, read sensors'
+  app_tasks -> libraries.usb_msc 'present a volume over USB'
+  app_tasks -> libraries.ota_format 'verify a staged image'
+  libraries.storage -> libraries.block_device 'mount, format'
+  libraries.drivers -> libraries.block_device 'encrypting block device (fde feature)'
+  libraries.drivers -> sophron.safe_io 'sensor on RemoteSpiDevice, TimerDelay'
+  libraries.usb_msc -> sophron.peripheral_drivers 'usb-device class'
+
+  app_tasks -> demos.recorder_parts 'session names, sample buffer'
+
+  demos.recorder -> sophron.kernel.shim_host 'runs on'
+  demos.recorder -> sophron.cells 'sample ring'
+  demos.recorder -> sophron.io 'block driver task'
+  demos.recorder -> libraries.storage 'MCAP on exFAT'
+  demos.recorder -> libraries.drivers 'encrypting block device'
+  demos.recorder -> sophron.debug_aids 'scheduler trace'
+  demos.basic -> sophron.kernel.shim_host 'runs on'
+  demos.basic -> sophron.supervisor 'restarts'
+  demos.qemu -> sophron.kernel.chip_qemu 'runs on'
+  demos.qemu -> sophron.kernel.arch_armv7m 'runs on'
+  demos.qemu -> sophron.kernel.arch_armv8m 'runs on'
+  demos.qemu -> sophron.io 'console, RAM disk with block clients'
+  demos.qemu -> sophron.peripheral_drivers 'CMSDK UART'
+  demos.b_u585i_iot02a -> sophron.kernel.chip_stm32u5 'runs on'
+  demos.b_u585i_iot02a -> sophron.kernel.arch_armv8m 'runs on, hard-float, with write-through task code'
+  demos.b_u585i_iot02a -> sophron.io 'console'
+  demos.b_u585i_iot02a -> sophron.health 'health of the sensor task'
+  demos.b_u585i_iot02a -> sophron.bus_drivers 'I2C2'
+  demos.b_u585i_iot02a -> libraries.drivers 'sensor drivers, I2C scan'
+  demos.nucleo_h753zi -> sophron.kernel.chip_stm32h7 'runs on'
+  demos.nucleo_h753zi -> sophron.kernel.arch_armv7m 'runs on, with write-back task memory'
+  demos.nucleo_h753zi -> sophron.io 'console'
+  demos.nucleo_h753zi -> sophron.ethernet_driver 'Ethernet MAC'
+  demos.nucleo_h753zi -> libraries.net 'smoltcp over the MAC'
+  demos.nucleo_h753zi -> libraries.drivers 'LAN8742A PHY'
+  demos.nucleo_l433rc_p -> sophron.kernel.chip_stm32l4 'runs on, PLL on the HSI16'
+  demos.nucleo_l433rc_p -> sophron.kernel.arch_armv7m 'runs on'
+  demos.nucleo_l433rc_p -> sophron.io 'console'
+  demos.s32k3 -> sophron.ethernet_driver 'GMAC'
+  demos.s32k3 -> libraries.net 'smoltcp over the GMAC'
+  demos.s32k3 -> libraries.drivers 'KSZ8091 PHY'
+  sophron.ethernet_driver -> libraries.net 'implements the frame device'
+  sophron.ethernet_driver -> sophron.task_rt 'register access and DMA buffer'
+  demos.rp2350 -> sophron.kernel.chip_rp2350 'runs on'
+  demos.rp2350 -> sophron.kernel.arch_armv8m 'runs on, on each core'
+  demos.rp2350 -> sophron.rp2350_drivers 'SPI, USB'
+  demos.rp2350 -> libraries.usb_msc 'USB drive'
+  demos.rp2350 -> libraries.rtt 'console over SWD'
+  demos.s32k3 -> libraries.rtt 'console over SWD'
+  demos.rp2350_hybrid -> sophron.kernel.chip_rp2350 'runs on'
+  demos.rp2350_hybrid -> sophron.kernel.arch_armv8m 'runs on, on core 0'
+  demos.rp2350_hybrid -> sophron.kernel.arch_rv32 'runs on, on core 1'
+}

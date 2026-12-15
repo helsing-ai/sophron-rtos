@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# The Sophron book, for mdBook (https://rust-lang.github.io/mdBook/). Each chapter of the summary
+# links a file under docs/book/src.
+
+[book]
+title = "Sophron"
+authors = ["Helsing"]
+language = "en-GB"
+src = "src"
+
+[build]
+build-dir = "../../build/book"
+create-missing = false
+
+[output.html]

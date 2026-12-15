@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-demo-tasks"
+description = "Sophron demonstration system: the tasks, as a no_std library for the host port and for a target"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[package.metadata.helsing]
+layer = "demonstration"
+profile = "baseline"
+support = 2
+
+[lints]
+workspace = true
+
+[dependencies]
+hs-sophron-cell = { path = "../../../crates/kernel/cell" }
+hs-sophron-supervisor = { path = "../../../crates/kernel/supervisor" }
+hs-sophron-task = { path = "../../../crates/kernel/task" }
+
+[build-dependencies]
+hs-sophron-build = { path = "../../../crates/tools/build" }

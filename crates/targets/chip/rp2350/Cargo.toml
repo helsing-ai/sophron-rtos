@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-chip-rp2350"
+description = "Sophron chip layer for the RP2350 on its Arm cores: TIMER0 and TIMER1 time bases, ACCESSCTRL bus permission and the domain of core 1, the start of core 1, RESETS, controlled pins and the IMAGE_DEF boot block"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.helsing]
+layer = "chip"
+profile = "safety"
+support = 1
+area = "layer"
+role = "Chip layer of the RP2350 (Arm core 0)"
+mcdc = true
+metrics = true
+arithmetic = "total"
+unsafe_budget = 10
+
+[lints]
+workspace = true
+
+[dependencies]
+hs-sophron-register = { path = "../../../kernel/register" }
+hs-sophron-shim-core = { path = "../../../kernel/shim-core" }
+hs-sophron-task = { path = "../../../kernel/task" }
+hs-sophron-table = { path = "../../../kernel/table" }
+
+[build-dependencies]
+hs-ha-lint = { path = "../../../tools/ha-lint" }

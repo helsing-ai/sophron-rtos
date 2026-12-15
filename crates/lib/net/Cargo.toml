@@ -1,0 +1,44 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-net"
+description = "Sophron network frames: a frame device trait for a MAC driver, a MAC address from the device ID, and the smoltcp device over a frame device (QM)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.helsing]
+layer = "library"
+profile = "qm"
+area = "messaging"
+role = "Network frames and the smoltcp device"
+
+[lints]
+workspace = true
+
+[features]
+# The smoltcp `phy::Device` adapter over each frame device (SPH-LIB-NET-002).
+smoltcp = ["dep:smoltcp"]
+
+[dependencies]
+hs-sophron-task = { path = "../../kernel/task" }
+
+# The feature set of the interface: no allocator, no log, no fragments, no TCP. The interface
+# answers an echo request only with `auto-icmp-echo-reply`. The sizes come from features, not from
+# `SMOLTCP_*` environment variables, so that the build is reproducible.
+[dependencies.smoltcp]
+version = "=0.14.0"
+optional = true
+default-features = false
+features = [
+  "medium-ethernet",
+  "proto-ipv4",
+  "socket-udp",
+  "auto-icmp-echo-reply",
+  "iface-max-addr-count-1",
+  "iface-neighbor-cache-count-4",
+]
+
+[dev-dependencies]
+hs-sophron-net = { path = ".", features = ["smoltcp"] }

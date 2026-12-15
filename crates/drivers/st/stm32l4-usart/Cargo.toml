@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-stm32l4-usart"
+description = "Sophron driver of the USART of the STM32L4: reception through a DMA channel in circular mode, the reception error counts and a bounded blocking write, for any base address (QM)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.helsing]
+layer = "driver"
+profile = "qm"
+support = 0
+area = "driver"
+role = "USART driver of the STM32L4"
+
+[lints]
+workspace = true
+
+[dependencies]
+hs-sophron-task-rt = { path = "../../../kernel/task-rt", optional = true }
+
+[features]
+# The register access and the DMA buffer through the handles that the start code gives a task
+# (SPH-PORT-042, SPH-BLD-018).
+task = ["dep:hs-sophron-task-rt"]

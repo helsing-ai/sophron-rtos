@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-stm32l4-flash"
+description = "Sophron driver of the main flash of the STM32L4: page erase and double word program in a range of pages that the owner states, with the sequences of the reference manual (QM)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.helsing]
+layer = "driver"
+profile = "qm"
+support = 0
+area = "storage"
+role = "Flash driver of the STM32L4"
+
+[lints]
+workspace = true
+
+[dependencies]
+hs-sophron-task-rt = { path = "../../../kernel/task-rt", optional = true }
+
+[features]
+# The access through the peripheral handles that the start code gives a task (SPH-PORT-042).
+task = ["dep:hs-sophron-task-rt"]
+
+[dev-dependencies]
+# The tests of the bus of a task need the task feature.
+hs-sophron-stm32l4-flash = { path = ".", features = ["task"] }

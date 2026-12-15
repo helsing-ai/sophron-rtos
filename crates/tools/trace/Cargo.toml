@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-trace"
+description = "Sophron trace converter: the scheduler trace of a run as a Chrome JSON trace for the Perfetto user interface"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# The tool presents a trace and gives no output that goes into an image (SPH-DBG-020).
+[package.metadata.helsing]
+layer = "tool"
+profile = "baseline"
+area = "tool"
+role = "Scheduler trace converter"
+
+[lints]
+workspace = true
+
+[dependencies]
+hs-sophron-host = { path = "../../host" }
+hs-sophron-kernel = { path = "../../kernel/kernel" }
+hs-sophron-table = { path = "../../kernel/table" }
+hs-sophron-task = { path = "../../kernel/task" }
+
+[dev-dependencies]
+serde_json = "1"

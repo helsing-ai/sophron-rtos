@@ -1,0 +1,201 @@
+[DOCUMENT]
+TITLE: Sophron — ST NUCLEO-L433RC-P
+UID: BOARD-NUCLEO-L4-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: BOARD-NUCLEO-L4
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: NUCLEO-L433RC-P
+
+[REQUIREMENT]
+UID: BOARD-NUCLEO-L4-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: BOARD-NUCLEO-L4
+ALLOCATION: HW+SW
+VERIFICATION: Test, Inspection
+TITLE: Image placement on the NUCLEO-L433RC-P
+STATEMENT: >>>
+The board declaration of the ST NUCLEO-L433RC-P shall be the only board of the family `nucleo-l4`.
+It shall name the architecture layer `armv7m-hf` and the chip layer `stm32l4`, and shall give these
+areas:
+
+- the kernel code from 0x08000000, with a size of 64 KiB;
+- the task code in flash above the kernel code, to 0x0803FFFF;
+- the kernel data from 0x20000100 to 0x20005FFF;
+- the task data from 0x20006000 to 0x2000FFFF.
+
+It shall state support level 1 and target level 1.
+<<<
+RATIONALE: >>>
+The STM32L433RCT6P has 256 KiB of flash and 64 KiB of SRAM (DS11449, section 2), and its flash size
+register reads 256 KiB. The first 256 bytes of SRAM1 are the bootloader records of the chip layer
+(SPH-CHIP-L4-004), which the board keeps although it has no bootloader.
+Level 1 means that the board ran on its hardware on a recorded date and that the full check builds
+it (SPH-PROC-040).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+- TYPE: Parent
+  VALUE: SPH-PROC-040
+
+[REQUIREMENT]
+UID: BOARD-NUCLEO-L4-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: BOARD-NUCLEO-L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: No external oscillator on the NUCLEO-L433RC-P
+STATEMENT: >>>
+The board declaration shall state no `[oscillator]` table.
+<<<
+RATIONALE: >>>
+The board fits no HSE crystal at X2, and the MCO output of the debug probe does not connect to PH0
+as the board is delivered (UM2206, section 6.7.2). The chip layer then runs the PLL from the HSI16
+(SPH-CHIP-L4-036). The board has no CAN transceiver, so the drift of the HSI16 does not matter.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-075
+- TYPE: Parent
+  VALUE: SPH-CHIP-L4-036
+
+[REQUIREMENT]
+UID: BOARD-NUCLEO-L4-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: BOARD-NUCLEO-L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The console of the NUCLEO-L433RC-P
+STATEMENT: >>>
+The board declaration shall give USART2, with its registers at 0x40004400, a size of 1 KiB and
+interrupt 38, as the console port, with the pins TX PA2 and RX PA3, alternate function 7 and
+push-pull outputs.
+<<<
+RATIONALE: >>>
+Solder bridges SB66 and SB75 connect PA2 and PA3 to the virtual COM port of the debug probe as the
+board is delivered (UM2206, section 6.9, table 9). The manual names the function LPUART1, but USART2
+has the same pins with alternate function 7 (DS11453, table 16). The host reads the console on the
+USB cable of the debug probe, with no other adapter.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-070
+- TYPE: Parent
+  VALUE: SPH-CHIP-L4-023
+
+[REQUIREMENT]
+UID: BOARD-NUCLEO-L4-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: BOARD-NUCLEO-L4
+ALLOCATION: HW+SW
+VERIFICATION: Test, Inspection
+TITLE: The bench controlled pin of the NUCLEO-L433RC-P
+STATEMENT: >>>
+The board declaration shall name PB13, the green LED LD4, as a controlled pin, inactive low with the
+pull-down. It shall name no peripheral that the safe state stops. It shall not give GPIOB as a
+peripheral that a task can own.
+<<<
+RATIONALE: >>>
+LD4 is on when PB13 is high (UM2206, section 6.10), so the LED shows the reset state and the safe
+state to the eye, and a register read over SWD shows them too (DEMO-NUCLEO-L4-003). The chip layer
+isolates only whole GPIO ports (SPH-CHIP-L4-029), so no task owns GPIOB. The board has no actuator
+and no CAN transceiver, so the safe state has nothing to stop.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-054
+- TYPE: Parent
+  VALUE: DEMO-NUCLEO-L4-003
+
+[REQUIREMENT]
+UID: BOARD-NUCLEO-L4-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: BOARD-NUCLEO-L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The user button of the NUCLEO-L433RC-P
+STATEMENT: >>>
+The board declaration shall give GPIOC as a peripheral that a task can own. Its comment shall state
+that pin 13 reads the user button B1, high while B1 is pressed.
+<<<
+RATIONALE: >>>
+UM2206, section 6.11. The chip layer gives no line of EXTI to a task (SPH-CHIP-L4-021), so the task
+that owns GPIOC polls the pin.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+- TYPE: Parent
+  VALUE: SPH-CHIP-L4-021
+
+[REQUIREMENT]
+UID: BOARD-NUCLEO-L4-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: BOARD-NUCLEO-L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The external SMPS of the NUCLEO-L433RC-P
+STATEMENT: >>>
+The board declaration shall not give GPIOA as a peripheral that a task can own, so that PA4
+(SMPS_EN) and PA7 (SMPS_SW) keep their reset state.
+<<<
+RATIONALE: >>>
+PA7 drives the switch between the 1.1 V SMPS of the board and the VDD12 pins of the chip (UM2206,
+section 6.5.3 and table 12). In voltage range 1 a connected VDD12 must be at least 1.25 V (RM0394,
+section 5.1.6), and the chip layer selects range 1 (SPH-CHIP-L4-011). The switch must therefore stay
+open. The chip layer still sets PA2 and PA3 for USART2 (SPH-CHIP-L4-022).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+- TYPE: Parent
+  VALUE: SPH-CHIP-L4-011
+
+[REQUIREMENT]
+UID: BOARD-NUCLEO-L4-007
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: BOARD-NUCLEO-L4
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The debug port of the NUCLEO-L433RC-P
+STATEMENT: >>>
+A debug build of the board shall keep the SWD port open. The safe state of a debug build shall halt.
+The board declaration shall state, in a comment, the chip name `STM32L433RC` that `probe-rs` uses for
+the board.
+<<<
+RATIONALE: >>>
+The on-board debug probe connects to PA13 and PA14 over SWD (UM2206, section 6.4). It is the bench
+interface for the flash write and for the hardware tests. The chip layer cannot start the ROM
+bootloader (SPH-CHIP-L4-030), so the safe state halts in each build, and the bench reads the halted
+state over SWD. A fielded unit that uses this chip locks the port (SPH-AC-030).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-071
+- TYPE: Parent
+  VALUE: SPH-DBG-001
+
+[[/SECTION]]

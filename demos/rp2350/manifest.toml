@@ -1,0 +1,211 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# The demonstration system on core 0 of the RP2350, in Secure state (DEMO-RP2350-001).
+#
+# The board family gives the task areas; the board gives the kernel areas. The supervisor, hello and
+# faults tasks are those of the QEMU demonstration. The console task
+# holds an RTT up-buffer in its own data region and serves writes to the other tasks. The debugger
+# reads the buffer; no task holds an address of the board. The faults task commits one fault in
+# each start, and reads in the restarts cell, which the supervisor writes, which fault comes next.
+supervisor = "supervisor"
+fault_bit = 31
+family = "rp2350-arm"
+boards = ["rp2350-pizero"]
+
+[image]
+name = "demo-rp2350"
+version = "0.1.0"
+revision = "0000000000000000000000000000000000000000"
+security_version = 0
+
+[[task]]
+name = "supervisor"
+entry = "crate::image::Supervisor"
+band = "safety"
+priority = 0
+budget_us = 50000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 8192
+data_bytes = 1024
+
+[[task]]
+name = "console"
+entry = "crate::image::Console"
+band = "qm"
+restart_times = 3
+restart_within_s = 10
+priority = 1
+budget_us = 50000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 2048
+data_bytes = 4096
+
+[[task]]
+name = "hello"
+entry = "crate::image::Hello"
+band = "qm"
+restart_times = 2
+restart_within = "forever"
+priority = 2
+budget_us = 50000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 2048
+data_bytes = 1024
+sends_to = ["console"]
+
+[[task]]
+name = "faults"
+entry = "crate::image::Faults"
+band = "qm"
+restart_times = 4
+restart_within = "forever"
+priority = 3
+budget_us = 20000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 1024
+data_bytes = 1024
+sends_to = ["console"]
+
+[[cell]]
+name = "restarts"
+value_type = "u32"
+words = 1
+writer = "supervisor"
+readers = ["faults"]
+
+# The card task owns SPI1 and the window of control registers of GPIO40 to GPIO43. It starts the TF
+# card in SPI mode, drives the chip select GPIO43, and reads block 0 (DEMO-RP2350-004). It then
+# serves the blocks of the card to the USB task (DEMO-RP2350-005).
+[[task]]
+name = "card"
+entry = "crate::image::Card"
+band = "qm"
+restart_times = 1
+restart_within = "forever"
+priority = 4
+budget_us = 100000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 6144
+data_bytes = 4096
+code_bytes = 32768
+sends_to = ["console"]
+
+# The USB task owns the USB controller and presents the card to the host as a USB drive. It is the
+# block client of the card task, below it, and does not own SPI1 (DEMO-RP2350-005).
+[[task]]
+name = "usb"
+entry = "crate::image::Usb"
+band = "qm"
+restart_times = 3
+restart_within_s = 10
+priority = 5
+budget_us = 50000
+period_us = 100000
+period_budget_us = 80000
+stack_bytes = 16384
+data_bytes = 4096
+code_bytes = 65536
+sends_to = ["console", "card"]
+
+[[block_client]]
+driver = "card"
+client = "usb"
+first_block = 0
+blocks = 4294967295
+
+# The blocks move through a buffer that the USB task and the card task share, so a request carries
+# no block data (SPH-PORT-053). The USB task reads ahead into it.
+[[block_buffer]]
+name = "usb_blocks"
+driver = "card"
+client = "usb"
+blocks = 8
+
+[[irq]]
+irq = 14
+owner = "usb"
+bit = 1
+
+[[peripheral]]
+name = "usbctrl"
+owner = "usb"
+
+[[peripheral]]
+name = "spi1"
+owner = "card"
+
+[[peripheral]]
+name = "gpio40_43"
+owner = "card"
+
+
+# The two cores (DEMO-RP2350-007). Core 1 runs its own kernel with its own supervisor, `warden`, and
+# the compute task. The compute task writes each result into the `results` ring in SRAM8 and rings
+# the doorbell of core 0. The server task on core 0 wakes on the doorbell, reads the ring, checks
+# each entry, and reports the counts on the console.
+[[core]]
+index = 1
+supervisor = "warden"
+
+[[task]]
+name = "server"
+entry = "crate::image::Server"
+band = "qm"
+restart_times = 3
+restart_within_s = 10
+priority = 6
+budget_us = 20000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 2048
+data_bytes = 1024
+sends_to = ["console"]
+
+[[task]]
+name = "warden"
+entry = "crate::image::Warden"
+band = "safety"
+core = 1
+priority = 0
+budget_us = 50000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 4096
+data_bytes = 1024
+
+[[task]]
+name = "compute"
+entry = "crate::image::Compute"
+band = "qm"
+core = 1
+restart_times = 3
+restart_within_s = 10
+priority = 1
+budget_us = 20000
+period_us = 100000
+period_budget_us = 100000
+stack_bytes = 2048
+data_bytes = 1024
+
+[[cell]]
+name = "results"
+value_type = "u32"
+words = 1
+slots = 16
+writer = "compute"
+readers = ["server"]
+
+[[peripheral]]
+name = "bell_to_core0"
+owner = "compute"
+
+# Bit 0 of the doorbell of core 0 is the source of the server (SPH-CHIP-RP2350-015).
+[[irq]]
+irq = 64
+owner = "server"
+bit = 2

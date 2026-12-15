@@ -1,0 +1,483 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# A board declaration of the STM32H743 and STM32H753 for the tests of the chip layer. It declares each
+# peripheral that a task can own, the pins of each, and five controlled pins. It is a fixture, not a board: no family
+# names it, and no system runs on it.
+family = "stm32h7x3-test"
+architecture = "armv7m-hf"
+chip = "stm32h7x3"
+mpu_regions = 16
+safe_state_stops = ["tim1", "fdcan1", "fdcan2"]
+
+# The 24 MHz HSE crystal (SPH-PORT-075).
+[oscillator]
+frequency_hz = 24000000
+mode = "crystal"
+
+[[memory]]
+name = "flash"
+base = 0x08000000
+size = 0x00200000
+
+[[memory]]
+name = "dtcm"
+base = 0x20000000
+size = 0x00020000
+
+[[memory]]
+name = "axi-sram"
+base = 0x24000000
+size = 0x00080000
+
+[kernel_code]
+base = 0x08000000
+size = 0x00020000
+
+[kernel_data]
+base = 0x20010000
+size = 0x00010000
+
+[[peripheral]]
+name = "gpioc"
+base = 0x58020800
+size = 0x400
+
+[[peripheral]]
+name = "gpiod"
+base = 0x58020C00
+size = 0x400
+
+[[peripheral]]
+name = "gpiof"
+base = 0x58021400
+size = 0x400
+
+[[peripheral]]
+name = "gpiog"
+base = 0x58021800
+size = 0x400
+
+[[peripheral]]
+name = "gpiok"
+base = 0x58022800
+size = 0x400
+
+[[peripheral]]
+name = "gpiob"
+base = 0x58020400
+size = 0x400
+
+[[peripheral]]
+name = "gpioe"
+base = 0x58021000
+size = 0x400
+
+[[peripheral]]
+name = "gpioh"
+base = 0x58021C00
+size = 0x400
+
+[[peripheral]]
+name = "gpioi"
+base = 0x58022000
+size = 0x400
+
+[[peripheral]]
+name = "gpioj"
+base = 0x58022400
+size = 0x400
+
+[[peripheral]]
+name = "usart2"
+base = 0x40004400
+size = 0x400
+irq = 38
+
+# USART3, a console port of another pin set (SPH-CHIP-H7-020).
+[[peripheral]]
+name = "usart3"
+base = 0x40004800
+size = 0x400
+irq = 39
+
+# UART7, a serial port on AF7 or AF11 (SPH-CHIP-H7-048).
+[[peripheral]]
+name = "uart7"
+base = 0x40007800
+size = 0x400
+irq = 82
+
+# I2C4, a sensor bus in domain D3 (SPH-CHIP-H7-051).
+[[peripheral]]
+name = "i2c4"
+base = 0x58001C00
+size = 0x400
+irq = 95
+
+# SPI3, a sensor bus on AF6 and AF7 (SPH-CHIP-H7-050).
+[[peripheral]]
+name = "spi3"
+base = 0x40003C00
+size = 0x400
+irq = 51
+
+# DMA1 and DMA2 with DMAMUX1, which serves both: one register block of 0xC00 bytes from 0x40020000.
+# The engines move data for the clients of the DMA task (SPH-PORT-044).
+[[peripheral]]
+name = "dma1"
+base = 0x40020000
+size = 0x1000
+irq = 11
+bus_master = "engine"
+
+[[peripheral]]
+name = "spi1"
+base = 0x40013000
+size = 0x400
+irq = 35
+
+[[peripheral]]
+name = "spi2"
+base = 0x40003800
+size = 0x400
+irq = 36
+
+[[peripheral]]
+name = "i2c2"
+base = 0x40005800
+size = 0x400
+irq = 33
+
+# SDMMC1 in 4-bit mode on PC8 to PC12 and PD2 (SPH-CHIP-H7-017). The controller holds its own DMA,
+# which reaches the AXI SRAM only.
+[[peripheral]]
+name = "sdmmc1"
+base = 0x52007000
+size = 0x1000
+irq = 49
+bus_master = "own"
+
+# The independent watchdog IWDG1, which runs from LSI (RM0433, section 45). The watchdog task owns
+# it.
+[[peripheral]]
+name = "iwdg1"
+base = 0x58004800
+size = 0x400
+
+# The USB2 OTG core with its full-speed transceiver, on PA11 and PA12. The core holds a DMA master;
+# its owner runs it in slave mode, with the DMA off. VBUS is not connected to PA9.
+[[peripheral]]
+name = "usb2"
+base = 0x40080000
+size = 0x40000
+irq = 101
+bus_master = "own"
+vbus_detect = 0
+
+# The Ethernet MAC with its own DMA, on the RMII pins (SPH-CHIP-H7-024, SPH-CHIP-H7-025).
+[[peripheral]]
+name = "eth"
+base = 0x40028000
+size = 0x2000
+irq = 61
+bus_master = "own"
+
+# The FDCAN block: both controllers, the clock calibration unit and the first 1 KiB of the message
+# RAM in one region (SPH-CHIP-H7-040). The controllers are bus masters into the message RAM only,
+# which is in the region.
+[[peripheral]]
+name = "fdcan"
+base = 0x4000A000
+size = 0x1000
+
+# The pins of each peripheral (SPH-PORT-070): port, pin, alternate function and output stage. The chip
+# layer checks each against the signals of its peripheral (SPH-CHIP-H7-022).
+[[peripheral_pin]]
+peripheral = "usart2"
+port = "gpiod"
+pin = 5
+function = 7
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "usart2"
+port = "gpiod"
+pin = 6
+function = 7
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "spi1"
+port = "gpioa"
+pin = 5
+function = 5
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "spi1"
+port = "gpiog"
+pin = 9
+function = 5
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "spi1"
+port = "gpiod"
+pin = 7
+function = 5
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "spi2"
+port = "gpioi"
+pin = 1
+function = 5
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "spi2"
+port = "gpioi"
+pin = 2
+function = 5
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "spi2"
+port = "gpioi"
+pin = 3
+function = 5
+output = "push-pull"
+
+# An I2C line is open drain, so that a target can hold it low.
+[[peripheral_pin]]
+peripheral = "i2c2"
+port = "gpiof"
+pin = 1
+function = 4
+output = "open-drain"
+
+[[peripheral_pin]]
+peripheral = "i2c2"
+port = "gpiof"
+pin = 0
+function = 4
+output = "open-drain"
+
+[[peripheral_pin]]
+peripheral = "sdmmc1"
+port = "gpioc"
+pin = 12
+function = 12
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "sdmmc1"
+port = "gpiod"
+pin = 2
+function = 12
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "sdmmc1"
+port = "gpioc"
+pin = 8
+function = 12
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "sdmmc1"
+port = "gpioc"
+pin = 9
+function = 12
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "sdmmc1"
+port = "gpioc"
+pin = 10
+function = 12
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "sdmmc1"
+port = "gpioc"
+pin = 11
+function = 12
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "usb2"
+port = "gpioa"
+pin = 11
+function = 10
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "usb2"
+port = "gpioa"
+pin = 12
+function = 10
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "usart3"
+port = "gpiod"
+pin = 8
+function = 7
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "usart3"
+port = "gpiod"
+pin = 9
+function = 7
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "uart7"
+port = "gpioe"
+pin = 8
+function = 7
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "uart7"
+port = "gpiof"
+pin = 6
+function = 7
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "i2c4"
+port = "gpiof"
+pin = 14
+function = 4
+output = "open-drain"
+
+[[peripheral_pin]]
+peripheral = "i2c4"
+port = "gpiof"
+pin = 15
+function = 4
+output = "open-drain"
+
+[[peripheral_pin]]
+peripheral = "spi3"
+port = "gpioc"
+pin = 10
+function = 6
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "spi3"
+port = "gpioc"
+pin = 11
+function = 6
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "spi3"
+port = "gpiob"
+pin = 2
+function = 7
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "eth"
+port = "gpioa"
+pin = 1
+function = 11
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "eth"
+port = "gpioa"
+pin = 2
+function = 11
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "eth"
+port = "gpioc"
+pin = 1
+function = 11
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "eth"
+port = "gpioa"
+pin = 7
+function = 11
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "eth"
+port = "gpioc"
+pin = 4
+function = 11
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "eth"
+port = "gpioc"
+pin = 5
+function = 11
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "eth"
+port = "gpiog"
+pin = 11
+function = 11
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "eth"
+port = "gpiog"
+pin = 13
+function = 11
+output = "push-pull"
+
+[[peripheral_pin]]
+peripheral = "eth"
+port = "gpiob"
+pin = 13
+function = 11
+output = "push-pull"
+
+# The controlled pins: four actuator outputs and one arming output, each low with the pull-down from
+# reset and in the safe state (SPH-PORT-054).
+[[controlled_pin]]
+name = "actuator1"
+port = "gpioe"
+pin = 9
+level = "low"
+pull = "down"
+
+[[controlled_pin]]
+name = "actuator2"
+port = "gpioe"
+pin = 11
+level = "low"
+pull = "down"
+
+[[controlled_pin]]
+name = "actuator3"
+port = "gpioj"
+pin = 9
+level = "low"
+pull = "down"
+
+[[controlled_pin]]
+name = "actuator4"
+port = "gpioe"
+pin = 14
+level = "low"
+pull = "down"
+
+[[controlled_pin]]
+name = "arming"
+port = "gpioe"
+pin = 5
+level = "low"
+pull = "down"

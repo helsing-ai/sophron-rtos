@@ -1,0 +1,108 @@
+[DOCUMENT]
+TITLE: Sophron demonstrations — Host systems
+UID: DEMO-HOST-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: DEMO-HOST
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Recorder
+
+[REQUIREMENT]
+UID: DEMO-HOST-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-HOST
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A recorder system on the host port
+STATEMENT: >>>
+A demonstration system on the host port shall hold these tasks:
+
+- a sensor task in the safety band, which publishes an attitude sample at 100 Hz into a ring;
+- a recorder task in the QM band, which reads the ring and writes each sample as a JSON message of an
+  MCAP recording into a file of the exFAT crate;
+- a block driver task in the QM band, which owns an encrypting block device over the file block
+  device of the host port (SPH-PORT-036).
+
+The recorder task shall use only the task interface, its cell handles and `no_std` crates.
+<<<
+RATIONALE: >>>
+The system joins the storage crates, the encryption of the volume and a driver task in the shape of a
+flight recorder, and its tasks build without change for a target.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-043
+- TYPE: Parent
+  VALUE: SPH-LIB-MCAP-004
+
+[REQUIREMENT]
+UID: DEMO-HOST-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-HOST
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The recorder demonstration gives a readable and encrypted recording
+STATEMENT: >>>
+At the end of a run of the recorder system:
+
+- the file of the host that holds the volume shall hold no plaintext of the recording;
+- the recording, read through the encrypting block device with the key, shall be readable by the
+  reference MCAP reader, and shall hold the samples of the sensor in sequence order;
+- the number of samples in the recording, added to the number of dropped samples that the recorder
+  counts, shall equal the number of samples that the sensor published, when the recorder ran
+  without a restart;
+- when the supervisor restarted the recorder, the number of samples in the recording, added to the
+  number of dropped samples that the recorder counts, shall not be more than the number of samples
+  that the sensor published.
+<<<
+RATIONALE: >>>
+Each item is a property that a flight recorder must keep: confidentiality of the medium, a
+recording that host tools read, and an account of each sample that the recorder did not keep
+(DEMO-REC-003).
+<<<
+COMMENT: >>>
+A restarted recorder reads the ring from the newest sample. The samples between the last read
+before the restart and the first read after it are lost to the schedule overrun, and the recorder
+does not count them. The restart itself is in the trace of the run.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: DEMO-HOST-005
+- TYPE: Parent
+  VALUE: DEMO-REC-003
+
+[REQUIREMENT]
+UID: DEMO-HOST-007
+STATUS: Draft
+PRIORITY: Should
+SCOPE: QM
+COMPONENT: DEMO-HOST
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The recorder demonstration gives a scheduler trace
+STATEMENT: >>>
+The recorder system should write its scheduler trace on request (SPH-DBG-020). The trace should show
+a track for each of its tasks, and flows from the recorder task to the block driver task.
+<<<
+RATIONALE: >>>
+The trace shows the time that the medium and the encryption take, and which task waits for which.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: DEMO-HOST-005
+- TYPE: Parent
+  VALUE: SPH-DBG-020
+
+[[/SECTION]]

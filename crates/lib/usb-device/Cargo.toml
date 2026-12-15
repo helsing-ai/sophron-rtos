@@ -1,0 +1,58 @@
+[package]
+name = "hs-sophron-usb-device"
+description = "USB device stack for embedded devices, vendored for Sophron with no reachable panic"
+version = "0.3.2"
+edition = "2021"
+license = "MIT"
+publish.workspace = true
+
+# Vendored from usb-device 0.3.2 (https://github.com/rust-embedded-community/usb-device, MIT, see
+# LICENSE). The changes:
+# - no `defmt` and no `log` feature, so the trace macros give no code and evaluate no argument;
+# - no `test-class-high-speed` feature, and no test class;
+# - heapless 0.9, the version of the other crates of the workspace;
+# - each panic path removed: a `RefCell` borrow that fails, an index, a slice, an `unwrap`, an
+#   `expect` and an overflow each give an error or a bounded value, so that the stack bound of a
+#   task image has no path into `core::fmt` (SPH-DRV-USB-002).
+# Each other line is as upstream.
+[package.metadata.helsing]
+layer = "library"
+profile = "qm"
+area = "usb"
+role = "Vendored USB device stack"
+
+[dependencies]
+heapless = { version = "0.9", default-features = false }
+portable-atomic = { version = "1.2.0", default-features = false }
+
+[features]
+# Use a 256 byte buffer for control transfers instead of 128.
+control-buffer-256 = []
+
+[lib]
+name = "usb_device"
+doctest = false
+
+[lints.rust]
+unsafe_code = "deny"
+
+# The upstream documentation keeps its links, so that a new upstream version is a mechanical diff.
+[lints.rustdoc]
+redundant_explicit_links = "allow"
+
+# HA-NO-PANIC: the stack of a task image has no reachable panic (SPH-DRV-USB-002).
+[lints.clippy]
+indexing_slicing = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+unreachable = "deny"
+todo = "deny"
+unimplemented = "deny"
+arithmetic_side_effects = "deny"
+# The upstream code keeps its shape, so that a new upstream version is a mechanical diff. These lints
+# of the workspace table are style lints, not defects.
+excessive_nesting = "allow"
+too_many_arguments = "allow"
+legacy_numeric_constants = "allow"
+empty_line_after_doc_comments = "allow"

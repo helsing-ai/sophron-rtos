@@ -1,0 +1,105 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-fuzz"
+description = "libFuzzer targets for the Sophron kernel, table, supervisor, NATS client and exFAT stack"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+arbitrary = { version = "1.4.2", features = ["derive"] }
+libfuzzer-sys = "0.4.12"
+hs-sophron-kernel = { path = "../crates/kernel/kernel", features = ["monitor"] }
+hs-sophron-nats = { path = "../crates/lib/nats" }
+hs-sophron-supervisor = { path = "../crates/kernel/supervisor" }
+hs-sophron-table = { path = "../crates/kernel/table" }
+hs-sophron-task = { path = "../crates/kernel/task" }
+hs-sophron-block-device = { path = "../crates/lib/block-device" }
+hs-sophron-exfat = { path = "../crates/lib/exfat" }
+hs-sophron-storage = { path = "../crates/lib/storage" }
+hs-sophron-ota-format = { path = "../crates/lib/ota-format" }
+hs-sophron-device-cores = { path = "../crates/lib/device-cores", features = ["crsf", "dronecan", "dronecan_node"] }
+hs-sophron-usbd-msc = { path = "../crates/lib/usbd-msc" }
+usb-device = { path = "../crates/lib/usb-device", package = "hs-sophron-usb-device" }
+
+# The fuzz crate is not a member of the workspace. This table makes it its own workspace root.
+[workspace]
+
+[profile.release]
+debug = 1
+overflow-checks = true
+
+[[bin]]
+name = "kernel_steps"
+path = "fuzz_targets/kernel_steps.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "kernel_table_bytes"
+path = "fuzz_targets/kernel_table_bytes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "table_parse"
+path = "fuzz_targets/table_parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "nats_receive"
+path = "fuzz_targets/nats_receive.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "supervisor_decide"
+path = "fuzz_targets/supervisor_decide.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "exfat_volume"
+path = "fuzz_targets/exfat_volume.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ota_receive"
+path = "fuzz_targets/ota_receive.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "device_frames"
+path = "fuzz_targets/device_frames.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "usb_msc_commands"
+path = "fuzz_targets/usb_msc_commands.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "usb_control"
+path = "fuzz_targets/usb_control.rs"
+test = false
+doc = false
+bench = false

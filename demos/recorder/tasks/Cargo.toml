@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-demo-recorder-tasks"
+description = "Sophron recorder demonstration: the tasks, as a no_std library for the host port and for a target"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[package.metadata.helsing]
+layer = "demonstration"
+profile = "baseline"
+support = 2
+
+[lints]
+workspace = true
+
+[dependencies]
+hs-sophron-exfat = { path = "../../../crates/lib/exfat" }
+hs-sophron-mcap = { path = "../../../crates/lib/mcap" }
+hs-sophron-storage = { path = "../../../crates/lib/storage" }
+hs-sophron-block-device = { path = "../../../crates/lib/block-device" }
+hs-sophron-cell = { path = "../../../crates/kernel/cell" }
+hs-sophron-io = { path = "../../../crates/lib/io" }
+hs-sophron-port = { path = "../../../crates/kernel/port" }
+hs-sophron-supervisor = { path = "../../../crates/kernel/supervisor" }
+hs-sophron-task = { path = "../../../crates/kernel/task" }
+# The sine and cosine of the simulated attitude, which core does not hold.
+libm = "0.2"
+
+[build-dependencies]
+hs-sophron-build = { path = "../../../crates/tools/build" }

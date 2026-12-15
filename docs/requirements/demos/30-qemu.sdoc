@@ -1,0 +1,205 @@
+[DOCUMENT]
+TITLE: Sophron demonstrations — QEMU machines
+UID: DEMO-QEMU-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: DEMO-QEMU
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Emulated targets
+
+[REQUIREMENT]
+UID: DEMO-QEMU-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DEMO-QEMU
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The ARMv7-M layer runs on emulated targets
+STATEMENT: >>>
+The repository shall build an image for the QEMU machines mps2-an386 and mps2-an500, with the ARMv7-M
+architecture layer and the chip layer for those machines, and shall run the demonstration system on
+each in the check recipe.
+<<<
+RATIONALE: >>>
+An emulated Cortex-M with a memory protection unit lets each change of the architecture layer run in
+continuous integration. The hardware boards then show timing and the real peripherals.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-041
+- TYPE: Parent
+  VALUE: SPH-SHIM-002
+
+[REQUIREMENT]
+UID: DEMO-QEMU-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DEMO-QEMU
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The ARMv8-M layer runs on an emulated target
+STATEMENT: >>>
+The repository shall build an image for the QEMU machine mps3-an524, with the ARMv8-M architecture
+layer and the chip layer for that machine, and shall run the demonstration system on it in the check
+recipe.
+<<<
+RATIONALE: >>>
+An emulated Cortex-M33 with a memory protection unit lets each change of the ARMv8-M layer run in
+continuous integration.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-041
+- TYPE: Parent
+  VALUE: SPH-SHIM-002
+
+[REQUIREMENT]
+UID: DEMO-QEMU-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-QEMU
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: A task runs model code in C++
+STATEMENT: >>>
+The repository shall hold a demonstration system on mps2-an386 in which one task runs a control model
+in C++ behind a C interface, with the class shape of Simulink Embedded Coder output, and a second task
+closes the loop with a plant. The check recipe shall run it, and shall show that a wild write and an
+endless loop in the C++ code each fault the task, and that the task restarts and the loop continues.
+<<<
+RATIONALE: >>>
+Generated model code is the most common foreign code in a control task. The demonstration shows that
+the build, the memory protection and the budget serve it with no change to a generic
+crate, and that the conditions SPH-AC-040 to SPH-AC-045 suffice. A model that Embedded Coder generates
+replaces the hand-written model behind the same C interface.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-041
+- TYPE: Parent
+  VALUE: SPH-STK-021
+- TYPE: Parent
+  VALUE: SPH-AC-045
+
+[REQUIREMENT]
+UID: DEMO-QEMU-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-QEMU
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The load of the host does not change an emulated run
+STATEMENT: >>>
+The check recipe shall run each emulated system with a clock that the emulator derives from the
+count of executed instructions, so that the load of the host does not change the output of the run.
+<<<
+RATIONALE: >>>
+With a clock from the host, a busy host makes a task use more of its budget in emulated time. The
+kernel then stops the task at a point that the demonstration does not expect, and the check fails
+for a reason that is not a defect.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-041
+
+[REQUIREMENT]
+UID: DEMO-QEMU-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-QEMU
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The faults task recurses deliberately for stack-fault testing
+STATEMENT: >>>
+For each demonstration system that holds the faults task, the faults task shall recurse through
+`overflow_stack` only to demonstrate stack-fault containment, and no other task of the system shall
+hold a call cycle.
+<<<
+RATIONALE: >>>
+The faults task commits one fault of each kind on the target. To commit a stack fault it recurses,
+so its call graph holds a deliberate cycle. Keeping the cycle isolated to `overflow_stack` lets
+verification recipes distinguish the intentional fault-injection cycle from an accidental cycle in
+any other task.
+<<<
+
+[REQUIREMENT]
+UID: DEMO-QEMU-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-QEMU
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A scenario system drives each kernel path at its largest input
+STATEMENT: >>>
+The repository shall hold a demonstration system for each emulated machine that drives each kernel
+path of SPH-PERF-001. In at least one entry of each path, each of these inputs that the path reads
+shall have the largest value that the kernel permits on that machine:
+
+- the number of tasks;
+- the number of region records of the task that traps and of the task that runs next;
+- the number of interrupt records, with the interrupt of the entry in the last record;
+- the length of the message of a send, of a request that a receive takes, and of a reply;
+- the number of timers that expire at one time, each of which ends a receive;
+- the number of tasks that wait to send to a faulted task or for its reply;
+- the floating-point context of the task that traps and of the task that runs next, active.
+
+For the restart of a task, the system shall restart a task that holds the largest data region and
+the largest shared writable regions of the system, and the report of SPH-PERF-003 shall give the
+size of each region that the restart sets to zero.
+<<<
+RATIONALE: >>>
+The counts of SPH-PERF-003 are only the largest counts of the run. A system that drives each path
+with its largest input makes the largest count of the run the longest path for that machine. A
+read of the kernel code found these inputs. The number of bits of a post, the priority of a task and
+the band of a task do not change the length of a path. The restart sets the regions of the task to
+zero one byte at a time, so its length grows with the region sizes, and only the manifest bounds
+it; a figure for the restart is valid only for the sizes that the report gives. The emulated chip
+layers divide no interrupt line into sources, so the number of pending sources of one line is an
+input that only a board drives.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PERF-003
+
+[REQUIREMENT]
+UID: DEMO-QEMU-007
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DEMO-QEMU
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A task reads a read-only area of the board and cannot write it
+STATEMENT: >>>
+The board declarations of the QEMU machines mps2-an386, mps2-an500 and mps3-an524 shall each state a
+read-only task memory area, and the demonstration system of each machine shall give the area to a
+task. The check recipe shall show on each machine that the task reads the area, and that a write to
+the area faults the task.
+<<<
+RATIONALE: >>>
+The tests of the build tool use boards that only the tests hold. The
+demonstration takes an area from a board declaration of the tree through the build and
+the boot check of the shim core, and shows on an emulated memory protection unit that its region
+gives no write access.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-041
+- TYPE: Parent
+  VALUE: SPH-PORT-111
+
+[[/SECTION]]

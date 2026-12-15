@@ -1,0 +1,78 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# The recorder demonstration on the host port (DEMO-HOST-005).
+#
+# The safety band holds the supervisor and a 100 Hz attitude sensor, which publishes into a ring.
+# The QM band holds the recorder, which writes each sample as a JSON message of an MCAP recording
+# into an exFAT file, and the block driver task, which owns the encrypted volume and serves it to
+# its block clients, each on its own range (SPH-PORT-036). A sample reaches the QM band only
+# through the ring.
+supervisor = "supervisor"
+fault_bit = 31
+family = "host"
+boards = ["posix"]
+
+# On the host port, each task except a task that overruns on purpose has a budget and a period
+# budget of its whole period. The host port charges wall-clock time (SPH-HOST-004), and a shared CI
+# runner can stop a task thread for tens of milliseconds. A host run checks behaviour, not timing.
+
+[[task]]
+name = "supervisor"
+entry = "tasks::Supervisor"
+band = "safety"
+priority = 0
+budget_us = 200000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 8192
+
+[[task]]
+name = "sensor"
+entry = "tasks::Sensor"
+band = "safety"
+priority = 1
+budget_us = 200000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 8192
+
+[[task]]
+name = "storage"
+entry = "storage::Storage"
+band = "qm"
+restart_times = 3
+restart_within_s = 10
+priority = 2
+budget_us = 200000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 65536
+
+[[task]]
+name = "recorder"
+entry = "tasks::Recorder"
+band = "qm"
+restart_times = 3
+restart_within_s = 10
+priority = 3
+budget_us = 200000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 262144
+sends_to = ["storage"]
+
+[[cell]]
+name = "attitude"
+value_type = "types::Attitude"
+words = 7
+slots = 64
+writer = "sensor"
+readers = ["recorder"]
+
+# The recorder holds the whole volume. The host port gives a task no shared memory, so the recorder
+# moves each block in chunks (SPH-PORT-053).
+[[block_client]]
+driver = "storage"
+client = "recorder"
+first_block = 0
+blocks = 65536

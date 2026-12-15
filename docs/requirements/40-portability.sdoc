@@ -1,0 +1,2566 @@
+[DOCUMENT]
+TITLE: Sophron — Portability Contract
+UID: SPH-PORTABILITY
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-PORT
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Layers
+
+[REQUIREMENT]
+UID: SPH-PORT-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Review, Inspection
+TITLE: Function crates
+STATEMENT: >>>
+A function crate shall be `no_std`, shall not use `alloc`, shall not use `async`, and shall not
+depend on a Sophron crate other than the portability crate. It shall take time as a parameter in
+microseconds and shall not read a clock. Its inputs and outputs shall be values.
+<<<
+RATIONALE: >>>
+A function crate with no platform coupling is the same code under every executor. Its evidence then
+moves with it from one platform to another.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-040
+
+[REQUIREMENT]
+UID: SPH-PORT-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Review, Inspection
+TITLE: Device crates
+STATEMENT: >>>
+A device crate shall obey SPH-PORT-001, and may also depend on the blocking bus traits of
+`embedded-hal` 1.0. It shall not wait inside a function. A device operation that needs a wait shall
+return the wait to its caller as a value (SPH-PORT-010).
+<<<
+RATIONALE: >>>
+A blocking delay stalls a whole cooperative executor, and an async delay is not available under
+Sophron. Only a returned wait works on every platform, and it makes the bring-up sequence a state
+machine that the model checker can explore.
+<<<
+COMMENT: >>>
+Open: whether a blocking `DelayNs` is also permitted. The statement holds the proposed answer,
+returned waits only.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-040
+
+[REQUIREMENT]
+UID: SPH-PORT-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Review, Inspection
+TITLE: Task code uses only the task interface
+STATEMENT: >>>
+Task code shall reach the kernel, cells and rings only through the Sophron task interface crate.
+The task interface shall be the same set of functions and types on every platform that Sophron
+supports.
+<<<
+RATIONALE: >>>
+One task interface makes a task portable between the target and the host port, so a scheduling
+experiment on a laptop runs the same task code as the target.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-040
+
+[REQUIREMENT]
+UID: SPH-PORT-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Test, Inspection
+TITLE: The task interface is a parameter
+STATEMENT: >>>
+Task code shall receive the task interface and the handles of its cells, rings and peers as
+parameters of its entry function. Task code shall not get the task interface or a handle from a
+global object.
+<<<
+RATIONALE: >>>
+A task that receives its interface as a parameter can run in a unit test against a substitute
+interface, with no kernel and no threads. This makes each task decision reachable by a host test.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-040
+- TYPE: Parent
+  VALUE: SPH-STK-041
+
+[REQUIREMENT]
+UID: SPH-PORT-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Diagnostic output
+STATEMENT: >>>
+The task interface shall give an operation that writes one line of diagnostic text. A port may
+discard the text. The operation shall not block the caller and shall not change the state of the
+kernel.
+<<<
+RATIONALE: >>>
+Experiments need observable task behaviour. An operation that cannot block and has no kernel effect
+cannot change the timing or the decisions under observation.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-043
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: The portability crate
+
+[REQUIREMENT]
+UID: SPH-PORT-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Returned wait
+STATEMENT: >>>
+The portability crate shall define a step result with these variants: "wait for a duration in
+microseconds", and "done with a value". It shall have no dependency. A device operation that recurs
+while its task serves other events shall return this result in place of a blocking wait. A one-shot
+operation, for example the bring-up sequence of a device, may wait with a blocking delay
+(SPH-PORT-013).
+<<<
+RATIONALE: >>>
+A shared type lets every platform shell drive every device crate in the same way. No dependency
+keeps the crate acceptable to any function crate. A blocking delay in a recurring operation stops
+the task from serving its other events. A bring-up sequence runs once, before the task serves
+events, so a blocking delay keeps its code in the order of the datasheet.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-040
+
+[REQUIREMENT]
+UID: SPH-PORT-013
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Blocking delay for a task
+STATEMENT: >>>
+The start code shall give each task one timer handle, which holds the timer of the task and one
+notification bit. Task code shall not create a timer handle. The timer handle shall give a delay
+that blocks the task for at least a given number of microseconds. While the task waits, the kernel
+shall not charge it processor time, and lower-priority tasks shall run. The delay shall return only
+when the time has elapsed, also when the notification bit was pending before the call. After the
+delay, the timer shall be disarmed.
+<<<
+RATIONALE: >>>
+A device bring-up sequence has waits between register writes. A blocking delay in a preemptive task
+costs no processor time, and keeps the sequence readable. A task has one timer; as a handle, the
+compiler proves that a period and a delay do not use the timer at the same time.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-010
+- TYPE: Parent
+  VALUE: SPH-STK-030
+
+[REQUIREMENT]
+UID: SPH-PORT-014
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The timer handle arms the timer
+STATEMENT: >>>
+The timer handle shall arm the timer of the task to post its notification bit at a given time, and
+shall disarm it. Only the timer handle shall arm or disarm the timer of the task.
+<<<
+RATIONALE: >>>
+A task that runs at a period arms its timer through the same handle that a driver borrows for a
+delay. The arm and disarm calls are on the handle, not on the task interface.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-013
+
+[REQUIREMENT]
+UID: SPH-PORT-055
+STATUS: Draft
+PRIORITY: Should
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Several deadlines on the timer of a task
+STATEMENT: >>>
+The task crate shall give a set of a fixed number of deadlines for the timer handle of a task. A
+task shall be able to set and clear each deadline. When a deadline changes, the set shall arm the
+timer for the earliest deadline that is set, through the timer handle, and disarm the timer when no
+deadline is set. After the timer posts its bit, the set shall give each deadline that the current
+time reached, clear it, and arm the timer for the next.
+<<<
+RATIONALE: >>>
+A task with a period, a protocol timeout and a retry has several deadlines and one timer. The set
+multiplexes them in task code, so the kernel keeps one timer for each task (SPH-KRN-021).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-014
+
+[REQUIREMENT]
+UID: SPH-PORT-056
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Review
+TITLE: A notification bit means at least one event
+STATEMENT: >>>
+A task shall take a pending notification bit as one or more events since its last receive of the
+bit, not as a count. A task that needs the number of events shall read it from the device or from a
+ring.
+<<<
+RATIONALE: >>>
+A post sets a bit and does not count (SPH-KRN-023). The owner of an interrupt reads the state of its
+device after each wake, and the interrupt stays masked until the owner unmasks it (SPH-KRN-031), so
+a count in the kernel would hold nothing that the device does not.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-KRN-023
+
+[REQUIREMENT]
+UID: SPH-PORT-057
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Review, Test
+TITLE: A server bounds the wait of its clients
+STATEMENT: >>>
+A driver task whose device operation can stall shall end the operation after a bounded time and
+reply with an error, or the manifest shall give the task a watch window (SPH-SUP-020).
+<<<
+RATIONALE: >>>
+A send waits until the receiver replies, faults or restarts (SPH-KRN-042), and has no timeout of its
+own. A server that bounds its operation replies in bounded time; a server that misses its watch
+window is faulted, which releases its senders. A safety task never sends to a QM task, so a slow QM
+server cannot hold the safety band.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-KRN-042
+- TYPE: Parent
+  VALUE: SPH-SUP-020
+
+[REQUIREMENT]
+UID: SPH-PORT-015
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The task interface needs no exclusive access
+STATEMENT: >>>
+The operations of the task interface, other than those of the timer handle, shall not need
+exclusive access to the task interface.
+<<<
+RATIONALE: >>>
+These operations hold no task state: each passes its buffers as arguments. Several users in one
+task, for example a chip select and a console writer, then share one task interface.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-010
+
+[REQUIREMENT]
+UID: SPH-PORT-079
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The task interface reads the device ID
+STATEMENT: >>>
+The task interface shall give an operation that returns the device ID with its length in bits, or
+none.
+<<<
+RATIONALE: >>>
+A task then reads the ID in the same way on each target and on the host port.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-034
+- TYPE: Parent
+  VALUE: SPH-PORT-003
+
+[REQUIREMENT]
+UID: SPH-PORT-016
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The embedded-hal delay over the timer handle
+STATEMENT: >>>
+The task library shall give an implementation of the blocking `embedded-hal` `DelayNs` trait that
+borrows the timer handle of the task, and that waits with its delay (SPH-PORT-013). It shall never
+wait less than the requested time.
+<<<
+RATIONALE: >>>
+A sensor driver that takes `DelayNs` then runs unchanged in a task. A sensor of a safety function
+needs its delays, so the adapter has the integrity of the sensor path. The adapter is in a crate of
+its own, so the Safety task interface does not depend on `embedded-hal`.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-013
+- TYPE: Parent
+  VALUE: SPH-PORT-032
+
+[REQUIREMENT]
+UID: SPH-PORT-017
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A task knows whether it restarts
+STATEMENT: >>>
+The entry function of a task shall receive whether this start of the task is the first start after
+boot or a restart by the supervisor.
+<<<
+RATIONALE: >>>
+A task that owns hardware which serves other tasks, for example a GPIO driver task, takes over the
+state of that hardware on a restart, in place of setting it again. The task then needs no inference
+from the state of the hardware.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-004
+
+[REQUIREMENT]
+UID: SPH-PORT-093
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The entry of a Rust task implements one task trait
+STATEMENT: >>>
+The task interface crate shall give one trait for the entry of a task. The trait shall state the
+handle type of the task as an associated type, and one entry function that takes the task
+interface, the start kind, the timer handle and the handles. The entry of each task in Rust shall be
+a type that implements the trait.
+<<<
+RATIONALE: >>>
+The manifest names the entry as text, so without a trait the compiler and the editor see an ordinary
+function. A trait gives the editor the signature to complete, and gives a wrong signature an error at
+the line of the task, not in the start code that the build tool writes. One generic trait serves each
+task, so it needs no code that the manifest generates.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-004
+- TYPE: Parent
+  VALUE: SPH-PORT-003
+
+[REQUIREMENT]
+UID: SPH-PORT-094
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A task in another language obeys the binary entry contract
+STATEMENT: >>>
+A task executable that is not built from Rust shall have its entry point at the base of its code
+region, shall take the start kind in the first argument register, shall not return from its entry
+point, and shall reach the kernel only through the system call instruction of the architecture with
+the call words of the task interface crate.
+<<<
+RATIONALE: >>>
+The trait of SPH-PORT-093 is a help for Rust source. The kernel sees only the
+executable, so the binary contract is the contract that a task of any language must meet. A Rust
+task meets it through the start code of the build tool.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-BLD-010
+- TYPE: Parent
+  VALUE: SPH-PORT-017
+
+[REQUIREMENT]
+UID: SPH-PORT-092
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Review
+TITLE: A task sets the interrupt flags of its device at each start
+STATEMENT: >>>
+At each start, before it unmasks an interrupt that it owns, the owner task shall bring each
+interrupt flag and each interrupt enable of its device to a state that it knows, and shall not take
+a flag that it finds set as an event of the current start.
+<<<
+RATIONALE: >>>
+The kernel and the shim core clear the interrupt state that they and the interrupt controllers hold
+at a restart (SPH-SHIM-055). An interrupt flag in a register of the device is the state of the
+device, which only its owner knows how to read and clear. The chip layer resets a peripheral of a
+restarted task only where the chip and the system task layout permit (SPH-SUP-011), so a flag of the
+earlier run can stay. A flag that stays set asserts the interrupt again as soon as the owner unmasks
+it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-017
+- TYPE: Parent
+  VALUE: SPH-SHIM-055
+
+[REQUIREMENT]
+UID: SPH-PORT-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Plain-type declaration
+STATEMENT: >>>
+The portability crate shall define the declaration that a type is plain, with its number of words
+and its two conversions, so that a function crate can declare its output types plain without a
+dependency on the cell library.
+<<<
+RATIONALE: >>>
+The output of a function crate is the value that the shell publishes into a cell. The declaration
+belongs with the type, and the function crate must not depend on the cell library (SPH-PORT-001).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-040
+- TYPE: Parent
+  VALUE: SPH-STK-032
+
+[REQUIREMENT]
+UID: SPH-PORT-012
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Composite plain types
+STATEMENT: >>>
+The portability crate shall declare an array of one-word plain values plain, with element `k` in
+word `k`. It shall let a function crate declare a structure plain when each field is plain, with
+the words of the fields in the order of the fields and no word between them. Each conversion of a
+composite plain type shall be total, and shall not panic.
+<<<
+RATIONALE: >>>
+An estimator state, a geofence verdict or a protocol frame is a structure or an array. A function
+crate must declare it plain without a hand-written conversion for each field, and the layout must be
+fixed so that a host tool can read a cell.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-011
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Board families and boards
+
+[REQUIREMENT]
+UID: SPH-PORT-020
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Board family declaration
+STATEMENT: >>>
+A board family declaration shall state the instruction set, the floating-point ABI, the memory area
+for task code, the memory area for task data, the rules of the memory protection unit, and the
+number of regions that a task may use.
+<<<
+RATIONALE: >>>
+A board family is the unit of binary compatibility: a task executable built for a family runs on
+each board of the family (SPH-STK-046). A family with fewer resources serves more boards; a family
+with more resources serves fewer boards with more capacity. The floating-point ABI decides whether
+a task executable uses the floating-point registers, so it is a fact of the family and not of one
+board.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-046
+- TYPE: Parent
+  VALUE: SPH-STK-001
+
+[REQUIREMENT]
+UID: SPH-PORT-021
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Board declaration
+STATEMENT: >>>
+A board declaration shall state its family, its architecture layer, its chip layer, each memory
+area with its base and size, the memory areas of its kernel executable, the number of regions of its
+memory protection unit, and the base address and the size of each peripheral, with its interrupt
+when it has one. It shall state each controlled pin of the board (SPH-PORT-054).
+<<<
+RATIONALE: >>>
+The board declaration is the only place that holds a fact about the hardware of one board. A
+system manifest names a board, and does not repeat what the board declaration states.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-046
+- TYPE: Parent
+  VALUE: SPH-STK-001
+
+[REQUIREMENT]
+UID: SPH-PORT-022
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test, Inspection
+TITLE: Format and location of the declarations
+STATEMENT: >>>
+Each family declaration and each board declaration shall be one TOML file. The declaration of
+family `F` shall be the file `boards/F/F.toml`, and the declaration of board `B` of family `F` shall
+be the file `boards/F/B.toml`. A board that is a member of several families shall have one
+declaration in the directory of each family. The build tool shall refuse a
+declaration with an unknown key, and a board declaration whose family is not the family of its
+directory. A declaration shall state each value itself: it shall not include, inherit from or
+override another declaration, and it shall hold no condition.
+<<<
+RATIONALE: >>>
+A fixed location lets a reviewer find each board of a family without a tool. A flat declaration is
+read and reviewed alone; a layered description of the hardware gives a value that no single file
+shows. Refused unknown keys
+catch a misspelt field, which would otherwise take a default value.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-020
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+
+[REQUIREMENT]
+UID: SPH-PORT-023
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The region plan follows the family
+STATEMENT: >>>
+A system manifest shall name one board family and one or more boards of that family. The build
+tool shall place each task region inside the task memory areas of the family, under the rules of the
+memory protection unit of the family, and shall refuse a plan where a task needs more regions than
+the family permits. The plan shall not depend on which boards the manifest names.
+<<<
+RATIONALE: >>>
+The task executables are then the same for each board of the family, and the build tool checks one
+set of areas and one set of rules.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-046
+- TYPE: Parent
+  VALUE: SPH-BLD-005
+
+[REQUIREMENT]
+UID: SPH-PORT-024
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: One kernel executable for each board
+STATEMENT: >>>
+The build tool shall build the task executables of a system one time, and one kernel executable for
+each board that the manifest names. A kernel executable shall hold the architecture layer and the
+chip layer of its board, and the image table of the system.
+<<<
+RATIONALE: >>>
+The kernel holds everything that depends on the board (SPH-BLD-014). The task executables are the
+same files on each board.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-046
+- TYPE: Parent
+  VALUE: SPH-BLD-014
+
+[REQUIREMENT]
+UID: SPH-PORT-025
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The architecture layer of a board agrees with its family
+STATEMENT: >>>
+The build tool shall refuse a board whose architecture layer does not agree with the instruction
+set and the floating-point ABI of its family. The architecture layers are these:
+
+| Architecture layer | Instruction set | Floating-point ABI |
+| --- | --- | --- |
+| `armv7m` | `thumbv7m` or `thumbv7em` | `soft` |
+| `armv7m-hf` | `thumbv7em` | `hard` |
+| `armv8m` | `thumbv8m` | `soft` |
+| `armv8m-hf` | `thumbv8m` | `hard` |
+| `host` | `host` | `native` |
+<<<
+RATIONALE: >>>
+The architecture layer saves the register state of a task. A soft-float layer under a hard-float
+task executable does not save the floating-point registers of the task, so they become a channel
+between tasks.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-046
+- TYPE: Parent
+  VALUE: SPH-PORT-020
+- TYPE: Parent
+  VALUE: SPH-ARCH-ARM-001
+
+[REQUIREMENT]
+UID: SPH-PORT-026
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A peripheral needs the support of the chip layer
+STATEMENT: >>>
+The kernel build of a board shall fail, with a message that names the peripheral, when the manifest
+gives a task a peripheral that the chip layer of the board does not support.
+<<<
+RATIONALE: >>>
+A peripheral needs its clock and its pins before its task can use it. A board declaration can list a
+peripheral that no chip layer prepares. The build then stops, and the task does not find a
+peripheral that does not respond.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+- TYPE: Parent
+  VALUE: SPH-PORT-024
+
+[REQUIREMENT]
+UID: SPH-PORT-027
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The chip layer prepares the peripherals of the tasks
+STATEMENT: >>>
+Before the first task starts, the chip layer shall enable the clock and the pins of each peripheral
+that the manifest gives to a task. It shall enable no other peripheral for the tasks.
+<<<
+RATIONALE: >>>
+A peripheral that no task owns stays without a clock, so it generates no signal. The peripherals
+that the kernel itself uses, such as its timer, are not peripherals of the tasks.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-026
+
+[REQUIREMENT]
+UID: SPH-PORT-029
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Interrupt lines of a shared controller
+STATEMENT: >>>
+A board declaration shall state each line of a shared interrupt controller that a task can own:
+the name of the line, the controller, the pin and the edge, and the interrupt of the line.
+<<<
+RATIONALE: >>>
+A controller such as an external interrupt controller serves many lines from one register block,
+which the memory protection unit cannot divide between tasks. The task then owns the line, not the
+controller.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+
+[REQUIREMENT]
+UID: SPH-PORT-043
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The bus masters that reach the task data area
+STATEMENT: >>>
+A family declaration shall state the bus masters other than the processor that reach its task data
+area.
+<<<
+RATIONALE: >>>
+The bus matrix of a chip decides where a DMA buffer can be. On the STM32H7, for example, no DMA
+engine reaches DTCM, and the BDMA reaches only SRAM4 and the backup SRAM. The region plan places each
+DMA buffer in the task data area, and the plan does not depend on the board (SPH-PORT-023), so the
+family states the masters, and each board of the family has them.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+
+[REQUIREMENT]
+UID: SPH-PORT-028
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Devices on a bus
+STATEMENT: >>>
+A board declaration shall state each device that a task reaches through a bus. The entry shall
+hold the name of the device and the name of its bus peripheral. For an SPI bus it shall also hold the
+chip select, as a GPIO port peripheral and a pin, the clock mode and the highest clock. For an I2C
+bus it shall also hold the 7-bit address.
+<<<
+RATIONALE: >>>
+The wiring of a device is a fact of the board, like the address of a peripheral. The kernel
+executable reads no device entry, so the wiring stays outside
+the Safety crates. The entry holds no reference to another entry except a peripheral name, so the
+declaration stays flat (SPH-PORT-022).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+- TYPE: Parent
+  VALUE: SPH-PORT-022
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Peripheral drivers
+
+[REQUIREMENT]
+UID: SPH-PORT-030
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A peripheral driver serves one family of chips
+STATEMENT: >>>
+A peripheral driver crate shall implement the traits of `embedded-hal` 1.0 or `embedded-io` for one
+peripheral design, and shall take the base address of each instance as a parameter. It shall not
+hold the address of a board.
+<<<
+RATIONALE: >>>
+One peripheral design is on many chips and boards at different addresses: for example, the CMSDK
+UART is on each emulated MPS2 and MPS3 board. One driver then serves each of them, and its evidence
+is collected one time.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-040
+- TYPE: Parent
+  VALUE: SPH-PORT-002
+
+[REQUIREMENT]
+UID: SPH-PORT-031
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A driver task serves a peripheral to other tasks
+STATEMENT: >>>
+A driver task shall own a peripheral region, and shall serve the operations of the peripheral to
+other tasks as requests (SPH-KRN-040). A task that uses a peripheral through a driver task shall
+hold no address of the peripheral.
+<<<
+RATIONALE: >>>
+The client task then holds no address of the board, so its executable runs on each board where a
+driver task serves the same operations (SPH-STK-046). The memory protection unit gives the
+peripheral to one task only (SPH-STK-014).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-046
+- TYPE: Parent
+  VALUE: SPH-STK-014
+
+[REQUIREMENT]
+UID: SPH-PORT-032
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A client of a driver task uses the driver traits
+STATEMENT: >>>
+The task library shall give a client of a driver task an implementation of the same `embedded-hal`,
+`embedded-io` or `embedded-nal` trait, or of the blocking block device interface (SPH-LIB-BLK-001),
+that the driver implements, through requests to the driver task.
+<<<
+RATIONALE: >>>
+Task code is then written against the trait only. The same code uses a peripheral directly, in a
+task that owns it, or through a driver task.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-040
+- TYPE: Parent
+  VALUE: SPH-PORT-003
+
+[REQUIREMENT]
+UID: SPH-PORT-033
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A network driver task serves the embedded-nal socket traits
+STATEMENT: >>>
+A network driver task shall own a network stack that implements the `embedded-nal` TCP client
+trait, and shall serve the operations of that trait to other tasks as requests (SPH-PORT-031).
+<<<
+RATIONALE: >>>
+The `embedded-nal` traits are `no_std`, use no allocator and no `async`, and give a non-blocking
+result in place of a wait. A client task is then written against the trait only, and its
+executable runs over each stack that implements it: a stack on a POSIX host, smoltcp on a target,
+or a stack developed to a safety integrity level. The UDP client trait and the DNS trait follow the
+same pattern when a client needs them.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-046
+- TYPE: Parent
+  VALUE: SPH-PORT-031
+
+[REQUIREMENT]
+UID: SPH-PORT-034
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A socket belongs to one client instance
+STATEMENT: >>>
+The network driver task shall bind each socket to the task identity, index and restart generation,
+of the client that opened it. It shall refuse an operation on a socket from a different identity.
+When a request arrives from a later generation of a client, the driver shall first close each socket
+of the earlier generations of that client.
+<<<
+RATIONALE: >>>
+A client cannot then use or close the connection of a different client. A client that restarts gets
+its socket capacity back, and a restart cannot leak the sockets of the driver (SPH-KRN-041).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-014
+- TYPE: Parent
+  VALUE: SPH-PORT-033
+
+[REQUIREMENT]
+UID: SPH-PORT-035
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A network driver task does not wait for the network
+STATEMENT: >>>
+The network driver task shall reply to each socket operation without a wait for the network. When
+an operation cannot complete, the driver shall reply that it would block. When that socket can make
+progress, the driver shall post to the client the notification bit that the client named when it
+opened the socket.
+<<<
+RATIONALE: >>>
+One slow connection then cannot stop the driver from serving its other clients. The client waits for
+its notification bit with a receive, as it waits for an interrupt, and holds no timer for the
+network.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-013
+- TYPE: Parent
+  VALUE: SPH-PORT-033
+
+[REQUIREMENT]
+UID: SPH-PORT-036
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A block driver task serves the block device interface
+STATEMENT: >>>
+A block driver task shall own a block device, and shall serve its read, write and size operations
+as requests (SPH-PORT-031) to the client tasks that the manifest names for it (SPH-BLD-029). A
+client shall address the blocks of its range from zero, and the size that it gets shall be the size
+of its range. The block driver task shall refuse a request from each other task, and a request for a
+block outside the range of the client.
+<<<
+RATIONALE: >>>
+A file system in the client then runs unchanged over a device that it does not own: a file on a POSIX
+host, a memory card, or an encrypting wrapper around either. The block interface has no ownership of
+a part of the device, so the manifest gives each client a range of blocks; two clients with
+separate ranges cannot corrupt the file system of each other.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-046
+- TYPE: Parent
+  VALUE: SPH-PORT-031
+
+[REQUIREMENT]
+UID: SPH-PORT-039
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A driver wait is bounded
+STATEMENT: >>>
+Each wait of a peripheral driver for a status of its peripheral shall end after a bounded number of
+status reads. The operation shall then return an error.
+<<<
+RATIONALE: >>>
+A device that does not respond, for example a target that holds SDA low, then gives an error to the
+task. Without the bound, the task waits until the end of its budget, and the kernel records a budget
+fault in place of the bus fault.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-030
+
+[REQUIREMENT]
+UID: SPH-PORT-104
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Output pins of a board
+STATEMENT: >>>
+A board declaration shall be able to state an output pin that a GPIO driver task drives. The entry
+shall hold the name of the pin, its GPIO port peripheral, the pin number, the initial level and the
+output type: push-pull or open-drain.
+<<<
+RATIONALE: >>>
+A board has outputs that are not a chip select: the supply enable of a sensor or a status LED. Their
+wiring, the level that the board needs at start and the output type are facts of the board, like the
+chip select of a device (SPH-PORT-028). The manifest gives a pin to a client task (SPH-BLD-058).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+- TYPE: Parent
+  VALUE: SPH-PORT-040
+
+[REQUIREMENT]
+UID: SPH-PORT-109
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Analog pins of a peripheral
+STATEMENT: >>>
+A board declaration shall be able to state a pin of a peripheral as an analog pin, with the
+peripheral, the GPIO port and the pin number, and with no alternate function and no output type. The
+chip layer shall set an analog pin to the analog mode of its port, and shall refuse at build time an
+analog pin of a peripheral that has no analog input on that pin.
+<<<
+RATIONALE: >>>
+An input of an ADC needs the analog mode of its pin (RM0394, section 8.3.2). An alternate function
+number does not state it, and a convention that gives one number that meaning is a fact that only
+the code of one chip layer holds. The pin has one function (SPH-BLD-016).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-070
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+
+[REQUIREMENT]
+UID: SPH-PORT-110
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Plain pins of the owner of a port
+STATEMENT: >>>
+A board declaration shall be able to state a plain pin of a GPIO port that the owner of the port
+uses: its name, its port, its pin number, its direction, its pull, and for an output its initial
+level and its output type. The chip layer shall set each plain pin to that state before the first
+task runs, and the owner of the port shall get the pin in its start code.
+<<<
+RATIONALE: >>>
+A board has signals that a task reads or drives itself on its own port, for example the data-ready
+output of a sensor or a supply enable. A pin that the board does not declare keeps the reset state
+of the chip, which on the STM32L4 is the analog mode (RM0394, section 8.5.1), and a restart of the
+owner puts it back to that state (SPH-SUP-011). A plain pin is a pin that the owner holds
+(SPH-BLD-026), so a restart puts it back to its declared state: an input keeps its pull, and an
+output goes to its initial level. A pin in a comment of the board file escapes each check of the
+build.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+- TYPE: Parent
+  VALUE: SPH-PORT-040
+
+[REQUIREMENT]
+UID: SPH-PORT-111
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Task memory areas of a board
+STATEMENT: >>>
+A board declaration shall be able to state a task memory area: a name, a base, a size, and its
+kind. The kind shall be one of these, or both:
+
+- an area of a safety task, which only a safety task can own (as SPH-PORT-105 states for an area
+  of the chip layer);
+- a read-only area, which its owner reads and does not write (as SPH-PORT-107 states for an area of
+  the chip layer).
+
+A manifest shall give a task memory area of the board to one task of core 0, as it gives a
+peripheral. The area shall lie inside a memory area of the board, and shall share no byte with the
+kernel code area, the kernel data area or a task area of the family. The owner shall get one device
+region over the area, with no clock, no reset and no pin. The build tool (SPH-BLD-062) shall check
+the place and the kinds of the area.
+<<<
+RATIONALE: >>>
+A product puts its own data in the memory of the chip, for example parameter pages in flash that a
+safety task programs, or a record that the flash tool writes and a task reads. The layout is a fact
+of the board and the product, not of the chip, so the chip layer does not state it. Values that the
+chip manufacturer programs stay a read-only area of the chip layer (SPH-PORT-107), because each board
+of the chip holds them at the same address. The kinds are
+the kinds of the chip layer, so the build tool and the shim core apply one set of rules to both
+sources. An area outside the kernel areas and the task areas of the family holds no kernel state
+and no data of another task. The build tool checks the place and kinds of each area against the
+board declaration, and the shim core applies those kinds at boot. Only core 0 owns hardware
+(SPH-MC-003).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+- TYPE: Parent
+  VALUE: SPH-PORT-105
+- TYPE: Parent
+  VALUE: SPH-PORT-107
+
+[REQUIREMENT]
+UID: SPH-PORT-040
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: GPIO driver task
+STATEMENT: >>>
+A GPIO driver task shall own a GPIO port. On its first start, it shall make each output pin of its
+ports an output with the initial level and the output type that the system gives. It shall drive an
+output pin that the system grants to a client task when that client requests it. It shall refuse a
+request for a pin that the system does not grant to the sender, so a pin with no client keeps its
+initial level. On a restart, it shall keep the level of each pin that it drives, and shall not set it
+to its initial level.
+<<<
+RATIONALE: >>>
+The pins of one port can belong to several functions: one port can hold the console pins and a chip
+select of a sensor bus. The client then holds no access to the port, and cannot change the pins of
+another function. A pin with no client holds a fixed level, for example the supply enable of a
+sensor, which no task can change. An open-drain output lets a board pull the line to a supply other
+than that of the chip. A chip select of a sensor bus can carry a safety function, so the driver task has
+the integrity of that path. A safety task sends only to a safety task, so the driver task of such a
+chip select is a safety task.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-031
+
+[REQUIREMENT]
+UID: SPH-PORT-041
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Exclusive access in a task
+STATEMENT: >>>
+The start code shall give a task one handle for each peripheral that it owns, for each device on
+its buses, for each pin that the system grants to it, and its timer handle (SPH-PORT-013). Task code shall not copy a handle or
+create one. An operation shall need exclusive access to its handle. Users in one task shall share a
+handle through borrows.
+<<<
+RATIONALE: >>>
+The compiler then proves that two users in one task never use a peripheral, a bus or a pin at the
+same time, with no lock at run time. Between tasks, a resource has one owner, and the other tasks
+reach it through requests (SPH-PORT-031).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-031
+- TYPE: Parent
+  VALUE: SPH-CELL-004
+
+[REQUIREMENT]
+UID: SPH-PORT-042
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: No unsafe code for peripheral access in a task
+STATEMENT: >>>
+A task shall reach the registers of a peripheral that it owns only through the handle that its
+start code gives it. Task code shall hold no `unsafe` code for that access.
+<<<
+RATIONALE: >>>
+The one `unsafe` site is in the start code that the build tool generates, for a region that the
+task owns.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-041
+
+[REQUIREMENT]
+UID: SPH-PORT-044
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A DMA task serves the streams of a DMA engine
+STATEMENT: >>>
+A DMA task shall own a DMA engine and its request multiplexer. A client shall request a transfer
+with a stream, the name of one of its own DMA buffers, an offset and a length, and with no address.
+The DMA task shall start the transfer only when the span lies in that buffer of that client
+(SPH-BLD-019), and shall refuse each other request. For a transfer between two memory buffers, both
+shall be buffers of the client.
+<<<
+RATIONALE: >>>
+The registers of the streams of one engine are not aligned to the smallest region of the memory
+protection unit, and the flags of several streams share one register, so one task owns the engine.
+A client then reaches only its own buffers, with no privileged code.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-031
+- TYPE: Parent
+  VALUE: SPH-STK-011
+
+[REQUIREMENT]
+UID: SPH-PORT-045
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A bus master in a peripheral has one owner
+STATEMENT: >>>
+A peripheral that holds its own bus master, for example a network controller or a card controller,
+shall belong whole to one driver task. A task shall not reach such a peripheral through a DMA task.
+A driver task may also own a DMA engine whole, for the transfers of its own peripherals. A DMA
+engine that a driver task owns whole shall serve no other task.
+<<<
+RATIONALE: >>>
+The registers or the descriptors of the peripheral set the addresses of its transfers, so the owner
+of the peripheral programs its bus master. On a target without a bus-level access controller, the
+target layer claims no DMA isolation for it (SPH-AC-020). A receive stream with no FIFO, for
+example a serial link at 460 800 Bd on the STM32L431, needs a circular transfer that starts once and
+does not stop. A request to a DMA task for each transfer does not fit it (SPH-PORT-044). An engine
+with one owner is a bus master of that owner, with the same condition.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-AC-020
+- TYPE: Parent
+  VALUE: SPH-PORT-031
+
+[REQUIREMENT]
+UID: SPH-PORT-051
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A block driver task does not wait for its device
+STATEMENT: >>>
+A block driver task shall serve a split-phase device (SPH-LIB-BLK-003). It shall start the operation
+of a request and reply when the operation ends, and shall not wait for the device in a loop. It
+shall learn the end of an operation from the interrupt of the device when the manifest gives the
+interrupt to it, and otherwise by a progress question at each expiry of its timer.
+<<<
+RATIONALE: >>>
+The task then sleeps while the device works, so its budget measures its processor time, not the
+time of the device. An application that does not want an interrupt from the device takes the
+latency of the period of the timer instead.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-036
+- TYPE: Parent
+  VALUE: SPH-LIB-BLK-003
+
+[REQUIREMENT]
+UID: SPH-PORT-054
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The board declares its controlled pins
+STATEMENT: >>>
+A board declaration shall state each controlled pin: a pin whose level can cause an effect outside
+the processor. For each controlled pin it shall state the port, the pin number and the inactive
+state: the level, and the pull that holds the level.
+
+The board declaration shall also state each peripheral that the safe-state operation stops, from a
+list of peripherals that the chip layer can stop.
+<<<
+RATIONALE: >>>
+Which pins drive an actuator, and which level is inactive, are facts of the wiring of the board. The
+RTOS knows no actuator: it puts the pins and the peripherals that the board names in the states that
+the board names. A chip layer then serves each board of its chip with no change.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+- TYPE: Parent
+  VALUE: SPH-STK-022
+
+[REQUIREMENT]
+UID: SPH-PORT-052
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A block driver task serves the waiting client of the highest priority first
+STATEMENT: >>>
+A block driver task shall hold at most one request of each client. When its device ends an
+operation, it shall start the operation of the waiting client of the highest priority. It shall not
+start an operation for a client while the operation of another client runs.
+<<<
+RATIONALE: >>>
+The device does one operation at a time, and a client waits in its send until the reply comes. The
+order of the priorities is the order of the scheduler, so a client of a high priority waits for at
+most the operation that runs and does not wait for the queue of a client of a lower priority.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-036
+
+[REQUIREMENT]
+UID: SPH-PORT-053
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Shared block buffers between a client and its block driver task
+STATEMENT: >>>
+A client that shares block buffers with its block driver task (SPH-BLD-030) shall send a request
+that names a buffer, a block address and a count of blocks, and no block data. The block driver
+task shall move the blocks between the device and the buffer, and shall reply when the operation
+ends. A client with no shared buffer shall move each block in chunks in the request payload.
+<<<
+RATIONALE: >>>
+A request payload holds less than one block, so a file system that moves its blocks through the
+payload sends several requests for each block. With a shared buffer, one request moves several
+blocks, and a device with its own bus master moves them without a copy. The chunked path stays for
+a client that the manifest gives no buffer.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-036
+- TYPE: Parent
+  VALUE: SPH-LIB-BLK-003
+
+[REQUIREMENT]
+UID: SPH-PORT-088
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A driver gives its non-destructive self-test
+STATEMENT: >>>
+A driver of a peripheral with a test mode that does not change the bus or the outputs shall give a
+self-test function that uses it and returns pass or an error. It shall give each test that changes
+the bus or the outputs as a separate function.
+<<<
+RATIONALE: >>>
+The owning task runs the self-test at its start. A destructive test needs the sender list of
+SPH-SUP-035, so the two must not share one function.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-055
+
+[REQUIREMENT]
+UID: SPH-PORT-089
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Test, Inspection
+TITLE: A driver gives its health from the hardware
+STATEMENT: >>>
+A driver of a peripheral with error state shall give a health value that holds only facts that it
+reads from the registers of the peripheral, or counts of its own timeouts, and no counter of a
+protocol above the peripheral.
+<<<
+RATIONALE: >>>
+A protocol counter, such as the count of frames that a software filter drops, rises on a healthy bus
+with more than one node, so a check on it fails at each cycle. The hardware error counters, the
+bus-off state and the transmit timeouts state the health of the bus.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-055
+
+[REQUIREMENT]
+UID: SPH-PORT-090
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Inspection
+TITLE: A driver holds no health policy
+STATEMENT: >>>
+A driver shall apply no threshold, no debounce and no fault to its health value or to the result of
+its self-test.
+<<<
+RATIONALE: >>>
+The thresholds depend on the system. The owning task applies them and reports a health word.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-089
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Chip layer contract
+
+[REQUIREMENT]
+UID: SPH-PORT-058
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test, Inspection
+TITLE: A chip layer states the chip variants that it serves
+STATEMENT: >>>
+A chip layer shall state each chip variant that it serves, and shall run with the same image on each
+of them. It shall not use a peripheral that only some of the variants have.
+<<<
+RATIONALE: >>>
+A board can carry more than one variant of a chip. A chip layer that uses a peripheral of one
+variant would fault on a board with another variant.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-046
+- TYPE: Parent
+  VALUE: SPH-PORT-024
+
+[REQUIREMENT]
+UID: SPH-PORT-059
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Controlled pins are inactive from reset
+STATEMENT: >>>
+Before any other initialisation, the reset handler shall put each controlled pin of the board in its
+inactive state: the level and the pull that the board declares (SPH-PORT-054, SPH-BLD-031).
+<<<
+RATIONALE: >>>
+A pin is an input after a reset, and a floating input of an actuator can command a movement. Code
+that ran before the reset handler, such as a ROM bootloader, can also leave a pin in another state.
+The reset handler is the first code that Sophron runs, so it closes that window as early as
+possible. The task or the peripheral that owns a pin takes it over when it starts. A chip layer of a
+target with no controlled pin satisfies the rule with no step.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-054
+- TYPE: Parent
+  VALUE: SPH-STK-022
+
+[REQUIREMENT]
+UID: SPH-PORT-060
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The target does not depend on the state that earlier code left
+STATEMENT: >>>
+Before the first trap, the chip layer shall set each clock, each interrupt and each timer that the
+kernel uses, and shall disable and clear each device interrupt. It shall set each clock for each
+processor state in which the kernel or a task uses it, also the sleep state of the idle context. It
+shall not depend on a setting that code which ran before the reset handler left.
+<<<
+RATIONALE: >>>
+A ROM bootloader or another earlier program can start the image with its own clocks, interrupts and
+timers enabled. The time base, the budgets and the interrupt masks of the kernel then depend on code
+that Sophron does not control. Some chips have a second clock enable for each peripheral that
+applies while the processor sleeps, for example the RCC_xxxLPENR registers of the STM32H7 and the
+RCC_xxxSMENR registers of the STM32L4 and the STM32U5. The ArduPilot bootloader clears them before
+it starts the image. The time base then stops in the first wait for an interrupt of the idle
+context, and no alarm wakes the processor.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-013
+- TYPE: Parent
+  VALUE: SPH-SHIM-040
+
+[REQUIREMENT]
+UID: SPH-PORT-061
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The hardware safe state
+STATEMENT: >>>
+In a release build, the safe-state operation of a chip layer for hardware shall put each controlled
+pin of the board in its inactive state, stop each peripheral that the board names for the safe state
+(SPH-PORT-054, SPH-BLD-031), and then stop the processor in a loop with interrupts disabled. The chip
+layer shall state the peripherals that it can stop.
+<<<
+RATIONALE: >>>
+The outputs reach the inactive level that the board names, and no further code can change them. A
+stopped timer generates no pulse, and a stopped bus controller sends no command, so a node on the bus
+applies its own command timeout. Recovery is a reset of the processor, which is outside Sophron
+(SPH-STK-022).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-025
+- TYPE: Parent
+  VALUE: SPH-PORT-054
+
+[REQUIREMENT]
+UID: SPH-PORT-062
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test, Inspection
+TITLE: A chip layer states its DMA isolation claim
+STATEMENT: >>>
+A chip layer shall state, for each bus initiator other than the processor, whether it claims DMA
+isolation for that initiator. When it claims isolation, it shall configure the bus-level access
+control so that the initiator reaches only the buffers that the manifest gives to the task that owns
+it.
+<<<
+RATIONALE: >>>
+The memory protection unit stops only the processor. Whether a bus initiator can be confined depends
+on the chip: some chips have a bus-level access controller, and others have none. The integrator
+decides with the claim (SPH-AC-020), and a test on the target shows it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-AC-020
+- TYPE: Parent
+  VALUE: SPH-STK-011
+
+[REQUIREMENT]
+UID: SPH-PORT-063
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: One chip operation prepares the peripherals of the tasks
+STATEMENT: >>>
+The chip layer shall prepare the peripherals of the tasks in one operation of the chip interface,
+which the shim core calls when it boots, before the first task runs, with the region records of the
+image table: their resets, their clocks, their pins and their bus permission. The kernel executable of a board shall not call
+a chip operation of its own for this.
+<<<
+RATIONALE: >>>
+Each kernel executable called a chip function of its own name for this step, so the step had no
+contract and no test against the shim core. One operation of the interface makes the step the same
+on each chip.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-027
+- TYPE: Parent
+  VALUE: SPH-PORT-024
+
+[REQUIREMENT]
+UID: SPH-PORT-064
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Bus permission follows the regions of the tasks
+STATEMENT: >>>
+On a chip with a bus-level access control for unprivileged code, the chip layer shall permit
+unprivileged access to each peripheral that a device region of the image table names, and to no
+other peripheral, before the first task runs.
+<<<
+RATIONALE: >>>
+The memory protection unit decides which task reaches a peripheral. A bus-level control that
+refuses unprivileged access to each other peripheral adds a second barrier, and does not widen any
+grant (CC FDP_ACF.1).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-063
+- TYPE: Parent
+  VALUE: SPH-STK-010
+
+[REQUIREMENT]
+UID: SPH-PORT-065
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: A chip layer holds no processor register
+STATEMENT: >>>
+A chip layer shall not access a register of the processor, and shall not execute an instruction
+that only one processor architecture has, except in its memory preparation (SPH-PORT-095). The
+memory preparation may execute instructions of one architecture, and may write the registers of the
+processor that enable its tightly coupled memory. The chip layer shall reach the processor in each
+other way only through the processor operations of the architecture layer (SPH-SHIM-047).
+<<<
+RATIONALE: >>>
+The architecture layer owns the processor (SPH-SHIM-045). A chip can carry cores of more than one
+architecture: the RP2350 has Cortex-M33 cores and Hazard3 RISC-V cores. A chip layer that holds no
+processor register serves each of them with no change, and the layer rule that a chip layer does not
+depend on an architecture layer stays true. The size and the reset state of a tightly coupled memory
+are properties of the chip, and the stack of the reset handler can be in that memory. Only the memory
+preparation runs before the first stack use, so it is the only place that can enable it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-024
+
+[REQUIREMENT]
+UID: SPH-PORT-095
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The chip layer prepares its memory before the first stack use
+STATEMENT: >>>
+Each chip layer shall give a memory preparation for each architecture of its cores, and the
+architecture layer shall run it as the first code after a reset, before the first use of a stack.
+The memory preparation shall use no stack, shall read no RAM, and shall change no register that its
+architecture saves for the caller. It shall return when the memory that the kernel uses is ready
+for each access width. A chip layer whose memory needs no preparation shall give a preparation that
+only returns.
+<<<
+RATIONALE: >>>
+Some chips hold memory that no reset makes ready, for example memory with an error-correcting code
+that a narrow write before a full-word write faults. That is a property of the chip, not of the
+processor architecture, so the chip layer states it. The stack of the reset handler is in that
+memory, so only code that uses no stack can prepare it, and that code must be assembly of the core
+that runs it. This is the one place where a chip layer holds an instruction of one architecture.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-060
+- TYPE: Parent
+  VALUE: SPH-PORT-065
+
+[REQUIREMENT]
+UID: SPH-PORT-096
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The address of each register access is known when the chip layer builds
+STATEMENT: >>>
+Each access of a peripheral register by a chip layer shall use an address that is a constant of the
+build: a constant of the chip layer, or a constant that the build tool generates from the board
+declaration. The compiler shall refuse a register address that is not aligned to its access width,
+or that is outside the peripheral areas that the chip layer states. A register that the chip layer
+selects at run time, for example a register of the GPIO port of a pin, shall come from a constant
+table of registers, or from a constant array of registers at one stride whose first and last
+register the compiler checks. An index outside the table or the array shall give no access.
+<<<
+RATIONALE: >>>
+A register address that code computes at run time can be wrong in a way that no review sees, and an
+access of a wrong address can change any peripheral or memory of the chip. When each address is a
+constant that the compiler checks, a wrong address stops the build, and the argument for each access
+is the check of one constant, not the review of each caller.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-065
+
+[REQUIREMENT]
+UID: SPH-PORT-097
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A register access cannot call the panic handler
+STATEMENT: >>>
+In each build profile, the access of a peripheral register by a chip layer shall contain no check
+that can call the panic handler.
+<<<
+RATIONALE: >>>
+The safe-state operation and the reset handler access registers. A debug build adds a check of the
+pointer to each volatile access, and a failed check calls the panic handler, which enters the safe
+state again. That call cycle has no static stack bound, so the kernel stack can overflow into
+the kernel data. SPH-PORT-096 makes each address valid when the chip layer builds, so a run-time
+check finds nothing that the compiler did not find. The compiler adds the check to the crate that
+compiles the access, so the access is a function of the crate of SPH-PORT-098 that no other crate
+inlines.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-061
+- TYPE: Parent
+  VALUE: SPH-PORT-096
+
+[REQUIREMENT]
+UID: SPH-PORT-098
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: One crate holds the unsafe code of register access
+STATEMENT: >>>
+A chip layer shall hold no unsafe code for the access of a peripheral register, except one
+declaration of the address areas that hold its registers. One crate that each chip layer uses shall
+hold the unsafe code of the access, with one unsafe block for each access width and direction that
+a chip layer needs.
+<<<
+RATIONALE: >>>
+The argument that a register access is sound is the same for each chip: the address is aligned, it
+is mapped, and it is outside each Rust allocation, so no Rust reference points at it. One crate holds
+that argument, and a reviewer reads it one time. The one fact that differs between chips is where
+the registers are, so each chip layer states its areas once, as unsafe code that a reviewer checks
+against the memory map of the chip. The budget of unsafe code of a chip layer then does not grow
+with the number of its registers.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-065
+- TYPE: Parent
+  VALUE: SPH-PORT-096
+
+[REQUIREMENT]
+UID: SPH-PORT-077
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: A chip layer gives the unique ID of the device
+STATEMENT: >>>
+The chip layer of a chip that holds a unique ID, which the chip manufacturer programs and the
+processor can read, shall give that ID as the device ID, with its length in bits.
+<<<
+RATIONALE: >>>
+Only the chip layer knows where the chip holds its ID, so the kernel core and the tasks stay the same
+on each chip.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-KRN-085
+
+[REQUIREMENT]
+UID: SPH-PORT-078
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: A chip layer with no unique ID gives none
+STATEMENT: >>>
+The chip layer of a chip that holds no unique ID that the processor can read shall give none as the
+device ID, in place of a value that it makes.
+<<<
+RATIONALE: >>>
+A value that the chip layer makes, for example a constant or the value of a part identification
+register, is the same on two devices. Two network tasks with the same MAC address would then
+collide, and the fault would not show on one bench board.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-KRN-085
+
+[REQUIREMENT]
+UID: SPH-PORT-080
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: An erased unique ID gives none
+STATEMENT: >>>
+A chip layer shall give none as the device ID when each bit of the unique ID that it reads is 0, or
+when each bit is 1.
+<<<
+RATIONALE: >>>
+Each bit is 0 or 1 in a memory that nobody programmed: 1 in an erased flash memory, and 0 in an OTP
+row that has no programmed bit. Each device with such a memory would give the same value, so the
+value is not an ID (SPH-PORT-078).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-078
+
+[REQUIREMENT]
+UID: SPH-PORT-081
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: An SPI device with a chip select of a GPIO driver task
+STATEMENT: >>>
+The task library shall implement the `embedded-hal` 1.0 `SpiDevice` trait over an `SpiBus` that the
+caller owns and an output pin of a GPIO driver task. The chip select shall be active low. It shall go
+low before the first operation of a transaction, and high after the last operation, also when an
+operation fails.
+<<<
+RATIONALE: >>>
+A chip select that stays low after a failed transaction makes the device take the bytes of the next
+transaction on the bus as its own.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-032
+- TYPE: Parent
+  VALUE: SPH-PORT-040
+
+[REQUIREMENT]
+UID: SPH-PORT-082
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A failed chip select is reported
+STATEMENT: >>>
+When the GPIO driver task does not drive the chip select low, the SPI device shall end the
+transaction with an error of the kind `ChipSelectFault`, and no operation of the transaction shall
+reach the bus. When the operations succeed and the driver task does not drive the chip select high,
+the SPI device shall end the transaction with an error of the kind `ChipSelectFault`.
+<<<
+RATIONALE: >>>
+Bytes on the bus with no device selected, or with the device still selected after the transaction,
+are not the transaction that the caller asked for.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-081
+
+[REQUIREMENT]
+UID: SPH-PORT-083
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: DRIVERS
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The delay of an SPI transaction is at least its value
+STATEMENT: >>>
+For an `Operation::DelayNs` of a transaction, the SPI device shall wait until the bus has sent each
+earlier byte, and then for at least the stated time, by the monotonic clock of the task.
+<<<
+RATIONALE: >>>
+A sensor can need a time between two operations of one transaction, with the device selected. The
+time of a request to the GPIO driver task is not a delay, because no rule bounds it from below. The
+device does not hold the timer of the task, so the task keeps its timer for its own deadlines.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-081
+- TYPE: Parent
+  VALUE: SPH-PORT-013
+
+[REQUIREMENT]
+UID: SPH-PORT-085
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Start-up RAM test
+STATEMENT: >>>
+Before the reset code copies the kernel data, the chip layer shall test each word of each RAM that
+it declares with a March C- test, and shall command the safe state when a word fails.
+<<<
+RATIONALE: >>>
+A march test has low coverage at run time (IEC 61508-2 Table A.6), so the run-time coverage comes
+from the ECC of the part (SPH-PORT-087). The start-up test finds a permanent fault before a task
+depends on it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-054
+
+[REQUIREMENT]
+UID: SPH-PORT-086
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: No RAM content survives a reset
+STATEMENT: >>>
+When the first task runs, each word of each RAM that the chip layer declares shall hold zero or a
+value that Sophron wrote after the reset. The chip layer shall state each word that it keeps over a
+reset, and keep such a word only in a debug build or in the bootloader records of SPH-PORT-102.
+<<<
+RATIONALE: >>>
+Data of the earlier run, for example a key, must not be readable by a task after a reset (CC
+FDP_RIP.1; IEC 62443-4-2 CR 4.2 RE1). The last element of March C- writes zero (SPH-PORT-085). The
+bootloader records hold only a request and a start report that the bootloader defines
+(SPH-BOOT-013, SPH-BOOT-015), and no data of a task.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-050
+- TYPE: Parent
+  VALUE: SPH-PORT-085
+
+[REQUIREMENT]
+UID: SPH-PORT-087
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Memory error reports
+STATEMENT: >>>
+On a part with ECC, the chip layer shall enable the report of each uncorrectable error of each RAM
+and of the flash, and shall command the safe state on such a report. It shall give the number of
+corrected errors to a self-test step. The step shall read and reset the number, and shall fail when
+the number since its last call is not zero.
+<<<
+RATIONALE: >>>
+ECC detects soft errors, which a RAM test does not (IEC 61508-2 Table A.1, note 4). A rising count of
+corrected errors shows a part that ages.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-054
+
+[REQUIREMENT]
+UID: SPH-PORT-091
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: SW
+VERIFICATION: Inspection, Test
+TITLE: A target states its self-test steps
+STATEMENT: >>>
+A target layer shall state each step of its self-test list, the part that the step tests, the
+technique and its table of IEC 61508-2 Annex A, and the bound on the time of the step.
+<<<
+RATIONALE: >>>
+The integrator needs the technique of each step to compute the diagnostic coverage, and the time to
+set the test interval (SPH-AC-054).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-060
+
+[REQUIREMENT]
+UID: SPH-PORT-112
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: SW
+VERIFICATION: Inspection, Test
+TITLE: A chip layer states its hardware safety mechanisms
+STATEMENT: >>>
+A chip layer shall state each hardware safety mechanism of the chip that it enables. For each
+mechanism it shall state the faults that the mechanism detects, the reaction of the chip layer to a
+report of the mechanism, and the start-up test of the mechanism or the reason that the mechanism
+has no start-up test.
+<<<
+RATIONALE: >>>
+The integrator takes the diagnostic coverage of a part from its hardware safety mechanisms
+(SPH-AC-046). A mechanism with no test can hold a fault of its own that no report shows, so the
+safety analysis of the system must know which mechanisms have a test (SPH-PORT-113).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+- TYPE: Parent
+  VALUE: SPH-STK-054
+
+[REQUIREMENT]
+UID: SPH-PORT-113
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The chip layer tests each hardware safety mechanism at start-up
+STATEMENT: >>>
+Before the first task runs, the chip layer shall inject a fault into each hardware safety mechanism
+that it enables and whose means of injection the kernel image can use, and shall confirm that the
+mechanism reports the fault on its stated path. It shall command the safe state when a report does
+not arrive. When the test ends, each mechanism shall be in its configured state with no report
+pending.
+<<<
+RATIONALE: >>>
+Diagnostic coverage counts only the faults that a diagnostic detects (IEC 61508-2, C.2). A mechanism
+with a fault of its own detects nothing, and a second fault then gives a dangerous failure with no
+report. A test at each start limits the time for which such a fault stays hidden (SPH-AC-093). The
+tests run before the first task, so no injected fault reaches the fault reaction of a running
+system. A means of injection can need code that the kernel image does not have. The logic checks of
+the S32K3 flash controller need code that runs from RAM (S32K3 reference manual, section 21.5.4), and
+the kernel image runs no code from RAM. The chip layer then states the mechanism as untested, with
+the reason (SPH-PORT-112). A kernel image that runs code from RAM can use these checks, and this
+requirement then asks for the test.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-054
+
+[REQUIREMENT]
+UID: SPH-PORT-114
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The chip layer checks the configuration of its hardware safety mechanisms
+STATEMENT: >>>
+After the last write to the configuration of a hardware safety mechanism, and before the first task
+runs, the chip layer shall read each configuration register of each mechanism that it enables, and
+each setting that the chip loads from outside the image and that a mechanism needs. It shall command
+the safe state when a value differs from the value that the chip layer states.
+<<<
+RATIONALE: >>>
+A register that does not hold its value disables a mechanism with no report. A setting that the chip
+loads from its own configuration, for example the mode of a lockstep pair, can differ between two
+parts of one type, and the image cannot set it. The read comes after the last write, so it checks the
+configuration that the tasks run with.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-054
+
+[REQUIREMENT]
+UID: SPH-PORT-115
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Analysis, Test
+TITLE: A chip layer states the time from a fault report to the safe state
+STATEMENT: >>>
+A chip layer shall state, for each hardware safety mechanism that it enables, the longest time from
+the start of the fault interrupt of the mechanism to the start of the safe-state operation of the
+chip layer, which puts the controlled pins in their inactive state first. A chip layer of a chip
+that signals a fault on a pin shall also state the longest time from the report of the mechanism to
+that signal.
+<<<
+RATIONALE: >>>
+A fault interrupt waits for the kernel entry that runs (SPH-SHIM-040), and only the integrator knows
+the longest kernel entry of a system (SPH-AC-083). The safe state of the shim core reads no record of
+the image table before the safe-state operation (SPH-SHIM-025). Only a decision of the shim core
+before the safe state, such as the decision on a double flash error (SPH-SHIM-081), can make the
+time depend on the image table, and the chip layer then states that dependence. The integrator adds that entry to the stated time
+to get the time to the safe state. The sum of that time and the diagnostic test interval must be less
+than the process safety time (IEC 61508-2, 7.4.5.3; SPH-AC-054). A signal on a pin reaches a monitor
+outside the chip also when the processor does not run the safe-state operation.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-045
+
+[REQUIREMENT]
+UID: SPH-PORT-099
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The chip layer checks the identity of the chip
+STATEMENT: >>>
+Before the first trap, the chip layer shall read the identity registers of the processor and of
+the chip, and shall command the safe state when they do not name a chip variant that the chip layer
+states (SPH-PORT-058).
+<<<
+RATIONALE: >>>
+An image for another chip programs registers that do not exist, or that have another function, at
+the same addresses. The identity registers are part of the chip, so the image cannot carry them.
+Two boards with the same chip are the same to this check; SPH-AC-055 covers the board.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-054
+
+[REQUIREMENT]
+UID: SPH-PORT-100
+STATUS: Draft
+PRIORITY: Should
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Secret regions are zero in the safe state
+STATEMENT: >>>
+After the safe-state operation puts the controlled pins in their inactive state, it should set each
+byte of each region that the manifest marks `secret` to zero.
+<<<
+RATIONALE: >>>
+In the safe state the RAM keeps its content until a reset. A key in RAM is then exposed to a
+physical attack (CC FCS_CKM.6; IEC 62443-4-2 CR 4.2). The outputs come first, so the clear does not
+delay the safe state of the outputs.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-061
+
+[REQUIREMENT]
+UID: SPH-PORT-101
+STATUS: Draft
+PRIORITY: Should
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: A CRC unit of the chip
+STATEMENT: >>>
+A chip layer of a chip with a CRC unit that computes the CRC-32C of SPH-BLD-049 should give the
+shim core an operation that computes it over a range of memory with that unit. The operation shall
+give the same value as the software CRC-32C of the shim core for each range.
+<<<
+RATIONALE: >>>
+A CRC unit makes the boot check and the image CRC step shorter. Only a unit with a programmable
+polynomial computes CRC-32C, so a unit with a fixed polynomial of IEEE 802.3 does not serve.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-058
+
+[REQUIREMENT]
+UID: SPH-PORT-105
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test, Inspection
+TITLE: A register block with an effect on the whole chip goes to a safety task only
+STATEMENT: >>>
+A chip layer may permit a task to own a register block that holds a control with an effect outside
+the peripheral of the block, only when the chip layer writes that control before the first task
+runs and at no later time. The chip layer shall mark each such area as an area of a safety task.
+<<<
+RATIONALE: >>>
+Some operations that a product needs are in a block that also holds a control of the whole chip.
+The flash interface of the STM32L4 holds the wait states of the flash (FLASH_ACR) beside the program
+and erase controls (RM0394, section 3.7). The RTC of the STM32L4 controls the pin PC13, whatever the
+configuration of the GPIO port (RM0394, section 37.3.2). A task that owns such a block can affect
+each task of the system, so the owner has the integrity of the highest band (SPH-STK-014). A driver
+task that owns the block keeps the operation out of the privileged code, and its time counts in its
+own budget: a page erase stalls each read of the flash for up to 24.47 ms on the STM32L431 (DS11453,
+section 6.3.10). The chip layer writes the control only before the first task runs, so no task
+depends on a later write of it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-014
+- TYPE: Parent
+  VALUE: SPH-AC-084
+
+[REQUIREMENT]
+UID: SPH-PORT-106
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The chip layer opens the write access of a block that a task owns
+STATEMENT: >>>
+When a task owns a register block whose write access the chip enables with a control in a block of
+the chip layer, the chip layer shall enable that write access before the first task runs.
+<<<
+RATIONALE: >>>
+The STM32 parts protect the RTC and its backup registers against a write until software sets DBP in
+the power controller (RM0394, section 5.1.5). The power controller also sets the voltage range of
+the core, so no task owns it (SPH-SUP-010). The memory protection gives the RTC block to its owner
+only, so an open write access reaches no other task.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-027
+- TYPE: Parent
+  VALUE: SPH-SUP-010
+
+[REQUIREMENT]
+UID: SPH-PORT-107
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test, Inspection
+TITLE: Factory data in a read-only area
+STATEMENT: >>>
+A chip layer may permit a task to read an area that holds only values that the chip manufacturer
+programs, such as calibration values. The chip layer shall mark each such area as read-only. The
+area shall hold no code and no value that software can change.
+<<<
+RATIONALE: >>>
+A task needs some factory values: the ADC of the STM32L431 measures against an internal reference of
+1.182 V to 1.232 V (DS11453, section 6.3.4), and the factory value VREFINT_CAL at 0x1FFF75AA removes
+that spread (DS11453, section 3.15.2). A region of the task gives the value with no system call and no kernel state. The
+area is outside each area of the kernel and of the bootloader, and the region grants no write
+access, so a task cannot change the factory data or start a write sequence of the flash interface.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-072
+- TYPE: Parent
+  VALUE: SPH-STK-010
+
+[REQUIREMENT]
+UID: SPH-PORT-108
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The report of the non-maskable interrupt
+STATEMENT: >>>
+A chip layer of a chip that raises the non-maskable interrupt on a double error of the flash ECC
+shall give the shim core a report of that interrupt. The report shall give the address of the
+double error only when the chip flagged a double error and recorded its address for that error, and
+the chip layer shall then clear the error flags. For each other cause of the interrupt, the report
+shall give no address.
+<<<
+RATIONALE: >>>
+The STM32L4 and the STM32U5 raise the non-maskable interrupt on a double error, and do not record a
+new address while the flag of a corrected error or of a double error is set (RM0394, section 3.3.2;
+RM0456, section 7.3.2). An address from an earlier error could excuse an error in code. The STM32L4
+also raises it on a failure of the external oscillator and on a parity error of SRAM2 (RM0394,
+sections 6.2.10 and 2.4.1). These give no address, so the system enters the safe state
+(SPH-SHIM-081). The chip layer also does each step that the reference manual requires in
+the handler, for example a clean of the cache on the STM32U5 (RM0456, section 7.3.2).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-087
+- TYPE: Parent
+  VALUE: SPH-SHIM-081
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Bootloader support
+
+[REQUIREMENT]
+UID: SPH-PORT-102
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: A RAM region for the bootloader records
+STATEMENT: >>>
+A chip layer of a chip that the bootloader builds for (SPH-BOOT-004) shall state a RAM region that a
+system reset keeps, for the request record and the start report of the bootloader. The RAM test
+(SPH-PORT-085) shall not write that region.
+<<<
+RATIONALE: >>>
+A request of the application must reach the bootloader across a system reset, and the start report
+must reach the application across the start of the kernel. A chip keeps a RAM over a system reset
+only in some of its RAMs, so the chip layer states the region. The region holds no data of a task
+(SPH-PORT-086). The RAM test does not cover the region, which is small and holds records with a
+check value (SPH-BOOT-013).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-BOOT-013
+- TYPE: Parent
+  VALUE: SPH-BOOT-015
+
+[REQUIREMENT]
+UID: SPH-PORT-103
+STATUS: Draft
+PRIORITY: Should
+SCOPE: SAFETY
+COMPONENT: CHIP-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: A lock of the bootloader region
+STATEMENT: >>>
+A chip layer of a chip with a program and erase lock of flash sectors should give an operation that
+sets that lock on a range of flash, when no software can remove the lock except by a reset or by an
+erase of the locked range. The operation shall read back the lock state, and shall report a range
+that it did not lock.
+<<<
+RATIONALE: >>>
+The start path locks the bootloader region with it when the integrator does not let an application
+replace the bootloader (SPH-BOOT-052). A lock that software can remove with no other effect does not
+keep a defective task from a write. A lock whose removal erases the locked range cannot be used to
+write a changed bootloader: the removal destroys the content that the lock protects.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-BOOT-052
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Sources of a shared interrupt line
+
+[REQUIREMENT]
+UID: SPH-PORT-066
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Sources of a shared interrupt line
+STATEMENT: >>>
+A board declaration shall be able to divide one interrupt line of the processor into sources. For
+each source it shall state the name, the line, the bit of the source in the pending register of the
+line, and a source number above the interrupt lines of the processor. A source number shall be a
+number of the image table, which a task can own as it owns an interrupt.
+<<<
+RATIONALE: >>>
+One line of the processor can carry several independent events, for example the eight bits of a
+doorbell of the RP2350 on line 28, or the pins of a GPIO bank on one line. The kernel posts the
+bits of one interrupt number to one owner (SPH-KRN-030), so a line that is not divided has one
+owner for all its events. A source number gives each event its own owner and its own mask, and the
+kernel core sees an ordinary interrupt.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-029
+- TYPE: Parent
+  VALUE: SPH-KRN-030
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Cores of more than one architecture
+
+[REQUIREMENT]
+UID: SPH-PORT-067
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The architecture of each core
+STATEMENT: >>>
+For a system whose cores do not share one architecture, the family declaration shall state, for each
+core other than core 0 that differs from core 0, the instruction set, the floating-point ABI, the
+rules of the memory protection unit and the number of regions that a task may use, and the board
+declaration shall state the architecture layer of that core. A core that states none of these shall
+have the values of core 0.
+<<<
+RATIONALE: >>>
+A heterogeneous part carries cores of more than one architecture: the RP2350 has Cortex-M33 and
+Hazard3 RISC-V cores, and other parts combine Cortex-A, Cortex-R and Cortex-M cores. A task
+executable runs on the cores of one architecture only, so the instruction set, the ABI and the region
+rules are facts of a core of the family, as the task data area of a core is (SPH-MC-043).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-020
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+- TYPE: Parent
+  VALUE: SPH-MC-043
+
+[REQUIREMENT]
+UID: SPH-PORT-068
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORTABILITY
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Build and check each task for the architecture of its core
+STATEMENT: >>>
+The build tool shall build each task executable and the kernel executable of each core for the
+instruction set and the floating-point ABI of that core, shall plan the regions of a task with the
+region rules of its core, and shall refuse a board whose architecture layer of a core does not agree
+with the instruction set and the floating-point ABI of that core (SPH-PORT-025).
+<<<
+RATIONALE: >>>
+A task image of one core runs on no core of another architecture, and its regions follow the
+memory protection unit of its core. A rule that reads the facts of core 0 for a task of core 1 would
+accept a plan that core 1 cannot program.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-067
+- TYPE: Parent
+  VALUE: SPH-PORT-025
+- TYPE: Parent
+  VALUE: SPH-MC-040
+
+[REQUIREMENT]
+UID: SPH-PORT-075
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORT
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The board declares its external oscillator
+STATEMENT: >>>
+A board declaration shall state the external oscillator of the chip: its frequency in hertz, and its
+mode, which is a crystal or an external clock. A board with no external oscillator shall state none.
+The chip layer shall take the frequency and the mode from the declaration, and shall refuse at build
+time a frequency or a mode that it does not serve.
+<<<
+RATIONALE: >>>
+The oscillator is a fact of the board, not of the chip: two boards with one chip can have different
+oscillators. A chip layer that holds the frequency serves only one board, and a wrong frequency gives
+wrong clocks with no fault. A check at build time stops a declaration that the chip layer cannot
+serve before it reaches a board.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+
+[REQUIREMENT]
+UID: SPH-PORT-076
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORT
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Bus-level isolation of the DMA masters
+STATEMENT: >>>
+On a chip whose bus-level access controller gives a bus initiator its own access rights, the chip
+layer shall, before the first task runs:
+
+- give each bus initiator other than the processor that the family declares a domain of its own;
+- permit each such domain to read and write only the DMA buffers that the manifest gives to that
+  bus initiator, and no other memory;
+- permit no such domain to reach a peripheral register;
+- lock the configuration until the next reset.
+<<<
+RATIONALE: >>>
+The memory protection unit stops only the processor. The DMA buffers and the bus initiator that
+uses each are facts of the manifest, so the access of each initiator is decidable before the system
+runs, and a static configuration enforces it with no step at run time. The lock keeps a fault in a
+task or in the kernel from widening the configuration (SPH-STK-011, SPH-PORT-062).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-062
+- TYPE: Parent
+  VALUE: SPH-STK-011
+
+[REQUIREMENT]
+UID: SPH-PORT-070
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORT
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The board declares the pins of each peripheral
+STATEMENT: >>>
+A board declaration shall state each pin that connects a peripheral of the board to a signal: the
+peripheral, the GPIO port, the pin number, the alternate function and the output type, push-pull or
+open-drain. The chip layer shall hold no pin of a peripheral. It shall refuse at build time a pin, an
+alternate function or an output type that it does not support.
+<<<
+RATIONALE: >>>
+Two boards with one chip can connect one peripheral to different pins: a package can lack a port, and
+a layout chooses among the pins that carry a function. A chip layer that holds the pins serves only
+one board. The chip layer still knows its registers, so it checks each pin of the declaration.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+- TYPE: Parent
+  VALUE: SPH-PORT-026
+
+[REQUIREMENT]
+UID: SPH-PORT-071
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORT
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The board chooses the end of the safe state of a debug build
+STATEMENT: >>>
+A board declaration shall be able to state that the safe state of a debug build ends in the ROM
+bootloader of the chip. When the declaration does not state it, the safe state of a debug build
+shall halt, as the safe state of a release build does. The build shall fail when a board states the
+ROM bootloader and its chip layer cannot start it.
+<<<
+RATIONALE: >>>
+A board with no debug connector needs the ROM bootloader to load a new image. A board with a debug
+probe loads an image through the probe, and the bench reads the state of the halted system over the
+debug port. A reset into the ROM bootloader removes that state. A release build always halts
+(SPH-DBG-001).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-061
+- TYPE: Parent
+  VALUE: SPH-DBG-001
+
+[REQUIREMENT]
+UID: SPH-PORT-084
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: PORT
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The board declares the link of a network peripheral
+STATEMENT: >>>
+A board declaration shall be able to state the speed, 10 Mbit/s or 100 Mbit/s, and the duplex,
+full or half, of the link of a network peripheral. The chip layer shall refuse at build time a link
+that it cannot serve, and a link on a peripheral that is not a network peripheral.
+<<<
+RATIONALE: >>>
+The link is a fact of the board: the PHY, the clock circuit and the use of the board decide it, and
+the chip layer can need it for the clocks of the MAC. A link in a task constant or a chip layer
+constant serves only one board.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+- TYPE: Parent
+  VALUE: SPH-PORT-026
+
+[[/SECTION]]

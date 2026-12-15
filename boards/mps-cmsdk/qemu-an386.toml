@@ -1,0 +1,44 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# The QEMU machine mps2-an386: Cortex-M4, ARMv7-M, 8 MPU regions.
+family = "mps-cmsdk"
+architecture = "armv7m-hf"
+chip = "qemu-mps2"
+# The support level of the board (SPH-PROC-040).
+support = 2
+support_target = 2
+mpu_regions = 8
+
+[[memory]]
+name = "ssram1"
+base = 0x00000000
+size = 0x00400000
+
+[[memory]]
+name = "ssram23"
+base = 0x20000000
+size = 0x00400000
+
+[kernel_code]
+base = 0x00000000
+size = 0x00040000
+
+[kernel_data]
+base = 0x20000000
+size = 0x00010000
+
+[[peripheral]]
+name = "uart0"
+base = 0x40004000
+size = 0x1000
+irq = 0
+
+# The read-only task memory area of the product: 256 bytes of SSRAM1 above the task code, as a
+# record that a flash tool writes and a task reads (SPH-PORT-111). The demonstration system gives it
+# to its task `record` (DEMO-QEMU-007).
+[[task_area]]
+name = "product_record"
+base = 0x00080000
+size = 0x100
+safety = 0
+read_only = 1

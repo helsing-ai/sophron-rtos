@@ -1,0 +1,67 @@
+[DOCUMENT]
+TITLE: Sophron libraries — Commands between cores
+UID: SPH-LIB-CMD-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-LIB-CMD
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Command records
+
+[REQUIREMENT]
+UID: SPH-LIB-CMD-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: COMMAND
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A command record has fixed fields
+STATEMENT: >>>
+A library crate shall give a command record of fixed size: a sequence number, a command code, one
+argument and a check word over the other fields. It shall give a reply record of fixed size: the
+sequence number of the command, a result code and two value words. Neither record shall hold text.
+<<<
+RATIONALE: >>>
+A server on the safety core reads a ring that another core can write each byte of (SPH-MC-013). A
+record of fixed fields needs no parser, so the server checks each field with one comparison
+(SPH-MC-012). The check word shows a record that a writer did not complete.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-MC-012
+
+[REQUIREMENT]
+UID: SPH-LIB-CMD-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: COMMAND
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The check of a command record
+STATEMENT: >>>
+The library shall give a total function that classifies a command record as one command of a closed
+set of commands, or as refused with the reason: a wrong check word, an unknown command code, or an
+argument outside the range of its command. A command that restarts a task shall be refused for a
+task that is not a QM task or an unclaimed task of the safety core.
+<<<
+RATIONALE: >>>
+The server acts only on a command that the function accepts, so a record that core 1 corrupts or
+forges cannot reach an action outside the closed set. A safety task is never restarted from another
+core: the kernel restarts only a QM task, and only on a call of the supervisor (SPH-KRN-063).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-MC-012
+- TYPE: Parent
+  VALUE: SPH-KRN-063
+
+[[/SECTION]]

@@ -1,0 +1,46 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: 2026 Helsing GmbH -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sophron documentation</title>
+<link rel="icon" type="image/svg+xml" href="sophron-logo.svg">
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 46rem; margin: 3rem auto; padding: 0 1rem; line-height: 1.5; color: #1b1b1b; }
+  h1 { font-size: 1.6rem; margin-bottom: 0.25rem; }
+  .logo { display: block; width: 160px; margin: 0 auto 1.5rem; }
+  .badges img { margin-right: 0.25rem; }
+  dl { margin-top: 2rem; }
+  dt { font-weight: 600; margin-top: 1.25rem; }
+  dd { margin: 0.25rem 0 0 0; }
+</style>
+</head>
+<body>
+<img class="logo" src="sophron-logo.svg" alt="The Sophron logo">
+<h1>Sophron</h1>
+<p>A static, MPU-isolated task executor for safety-related microcontrollers, written in Rust.
+Safety tasks and quality-managed tasks share one processor with freedom from interference.</p>
+<p class="badges">
+  <a href="book/"><img src="https://img.shields.io/badge/docs-book-blue" alt="Book"></a>
+  <a href="spec/"><img src="https://img.shields.io/badge/docs-specification-blue" alt="Specification"></a>
+  <a href="api/hs_sophron_kernel/"><img src="https://img.shields.io/badge/docs-API-blue" alt="API documentation"></a>
+  <a href="architecture/"><img src="https://img.shields.io/badge/docs-architecture-blue" alt="Architecture"></a>
+</p>
+<dl>
+  <dt><a href="book/">Book</a></dt>
+  <dd>The tutorials, the guides, the reference pages and the explanations of each kernel feature,
+  library and target. Start here.</dd>
+  <dt><a href="spec/">Specification</a></dt>
+  <dd>The requirements in StrictDoc, with the traceability matrix and the source pages that show
+  the code and the tests of each requirement.</dd>
+  <dt><a href="api/hs_sophron_kernel/">API documentation</a></dt>
+  <dd>The rustdoc of each crate of the workspace. The link opens the kernel crate; the sidebar
+  lists each other crate.</dd>
+  <dt><a href="architecture/">Architecture</a></dt>
+  <dd>The LikeC4 model of the elements of Sophron and their relations, with a view for each
+  level.</dd>
+</dl>
+</body>
+</html>

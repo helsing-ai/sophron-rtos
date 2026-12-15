@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# Board family `disco-u5`: the ST B-U585I-IOT02A Discovery kit, with an STM32U585 (Cortex-M33), and no
+# other board (BOARD-U5-IOT-001). The system runs in Secure state with TrustZone enabled, and each
+# address below is a Secure alias. The task code is in flash bank 1 after the kernel code; the task
+# data is in SRAM1 after the kernel data, then SRAM2 and SRAM3, which follow SRAM1 without a gap.
+instruction_set = "thumbv8m"
+float_abi = "hard"
+region_rules = "pmsav8"
+task_regions = 8
+
+[task_code]
+base = 0x0C020000
+size = 0x000E0000
+
+[task_data]
+base = 0x30010000
+size = 0x000B0000

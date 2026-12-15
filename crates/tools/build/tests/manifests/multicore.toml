@@ -1,0 +1,91 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# A system of two cores: a server on core 0 reads a ring that a compute task on core 1 writes, and
+# each rings the other through a doorbell (SPH-MC-002, SPH-MC-011).
+supervisor = "supervisor"
+fault_bit = 31
+family = "test-mc"
+boards = ["test-mc-board"]
+
+[[core]]
+index = 1
+supervisor = "warden"
+
+[[task]]
+name = "supervisor"
+entry = "tasks::Supervisor"
+band = "safety"
+priority = 0
+budget_us = 200
+period_us = 800
+period_budget_us = 800
+stack_bytes = 1024
+
+[[task]]
+name = "server"
+entry = "tasks::Server"
+band = "qm"
+priority = 1
+budget_us = 300
+period_us = 1200
+period_budget_us = 1200
+stack_bytes = 2048
+restart_times = 3
+restart_within_s = 10
+
+[[task]]
+name = "warden"
+entry = "tasks::Warden"
+band = "safety"
+core = 1
+priority = 0
+budget_us = 200
+period_us = 800
+period_budget_us = 800
+stack_bytes = 1024
+
+[[task]]
+name = "compute"
+entry = "tasks::Compute"
+band = "qm"
+core = 1
+priority = 1
+budget_us = 1000
+period_us = 4000
+period_budget_us = 4000
+stack_bytes = 4096
+restart_times = 3
+restart_within_s = 10
+
+[[cell]]
+name = "results"
+value_type = "u32"
+words = 1
+slots = 8
+writer = "compute"
+readers = ["server"]
+
+[[cell]]
+name = "local"
+value_type = "u32"
+words = 1
+writer = "warden"
+readers = ["compute"]
+
+[[peripheral]]
+name = "bell_to_0"
+owner = "compute"
+
+[[peripheral]]
+name = "bell_to_1"
+owner = "server"
+
+[[irq]]
+irq = 64
+owner = "server"
+bit = 2
+
+[[irq]]
+irq = 64
+owner = "compute"
+bit = 2

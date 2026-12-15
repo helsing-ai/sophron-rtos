@@ -1,0 +1,83 @@
+[DOCUMENT]
+TITLE: Sophron libraries — Network frames
+UID: SPH-LIB-NET-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-LIB-NET
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Frames and the network stack
+
+[REQUIREMENT]
+UID: SPH-LIB-NET-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: NET
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Frame device
+STATEMENT: >>>
+A network library crate shall state a frame device trait with a receive part and a transmit part,
+and shall hold no dependency without a feature.
+<<<
+RATIONALE: >>>
+A MAC driver then depends on the trait only, not on a network stack and its version. A task that
+uses another stack keeps the same driver.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-033
+
+[REQUIREMENT]
+UID: SPH-LIB-NET-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: NET
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: smoltcp device
+STATEMENT: >>>
+Behind a feature, the network library shall implement the smoltcp `phy::Device` trait over each
+frame device.
+<<<
+RATIONALE: >>>
+The adapter is then tested on the host with a fake frame device, and no driver depends on smoltcp.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-NET-001
+- TYPE: Parent
+  VALUE: SPH-PORT-033
+
+[REQUIREMENT]
+UID: SPH-LIB-NET-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: NET
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: MAC address from the device ID
+STATEMENT: >>>
+The network library shall derive a locally administered unicast MAC address from a device ID, so
+that two device IDs that differ give two addresses with high probability.
+<<<
+RATIONALE: >>>
+A board then needs no address in its declaration, and two boards on one network do not collide. A
+locally administered address (IEEE 802, bit 1 of the first byte set, bit 0 clear) needs no
+assignment of an organisation identifier.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-077
+
+[[/SECTION]]

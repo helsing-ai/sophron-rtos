@@ -1,0 +1,151 @@
+[DOCUMENT]
+TITLE: Sophron libraries — Block device
+UID: SPH-LIB-BLOCK
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-LIB-BLK
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Block device interface
+
+[REQUIREMENT]
+UID: SPH-LIB-BLK-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: BLOCK-DEVICE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Blocking block device interface
+STATEMENT: >>>
+A storage crate shall define a block device interface with three operations: read one or more
+blocks at a block address, write one or more blocks at a block address, and give the size of the
+device in bytes. Each operation shall return when it is complete, with a result or an error. The
+interface shall not use `async`, and shall not depend on an executor.
+<<<
+RATIONALE: >>>
+A Sophron task blocks in a system call while a device works, so a blocking interface costs no
+processor time. The same interface works on a bare-metal loop, an RTOS thread and a POSIX host.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-040
+
+[REQUIREMENT]
+UID: SPH-LIB-BLK-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: BLOCK-DEVICE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Block buffers have the alignment of the device
+STATEMENT: >>>
+The block device interface shall let each device state the alignment of its block buffers, and
+shall give the buffers to the device with that alignment, so that a device can transfer a block by
+DMA without a copy. A conversion between a block and its bytes shall need no `unsafe` code.
+<<<
+RATIONALE: >>>
+An SD card controller reads and writes by DMA, which needs aligned buffers. A safe conversion keeps
+the storage crates free of `unsafe` code.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-BLK-001
+
+[REQUIREMENT]
+UID: SPH-LIB-BLK-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: BLOCK-DEVICE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Split-phase block operations
+STATEMENT: >>>
+The storage crate shall define a split-phase block device interface: start the read of one block,
+start the write of one block, start the question of the size of the device, ask for the progress of
+the started operation, and take the block of a read or the size that ended. A start and a progress
+question shall return without a wait for the device. The progress shall tell that the operation
+runs, that it runs and the device asks to be asked again after a given time, or that it ended with
+its result. A device of the blocking interface (SPH-LIB-BLK-001) shall be usable as a split-phase
+device whose each operation ends at its start.
+<<<
+RATIONALE: >>>
+A memory card can take up to 250 ms to program a block, and up to 1 s to start. A task that waits
+for the device in a loop uses its budget for nothing, and cannot serve other requests. With a
+split-phase device the task waits for the interrupt of the device, or for its timer, in a receive.
+A step of a device that gives no interrupt, for example a pause that a protocol requires, tells the
+task when to ask again.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-BLK-001
+
+[REQUIREMENT]
+UID: SPH-LIB-BLK-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: BLOCK-DEVICE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A client of a block driver task gets no data of another client
+STATEMENT: >>>
+A block driver task shall not give a client:
+
+- a byte that another client sent to the block driver task;
+- a byte of a block outside the range of the client.
+
+This rule applies to each byte of each reply and of each shared block buffer of the client. It also
+applies to a reply with an error code, and to a request that ends before its last block.
+<<<
+RATIONALE: >>>
+A block driver task serves several clients with one device. A buffer of the task or of the device
+can hold the block of the last operation of any client. A short reply, a reply after an error, or a
+copy of a stale buffer could give that block to a different client. Common Criteria FDP_RIP.2
+requires that no client gets the residual data of another client. The restart rules SPH-SHIM-042
+and SPH-SHIM-043 do not apply when neither client restarts.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-036
+- TYPE: Parent
+  VALUE: SPH-STK-065
+
+[REQUIREMENT]
+UID: SPH-LIB-BLK-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: BLOCK-DEVICE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A split-phase device gives a block only after a read that succeeded
+STATEMENT: >>>
+A split-phase block device shall give the block of a take only when its last operation was a read
+that ended without an error. In each other case, the take shall set each byte of the block of the
+caller to zero. This includes a take before the first operation, after a failed read, after a write
+and after a size question.
+<<<
+RATIONALE: >>>
+A device holds one block buffer, for example a DMA buffer, for the operations of each client of a
+block driver task. After a failed read or after a write, this buffer holds all or part of an earlier
+block. That block can belong to another client. A device that gives zeros in these cases keeps the
+block of one client from another client, also when the caller takes the block at the wrong time
+(Common Criteria FDP_RIP.2).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-LIB-BLK-003
+- TYPE: Parent
+  VALUE: SPH-LIB-BLK-004
+
+[[/SECTION]]

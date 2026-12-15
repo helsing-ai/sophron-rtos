@@ -1,0 +1,1614 @@
+[DOCUMENT]
+TITLE: Sophron — Shim Core
+UID: SPH-SHIM-CORE
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-SHIM
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Structure
+
+[REQUIREMENT]
+UID: SPH-SHIM-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Review, Test
+TITLE: One shim core for every target
+STATEMENT: >>>
+The architecture shim of a target shall consist of the shim core, which is the same for every
+target, an architecture layer, and a chip layer. The architecture layer and the chip layer shall
+give the shim core only the operations of the architecture interface and of the chip interface that
+the shim core states. Each operation shall do one hardware action or read one hardware fact, and
+shall make no decision of the shim. The shim core shall make each decision about the result of an
+operation.
+<<<
+RATIONALE: >>>
+Each decision of the shim is then in code that a host test and a model checker reach. A reviewer of
+a new target checks a closed set of small operations, not a second dispatcher. The shim core states
+the set in its interfaces, so the set grows only through a change of the shim core and of its model
+of the target (SPH-SHIM-002).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-KRN-002
+- TYPE: Parent
+  VALUE: SPH-STK-040
+
+[REQUIREMENT]
+UID: SPH-SHIM-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The shim core is verifiable on a host
+STATEMENT: >>>
+The shim core shall build and run its tests on a POSIX host, with a model of the architecture layer
+and the chip layer in place of the target code.
+<<<
+RATIONALE: >>>
+The shim core is safety code. A host build gives it the same unit tests, structural coverage and
+bounded proofs as the kernel core.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-041
+
+[REQUIREMENT]
+UID: SPH-SHIM-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The shim core refuses a region plan that it cannot apply
+STATEMENT: >>>
+At boot, the shim core shall enter the safe state without a kernel decision when the image table
+does not parse, when the architecture layer does not accept the region rules of the image table,
+when a task has more regions than the architecture layer can program at one time, or when the
+architecture layer cannot program a region record of a task.
+<<<
+RATIONALE: >>>
+A task whose regions the shim cannot program would run with fewer or more grants than the manifest
+gives. The shim core is the last place to stop such an image before it runs.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-010
+- TYPE: Parent
+  VALUE: SPH-KRN-003
+
+[REQUIREMENT]
+UID: SPH-SHIM-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Writable task memory is zero at boot
+STATEMENT: >>>
+At boot, before the first task runs, the shim core shall set each byte of each region of the image
+table that grants write access and is not a device region to zero.
+<<<
+RATIONALE: >>>
+Cells and rings lie in their own regions, outside each task executable, so no task start code
+initialises them. SPH-CELL-003 needs their storage to be zero before the first read. The same
+operation gives each task data region a known content at boot. A restart does not repeat it: the
+cells of a restarted writer keep their values for the other readers, and the task runtime
+initialises the data of the restarted task (SPH-TGT-010).
+No task finds data that an earlier run left in its memory (CC FDP_RIP.1).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CELL-003
+- TYPE: Parent
+  VALUE: SPH-STK-010
+
+[REQUIREMENT]
+UID: SPH-SHIM-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Each task starts from its entry point at boot
+STATEMENT: >>>
+At boot, after the operation of SPH-SHIM-004 and before the first task runs, the shim core shall
+set the context of each task to its entry point.
+<<<
+RATIONALE: >>>
+The boot event of the kernel core resets no task, so the shim core gives each task its first
+context. An architecture layer can keep the first context in the stack of the task, which is in the
+data region, so the memory is set to zero first.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-024
+
+[REQUIREMENT]
+UID: SPH-SHIM-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Entry point and stack from the image table
+STATEMENT: >>>
+The shim core shall take the entry point of a task as the base of the first region of the task, the
+base of its stack as the base of the second region of the task, and the top of its stack as that
+base plus the stack size of the task. It shall give the entry point, the base and the top of the
+stack to the architecture layer when it sets the task to its entry point.
+At boot, it shall enter the safe state without a kernel decision when the first region of a task
+does not grant execute access, when the second region does not grant write access, when the stack
+size is larger than the second region or smaller than the initial frame of the architecture layer,
+or when the top of the stack is not a multiple of 8.
+<<<
+RATIONALE: >>>
+The build tool gives each task its code region first and its data region second, with the entry
+point at the base of the code region (SPH-BLD-010) and the stack at the bottom of the data region
+(SPH-ARCH-V7M-008). The image table then holds every address that a reset needs, and the task executable
+gives no symbol to the kernel. ARMv7-M needs an exception frame on an 8-byte boundary. The
+architecture layer writes the first context of a task below the top of its stack, so a smaller
+stack would put that context outside the data region.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-024
+- TYPE: Parent
+  VALUE: SPH-BLD-010
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Events
+
+[REQUIREMENT]
+UID: SPH-SHIM-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Task buffers are checked before a system call
+STATEMENT: >>>
+Before the shim core gives the kernel core a system call that names an outbox or an inbox, it shall
+check that the outbox lies completely inside one region of the calling task that grants read
+access, and that the inbox lies completely inside one region of the calling task that grants write
+access. A buffer of zero bytes passes the check. A buffer whose address range wraps past the end of
+the address space is outside every region. When a check fails, the shim core shall give the kernel core a memory access fault of the
+calling task in place of the system call.
+<<<
+RATIONALE: >>>
+The kernel core decides each transfer and the shim copies the bytes (SPH-KRN-002). The check makes
+sure that a copy can only read memory that the sender may read and only write memory that the
+receiver may write, so a system call cannot breach spatial isolation.
+The check refuses a system call that would read or write memory outside the grants of the caller, so
+a task cannot use the kernel to bypass its isolation (CC FDP_ACF.1; IEC 62443-4-2 CR 3.5).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-010
+- TYPE: Parent
+  VALUE: SPH-KRN-002
+
+[REQUIREMENT]
+UID: SPH-SHIM-015
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: System call words are decoded by the shim core
+STATEMENT: >>>
+A task shall give a system call as a fixed set of 32-bit words, and shall receive the result as a
+fixed set of 32-bit words. The shim core shall decode the call words into a system call with its
+outbox and inbox. When the words do not decode to a system call, give a task index above 255 or a
+length above 65 535, or give a receive that accepts requests with an inbox of fewer than 128 bytes,
+the shim core shall give the kernel core a system call violation fault of the task in place of the
+system call.
+<<<
+RATIONALE: >>>
+The decode is a decision about task input, so it is in the shim core, where host tests and a model
+checker reach it, and not in the architecture layer. The lengths of the outbox and the inbox are the
+lengths that the kernel core sees, so the two cannot disagree.
+The kernel reads the call words only from its own saved copy, so a task cannot change them during
+the check (IEC 62443-4-2 CR 3.5).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-KRN-002
+- TYPE: Parent
+  VALUE: SPH-KRN-070
+
+[REQUIREMENT]
+UID: SPH-SHIM-080
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The unused words of a system call result are zero
+STATEMENT: >>>
+The shim core shall write zero to each word of a system call result that the kind of the result
+does not use.
+<<<
+RATIONALE: >>>
+The result words are registers of the task. A word that the kernel does not write keeps a value
+from the kernel or from another task, and the task can read it (CC FDP_RIP.2). A fixed zero also
+lets the decoder of the task refuse a result word that is not zero.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-015
+- TYPE: Parent
+  VALUE: SPH-STK-050
+
+[REQUIREMENT]
+UID: SPH-SHIM-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Task faults become fault events
+STATEMENT: >>>
+The shim core shall give the kernel core a fault event of the running task with the kind memory
+access for a memory protection fault, and with the kind illegal instruction for an undefined
+instruction or a usage fault, when the fault occurred while the task executed.
+<<<
+RATIONALE: >>>
+One fault path for every source keeps one fault policy in the kernel core (SPH-KRN-060).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-KRN-060
+- TYPE: Parent
+  VALUE: SPH-STK-021
+
+[REQUIREMENT]
+UID: SPH-SHIM-012
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A fault outside a task commands the safe state
+STATEMENT: >>>
+When a fault occurs while the kernel or the shim executes, or when the architecture layer cannot
+give the kind of a fault of the running task, the shim core shall enter the safe state without a
+further kernel decision.
+<<<
+RATIONALE: >>>
+A fault in privileged code means that the kernel state can be wrong. No decision of that state is
+then safe to apply.
+A fault that the kernel cannot attribute to a task ends in the fail-secure state (CC FPT_FLS.1).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-022
+
+[REQUIREMENT]
+UID: SPH-SHIM-013
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Monotonic time base
+STATEMENT: >>>
+The time that the shim core gives with each event shall be in microseconds, shall never be less
+than the time of an earlier event, and shall not wrap within 100 years of operation.
+<<<
+RATIONALE: >>>
+Budget accounting and timers depend on time that does not go back (SPH-KRN-006). A 64-bit count of
+microseconds wraps after more than 500 000 years.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-KRN-006
+- TYPE: Parent
+  VALUE: SPH-STK-020
+
+[REQUIREMENT]
+UID: SPH-SHIM-050
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The shim core reads the device ID at boot
+STATEMENT: >>>
+At boot, the shim core shall read the device ID from the chip layer one time, before it asks the
+chip layer to prepare the peripherals.
+<<<
+RATIONALE: >>>
+The preparation can enable a bus-level access controller, which can then refuse a read of the memory
+that holds the ID. One read gives one value for the life of the system. The boot event then carries
+the value to the kernel core (SPH-KRN-085).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-KRN-085
+
+[REQUIREMENT]
+UID: SPH-SHIM-014
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Alarm
+STATEMENT: >>>
+The shim core shall give the kernel core an alarm event no earlier than the alarm time of the last
+outcome, and no later than that time plus the alarm latency that the chip layer declares. When the
+chip layer signals the alarm before the alarm time, the shim core shall set the alarm again and give
+no event.
+<<<
+RATIONALE: >>>
+The budget and the timers of the kernel core take effect only through the alarm. A late alarm
+lengthens the time that a task can overrun its budget, so its bound is part of the timing argument.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-020
+- TYPE: Parent
+  VALUE: SPH-KRN-051
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Outcomes
+
+[REQUIREMENT]
+UID: SPH-SHIM-020
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Order in which an outcome is applied
+STATEMENT: >>>
+The shim core shall apply an outcome in this order, and shall complete each step before the next:
+
+1. When the outcome commands the safe state, enter the safe state (SPH-SHIM-025) and apply nothing
+   else.
+2. Set the context of each task that the outcome resets to its entry point.
+3. Copy the bytes of the transfer.
+4. Mask and unmask the interrupts as the outcome gives.
+5. Set or clear the alarm.
+6. Write the system call result into the context of the task to run.
+7. Program the regions of the task to run, then resume it, or wait for an interrupt when no task
+   runs.
+<<<
+RATIONALE: >>>
+A fixed order removes a class of shim defects: for example a copy into the inbox of a task that is
+reset in the same outcome, or a resumed task that runs with the regions of the previous task.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-KRN-002
+
+[REQUIREMENT]
+UID: SPH-SHIM-021
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A transfer copies only the checked bytes
+STATEMENT: >>>
+For the transfer of an outcome, the shim core shall copy the given number of bytes from the start
+of the outbox of the source task to the start of the inbox of the target task, and shall write no
+other memory.
+<<<
+RATIONALE: >>>
+The kernel core keeps the length within both buffers (SPH-KRN-040, SPH-KRN-041), and the buffers
+were checked when the tasks gave them (SPH-SHIM-010).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-KRN-002
+- TYPE: Parent
+  VALUE: SPH-STK-010
+
+[REQUIREMENT]
+UID: SPH-SHIM-022
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Only the regions of the running task are accessible
+STATEMENT: >>>
+While a task runs, the memory protection unit shall grant unprivileged access only to the regions
+that the image table gives to that task, with the access that each region record gives.
+<<<
+RATIONALE: >>>
+This carries spatial isolation (SPH-STK-010) on a target. The regions come from the image table
+(SPH-KRN-003).
+The memory protection unit enforces the access policy on each access of the running task (CC
+FDP_ACF.1, FPT separation of domains).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-010
+- TYPE: Parent
+  VALUE: SPH-KRN-003
+
+[REQUIREMENT]
+UID: SPH-SHIM-023
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Interrupt masks follow the outcome
+STATEMENT: >>>
+The interrupt controller shall enable an interrupt of the image table exactly when the last outcome
+does not mask it, and shall keep each interrupt that the image table does not hold disabled. For a
+line that the board declaration divides into sources (SPH-PORT-066), the controller shall enable the
+line exactly when the last outcome does not mask at least one of its sources.
+<<<
+RATIONALE: >>>
+The kernel core decides the masks (SPH-KRN-030, SPH-KRN-031). An interrupt outside the table would
+give the kernel an event that breaks the shim contract (SPH-KRN-006). A divided line serves the
+owners of each of its sources, so it stays enabled while one of them waits; the chip layer holds the
+event of a masked source (SPH-SHIM-049).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-KRN-030
+- TYPE: Parent
+  VALUE: SPH-KRN-031
+
+[REQUIREMENT]
+UID: SPH-SHIM-024
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A reset task starts from its entry point
+STATEMENT: >>>
+When the shim core sets the context of a task to its entry point, the task shall next execute from
+its entry function with its stack pointer at the top of its stack and with no register value of its
+earlier execution.
+<<<
+RATIONALE: >>>
+A restarted QM task must not continue from the state that caused its fault (SPH-KRN-063).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-KRN-063
+- TYPE: Parent
+  VALUE: SPH-STK-021
+
+[REQUIREMENT]
+UID: SPH-SHIM-025
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Safe state
+STATEMENT: >>>
+When the shim core enters the safe state, it shall clear the alarm, and then call the safe-state
+operation of the chip layer with the secret regions that the boot found. When that operation
+returns, the shim core shall mask every interrupt. It shall not resume any task afterwards.
+<<<
+RATIONALE: >>>
+The integrator declares the safe state, for example outputs driven to a safe level, and the chip
+layer applies it. After the safe state only a processor reset starts the system again
+(SPH-KRN-062). No step of the safe state before the safe-state operation reads a record of the image
+table, so the safe state adds no time that grows with the table to the time from a fault to the
+outputs, which the chip layer states (SPH-PORT-115). The safe-state operation of a chip layer for hardware does not return: it stops the
+processor with interrupts disabled (SPH-PORT-061). The masks act where the operation returns.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-KRN-062
+- TYPE: Parent
+  VALUE: SPH-STK-022
+
+[REQUIREMENT]
+UID: SPH-SHIM-026
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: No request or reply in memory that a bus master writes
+STATEMENT: >>>
+The check of a task buffer before a system call (SPH-SHIM-010) shall treat a region with the
+shared attribute as outside the task. A send, a receive or a reply that names a buffer in such a
+region shall be a memory access fault of the calling task.
+<<<
+RATIONALE: >>>
+A bus master can change the memory during the copy of the kernel, so a checked request could
+change after the check.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-010
+- TYPE: Parent
+  VALUE: SPH-BLD-018
+
+[REQUIREMENT]
+UID: SPH-SHIM-027
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The chip layer acknowledges an interrupt of a shared controller
+STATEMENT: >>>
+On an interrupt trap, before it gives the event to the kernel core, the shim core shall ask the chip
+layer to clear the pending state of the interrupt in its shared controller. The owner of the
+interrupt shall not need access to the controller.
+<<<
+RATIONALE: >>>
+An edge on a line of a shared controller stays pending in the controller until software clears
+it, and the interrupt fires again when its owner unmasks it. The owner holds no grant to the
+register block of the controller, which serves the lines of other tasks. The kernel core and its
+events do not change.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-KRN-030
+- TYPE: Parent
+  VALUE: SPH-PORT-029
+
+[REQUIREMENT]
+UID: SPH-SHIM-028
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The shim core passes the start kind
+STATEMENT: >>>
+When the shim core sets a task to its entry point, it shall tell the architecture layer whether the
+start is the first start after boot or a restart.
+<<<
+RATIONALE: >>>
+The task receives the start kind as a parameter of its entry function (SPH-PORT-017). The shim
+core sets a task to its entry point at boot and on each reset outcome of the kernel.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-017
+- TYPE: Parent
+  VALUE: SPH-SHIM-006
+
+[REQUIREMENT]
+UID: SPH-SHIM-042
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The memory of a restarted task is zero
+STATEMENT: >>>
+When the kernel restarts a QM task or an unclaimed task, the shim core shall set each byte of the data region of that
+task, which holds its stack, to zero before it sets the task to its entry point. It shall not change
+a cell or a ring that the task writes.
+<<<
+RATIONALE: >>>
+The task runtime initialises the data and the zero-initialised memory of a restarted task
+(SPH-TGT-010), but not its stack or a buffer region of its own. These hold the data of the earlier
+run, for example a session key or a message of a client. An attacker who makes the task fault and
+controls the next run could read it (CC FDP_RIP.1). A cell or a ring is the published state of the
+task, which other tasks read; its sequence rules already keep a reader from a value that is half
+written (SPH-CELL-010).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-021
+- TYPE: Parent
+  VALUE: SPH-STK-050
+- TYPE: Parent
+  VALUE: SPH-SHIM-004
+
+[REQUIREMENT]
+UID: SPH-SHIM-043
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A shared buffer is zero when a peer restarts
+STATEMENT: >>>
+When the kernel restarts a task, the shim core shall set each byte of each writable region of that
+task that is shared with another task or with a bus master to zero, before any task runs again.
+<<<
+RATIONALE: >>>
+A shared block buffer or a DMA buffer holds the data of the last transfer. A restarted peer must not
+read data that the earlier run of the other peer wrote for it (CC FDP_RIP.1). The kernel restarts a
+QM task only, and no task runs during the restart.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-042
+
+[REQUIREMENT]
+UID: SPH-SHIM-055
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A restarted task gets no interrupt of its earlier run
+STATEMENT: >>>
+When the kernel restarts a QM task or an unclaimed task, the shim core shall clear the pending state of each interrupt
+and each source that the image table gives to that task, after the chip layer resets the peripherals
+of the task and before any task runs again. It shall clear:
+
+- the event of each source of the task that the shim core holds (SPH-SHIM-049);
+- the pending state in the shared controller, through the chip layer (SPH-SHIM-027, SPH-SHIM-048);
+- the pending state in the interrupt controller of the processor, through the architecture layer
+  (SPH-SHIM-056).
+
+It shall keep the pending state of each source of another task that the chip layer gives in the same
+read.
+<<<
+RATIONALE: >>>
+The kernel core returns the task to its boot state with no pending notification and each of its
+interrupts masked (SPH-KRN-063). An interrupt that fired while it was masked stays pending below the
+kernel: as a held source in the shim core, as a bit of a shared controller, or as a pending bit of
+the processor controller, which latches an interrupt that is disabled. When the new run unmasks the
+interrupt, the stale event wakes it, and the task handles a device event that its earlier run
+caused. The clear follows the peripheral reset, so that a reset that raises a flag does not leave an
+event either. A flag that the device itself still holds is the state of the device, which the task
+reads at its start (SPH-PORT-092).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-KRN-063
+- TYPE: Parent
+  VALUE: SPH-STK-021
+- TYPE: Parent
+  VALUE: SPH-SHIM-049
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Architecture layer contract
+
+[REQUIREMENT]
+UID: SPH-SHIM-029
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The floating-point state of a task is private or unavailable
+STATEMENT: >>>
+An architecture layer shall either give each task floating-point registers that no other task can
+read or write, or disable the floating-point unit, so that a floating-point instruction of a task is
+a task fault.
+<<<
+RATIONALE: >>>
+A floating-point register that a task wrote and another task reads is a channel between the tasks.
+The compiler fixes the floating-point ABI of each executable, so the layer follows the ABI of the
+target that builds it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-010
+- TYPE: Parent
+  VALUE: SPH-STK-046
+
+[REQUIREMENT]
+UID: SPH-SHIM-030
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Tasks run unprivileged and the kernel runs privileged
+STATEMENT: >>>
+Each task shall execute unprivileged, on a stack of its own. The kernel and the shim shall execute
+privileged, on a stack in kernel memory.
+<<<
+RATIONALE: >>>
+The memory protection unit restricts unprivileged code only, so task code must never run
+privileged. A separate kernel stack keeps a task stack pointer out of the kernel.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-010
+- TYPE: Parent
+  VALUE: SPH-SHIM-022
+
+[REQUIREMENT]
+UID: SPH-SHIM-031
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The call words come from the saved context
+STATEMENT: >>>
+The architecture layer shall read the call words of a system call from the context that the trap
+entry saved in kernel memory, and shall write the result words into that saved context. It shall not
+read the call words from task memory, and shall not write the result words to task memory.
+<<<
+RATIONALE: >>>
+A call word read from task memory would be a kernel access to an address that the task chose. A
+saved context in kernel memory gives the shim core the words with no access to task memory
+(SPH-SHIM-015).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-001
+- TYPE: Parent
+  VALUE: SPH-SHIM-015
+
+[REQUIREMENT]
+UID: SPH-SHIM-032
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: A context switch saves the complete register state
+STATEMENT: >>>
+The architecture layer shall save the complete register state of the task that stops, including
+the floating-point registers when the task used them, and shall restore the complete register state
+of the task that resumes. A task shall not be able to read a register value that another task
+wrote.
+<<<
+RATIONALE: >>>
+Leftover register values are a channel between tasks, and a lost register corrupts the computation
+of the task that resumes.
+No task finds a register value that another task wrote (CC FDP_RIP.1).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-010
+- TYPE: Parent
+  VALUE: SPH-SHIM-001
+
+[REQUIREMENT]
+UID: SPH-SHIM-033
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Each fault has a kind or commands the safe state
+STATEMENT: >>>
+The architecture layer shall report each fault of an unprivileged task as a task fault with its
+kind: a memory access fault or an illegal instruction fault. It shall report each other fault, and
+each fault that it cannot attribute to a task, as a privileged fault.
+<<<
+RATIONALE: >>>
+The shim core needs the kind of each task fault (SPH-SHIM-011), and enters the safe state for each
+fault that it cannot attribute to a task (SPH-SHIM-012).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-011
+- TYPE: Parent
+  VALUE: SPH-SHIM-012
+
+[REQUIREMENT]
+UID: SPH-SHIM-070
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: An instruction of a task causes no privileged fault
+STATEMENT: >>>
+No instruction that a QM task or an unclaimed task executes shall cause a fault that the
+architecture layer reports as a privileged fault. The architecture layer shall report each such
+fault as a task fault of that task.
+<<<
+RATIONALE: >>>
+A privileged fault commands the safe state (SPH-SHIM-012), so a task that can cause one can stop
+each safety task. On an Arm core, a breakpoint instruction with no debugger attached escalates to
+HardFault, and an imprecise BusFault of a store can arrive after the processor entered handler mode.
+Each of these comes from the code of the task, so a QM task or an unclaimed task must not be able to
+cause the safe state with it (SPH-STK-021).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-033
+- TYPE: Parent
+  VALUE: SPH-STK-021
+
+[REQUIREMENT]
+UID: SPH-SHIM-071
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: A task cannot set an interrupt pending
+STATEMENT: >>>
+A task shall not be able to set the pending state of an interrupt in the interrupt controller of the
+processor. The architecture layer shall set this access before the first trap, and shall not depend
+on the access that earlier code left.
+<<<
+RATIONALE: >>>
+A pending interrupt that no device raised gives a notification to the owner of the interrupt. A task
+that can set it can send a false event to a task of another band, also a safety task, with no grant
+of the manifest. On ARMv7-M and ARMv8-M, the bit USERSETMPEND of CCR lets unprivileged code write the
+software trigger register, and a boot ROM or an earlier image can leave it set.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-045
+- TYPE: Parent
+  VALUE: SPH-STK-050
+
+[REQUIREMENT]
+UID: SPH-SHIM-072
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A task region outside the task areas commands the safe state
+STATEMENT: >>>
+At boot, before the first task runs, the shim core shall enter the safe state without a kernel
+decision when a region of a task lies outside each area that the task may reach: for a region that
+is not a device region, the task code area, the task data area of the core, or the shared area when
+the family has one; for a device region, a peripheral area that the chip layer permits a task to own,
+or a task memory area of the board (SPH-PORT-111). It shall also enter the safe state, whatever other
+area holds the region, when a device region of a task that is not a safety task shares a byte with an
+area of a safety task of the chip layer (SPH-PORT-105) or of the board, or when a device region with
+write access shares a byte with a read-only area of the chip layer (SPH-PORT-107) or of the board.
+<<<
+RATIONALE: >>>
+A region over the kernel data, the kernel stack, or a register block that only the chip layer
+writes gives a task access to the protection of each other task. The family declaration assigns the
+memory areas of each core (SPH-PORT-020, SPH-MC-043), the chip layer knows which register
+blocks a task can own, and for which band and access, and the board states the same for the memory
+areas of the product. The kernel refuses a table that breaks the band rules at boot (SPH-KRN-004),
+and the shim core is the last place that can refuse an invalid region before it runs.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-003
+- TYPE: Parent
+  VALUE: SPH-STK-010
+
+[REQUIREMENT]
+UID: SPH-SHIM-034
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The protection unit holds each region exactly or refuses it
+STATEMENT: >>>
+The architecture layer shall enable the memory protection unit with no access for unprivileged code
+outside the programmed regions. It shall program each region record of the running task as one
+region with the base, the size and the access of the record, and shall refuse a region record that
+the unit cannot hold exactly, and an image table whose region rules are not the rules of the unit.
+<<<
+RATIONALE: >>>
+A record that the unit cannot hold exactly would give the task a different grant than the checked
+image table (SPH-KRN-003, SPH-SHIM-003).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-022
+- TYPE: Parent
+  VALUE: SPH-SHIM-003
+
+[REQUIREMENT]
+UID: SPH-SHIM-035
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: A shared region is not cached
+STATEMENT: >>>
+The architecture layer shall program a region record with the shared attribute as memory that the
+data cache of the processor does not hold.
+<<<
+RATIONALE: >>>
+A bus master or another core reads and writes the memory past the data cache of this core. A cached
+copy would give the two sides different values.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-034
+- TYPE: Parent
+  VALUE: SPH-BLD-018
+
+[REQUIREMENT]
+UID: SPH-SHIM-036
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The start kind is the first argument
+STATEMENT: >>>
+When the architecture layer sets a task to its entry point, it shall give the start kind as the
+first argument of the entry function: zero for the first start after boot, and one for a restart.
+<<<
+RATIONALE: >>>
+The task runtime passes the start kind to the entry function of the task (SPH-SHIM-028,
+SPH-PORT-017).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-028
+
+[REQUIREMENT]
+UID: SPH-SHIM-037
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: A task starts from a known register state
+STATEMENT: >>>
+When the architecture layer sets the context of a task to its entry point, it shall set the stack
+pointer to the top of the stack region of the task, the program counter to its entry function, the
+return address to a value that faults, the first argument to the start kind (SPH-SHIM-036), and each
+other register to zero.
+<<<
+RATIONALE: >>>
+A restarted task must start from a known state (SPH-SHIM-024). A return from an entry function is a
+task defect, so it must fault and not run undefined code.
+A restarted task finds no register value of its earlier run (CC FDP_RIP.1).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-024
+
+[REQUIREMENT]
+UID: SPH-SHIM-038
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: A stack overflow faults the task
+STATEMENT: >>>
+A task that writes below the base of its stack shall get a task fault, and shall not change memory
+outside its regions.
+<<<
+RATIONALE: >>>
+A stack overflow that writes into another area of the task or of another task is a silent
+corruption. A fault is a contained failure that the restart policy handles.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-010
+- TYPE: Parent
+  VALUE: SPH-SHIM-011
+
+[REQUIREMENT]
+UID: SPH-SHIM-039
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: A privileged fault halts without the shim core
+STATEMENT: >>>
+When a fault is not taken from an unprivileged task, the architecture layer shall not change a saved
+context and shall not enter the shim core. It shall disable interrupts and command the safe state of
+the chip layer through an operation that holds no state.
+<<<
+RATIONALE: >>>
+A fault taken from privileged code preempted the kernel or the shim, so their state can be in the
+middle of a change. This gives SPH-SHIM-012 on the target.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-012
+- TYPE: Parent
+  VALUE: SPH-STK-022
+
+[REQUIREMENT]
+UID: SPH-SHIM-040
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: One kernel entry at a time
+STATEMENT: >>>
+The architecture layer shall give the system call, the alarm interrupt and each device interrupt of
+the image table one priority, so that one entry to the kernel does not preempt another. It shall give
+each fault of a task a higher priority than that one.
+<<<
+RATIONALE: >>>
+The kernel core takes one event at a time, and the shim core holds one state that it does not lock.
+A fault while the kernel or the shim executes then preempts it, and has a privileged origin
+(SPH-SHIM-039).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-001
+- TYPE: Parent
+  VALUE: SPH-SHIM-012
+
+[REQUIREMENT]
+UID: SPH-SHIM-041
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Idle runs in a context of its own
+STATEMENT: >>>
+When the shim core selects no task, the architecture layer shall wait for an interrupt in a
+privileged context of its own, with a stack in kernel memory, and shall not resume a task context.
+<<<
+RATIONALE: >>>
+The kernel core gives no task to run when each task waits (SPH-KRN-010). An idle task would use a
+table slot and its own regions, and would use its whole budget on each activation.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-001
+- TYPE: Parent
+  VALUE: SPH-SHIM-022
+
+[REQUIREMENT]
+UID: SPH-SHIM-044
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: A task reaches no coprocessor that the manifest does not grant
+STATEMENT: >>>
+The architecture layer shall deny each coprocessor and each processor extension to unprivileged code,
+except the floating-point unit of a hard-float variant (SPH-SHIM-029). It shall set this access
+before the first trap, and shall not depend on the access that earlier code left.
+<<<
+RATIONALE: >>>
+The memory protection unit does not filter a coprocessor instruction. A coprocessor can reach
+hardware with no region, for example the GPIO coprocessor of the RP2350, which drives each pin. A
+boot ROM can leave coprocessors open to unprivileged code, so a task could bypass its grants
+(CC FDP_ACF.1, FPT separation of domains).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-010
+- TYPE: Parent
+  VALUE: SPH-SHIM-030
+
+[REQUIREMENT]
+UID: SPH-SHIM-045
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The architecture layer resets the state that earlier code left
+STATEMENT: >>>
+Before the first trap, the architecture layer shall set the vector table base, the stack limits and
+the interrupt mask of the processor, and shall disable and clear each device interrupt. It shall not
+depend on a value that earlier code left in these registers.
+<<<
+RATIONALE: >>>
+A boot ROM or an earlier image can start the kernel with its own vector table, an open interrupt,
+or a pending interrupt. These are processor registers, so the architecture layer sets them, and a
+chip layer holds no processor register (SPH-PORT-060).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-060
+- TYPE: Parent
+  VALUE: SPH-SHIM-040
+
+[REQUIREMENT]
+UID: SPH-SHIM-046
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The architecture layer enables the alarm interrupt
+STATEMENT: >>>
+When the shim core boots, the architecture layer shall enable the interrupt of the alarm that the
+chip layer names, at the priority of each trap.
+<<<
+RATIONALE: >>>
+The interrupt controller is a processor part. A chip layer that wrote it would hold a processor
+register, and could not serve a chip whose cores have two architectures.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-014
+- TYPE: Parent
+  VALUE: SPH-SHIM-040
+
+[REQUIREMENT]
+UID: SPH-SHIM-047
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The architecture layer gives the processor operations of a chip layer
+STATEMENT: >>>
+The architecture layer shall give the chip layer these processor operations:
+
+- point the vector table at the vector table of the kernel image;
+- invalidate and enable each cache of the processor that is disabled, and leave an enabled cache as
+  it is;
+- reset the processor and the system, after each earlier memory write completes;
+- start other code with a given stack pointer and a given first instruction;
+- signal an event to each other core of the chip, which wakes a core that waits for an event;
+- make a semihosting call.
+<<<
+RATIONALE: >>>
+A chip layer needs these operations at reset and in its safe state, for example to start a ROM
+bootloader. Each of them uses a processor register or a processor instruction. An emulator or an
+attached debugger serves a semihosting call; with no debugger attached, the call does not complete. The architecture
+layer gives them, so that one chip layer serves each architecture of its chip (SPH-PORT-065).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-001
+- TYPE: Parent
+  VALUE: SPH-PORT-065
+
+[REQUIREMENT]
+UID: SPH-SHIM-056
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-LAYER
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The architecture layer clears a pending interrupt
+STATEMENT: >>>
+The architecture layer shall give the shim core an operation that clears the pending state of one
+interrupt in the interrupt controller of the processor. The operation shall not change the enable or
+the pending state of any other interrupt. On a controller that latches no interrupt, the operation
+shall change nothing.
+<<<
+RATIONALE: >>>
+An interrupt controller of the processor can latch an interrupt while it is disabled. The shim core
+clears that state at a restart (SPH-SHIM-055). The controller is a processor part, so the chip layer
+does not write it (SPH-PORT-065).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-055
+- TYPE: Parent
+  VALUE: SPH-SHIM-001
+
+[REQUIREMENT]
+UID: SPH-SHIM-057
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: ARCH-LAYER
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The architecture layer accesses each memory-mapped system register through a typed register
+STATEMENT: >>>
+The architecture layer shall access each memory-mapped register of the processor, for example the
+registers of the system control space, the interrupt controller and the memory protection unit, by
+the rules that SPH-PORT-096, SPH-PORT-097 and SPH-PORT-098 give a chip layer for a peripheral
+register. The register areas that it declares shall hold the memory-mapped registers of the processor
+only.
+<<<
+RATIONALE: >>>
+The memory-mapped registers of the processor are registers at addresses that the architecture
+reference manual fixes, as the registers of a peripheral are at addresses that the chip manual fixes.
+The architecture layer accesses them in the reset handler, the trap path and the safe state, so the
+same argument and the same check apply. An access of task memory at an address that the shim core
+checked is not a register access, and this requirement does not cover it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-096
+- TYPE: Parent
+  VALUE: SPH-PORT-097
+- TYPE: Parent
+  VALUE: SPH-PORT-098
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Built-in test
+
+[REQUIREMENT]
+UID: SPH-SHIM-058
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The images are checked at boot
+STATEMENT: >>>
+Before the first task runs, the shim core shall compute the CRC-32C of SPH-BLD-049 over the kernel
+image, the image table and each task image, as SPH-BLD-049 defines each of them, and shall command
+the safe state when a value differs from the image table, when the length of the kernel image or of
+a task image is zero, or when the length of a task image is larger than its code region. It shall
+compute the CRC-32C with the CRC unit that the chip layer gives
+(SPH-PORT-101), or in software when the chip layer gives none.
+<<<
+RATIONALE: >>>
+A corrupt image in flash, or an image that an update did not write completely, otherwise runs
+(IEC 61508-2 Table A.5). The check detects a random fault only. An attacker who writes the flash also
+writes a matching CRC, and code that an attacker can replace cannot check its own authenticity, so
+the boot path of the integrator checks the authenticity (SPH-AC-049). The build writes each length
+and CRC after the link (SPH-BLD-049), so a zero length shows a kernel image that the build did not
+complete, which must not boot with no check. The software path gives the
+same result on a chip with no suitable CRC unit; it is slower, and its time counts in the boot time
+(SPH-AC-053).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-054
+- TYPE: Parent
+  VALUE: SPH-BLD-049
+
+[REQUIREMENT]
+UID: SPH-SHIM-059
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The memory protection unit is read back at boot
+STATEMENT: >>>
+After the shim core programs the memory protection unit for the first task, it shall read each
+region register back, and shall command the safe state when a register differs from the region
+plan.
+<<<
+RATIONALE: >>>
+A region register that does not take its value removes the isolation without a fault (CC
+FPT_TST.1; IEC 62443-4-2 CR 3.3).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-054
+
+[REQUIREMENT]
+UID: SPH-SHIM-060
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Self-test step call
+STATEMENT: >>>
+A task that the image table grants `self_test` shall be able to run the next step of the self-test
+list of the target. The call shall return the index of the step and pass or fail. Each step shall
+end within the time that the target states for it. A self-test call from a task without the grant
+is a system call violation (SPH-KRN-070).
+<<<
+RATIONALE: >>>
+The registers that the tests read are privileged or shared. The kernel gives the mechanism, and the
+task gives the schedule and the policy; the time counts against its budget.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-055
+
+[REQUIREMENT]
+UID: SPH-SHIM-061
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The memory protection read-back step
+STATEMENT: >>>
+One step of the self-test list of each target with a memory protection unit shall read each region
+register and compare it with the region plan of the calling task.
+<<<
+RATIONALE: >>>
+A region register can change after boot by a fault (CC FPT_TST.1).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-060
+
+[REQUIREMENT]
+UID: SPH-SHIM-062
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The image CRC step
+STATEMENT: >>>
+One step of the self-test list of each target shall compute the CRC-32C of one part of the images,
+and compare the CRC of an image with the image table when its last part is done. The parts shall
+cover each image in one cycle of the list, and no part shall take longer than the time that the
+target states for the step.
+<<<
+RATIONALE: >>>
+A flash cell can change after boot. One part for each step keeps each step short, so the step fits
+in the budget of the calling task, and the cycle of the list sets the diagnostic test interval
+(SPH-AC-054).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-060
+- TYPE: Parent
+  VALUE: SPH-SHIM-058
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Sources of a shared interrupt line
+
+[REQUIREMENT]
+UID: SPH-SHIM-048
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: One event for each pending source
+STATEMENT: >>>
+On a trap of an interrupt line that the image table divides into sources (SPH-PORT-066), the shim
+core shall ask the chip layer for the pending sources of the line, and shall give the kernel core one
+interrupt event with the source number for each pending source that the image table holds and that
+the last outcome does not mask, in the order of the interrupt records of the image table. It shall
+give no event for the line itself.
+<<<
+RATIONALE: >>>
+The kernel core then posts each source to its own owner and masks each source on its own
+(SPH-KRN-030), and its events and proofs do not change. The number of events of one trap is bounded
+by the sources of the line.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-066
+- TYPE: Parent
+  VALUE: SPH-KRN-030
+
+[REQUIREMENT]
+UID: SPH-SHIM-049
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A masked source keeps its event
+STATEMENT: >>>
+The chip layer shall read and clear the pending state of the sources of a line in the hardware when
+the shim core asks for the pending sources. The shim core shall hold the pending state of each source
+that the last outcome masks, and shall give the kernel core the event of a held source after the
+outcome that unmasks it.
+<<<
+RATIONALE: >>>
+A pending bit that stays set in the hardware fires the line again at once, so the line would load the
+processor while a task keeps its source masked. The held state keeps the event for the owner, and the
+interrupt storm of one source costs at most one event until its owner unmasks it, as for an interrupt
+line (SPH-KRN-030, SPH-KRN-031). The shim core holds the state, so one implementation serves each
+chip, and the chip layer only reads and clears its hardware.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-023
+- TYPE: Parent
+  VALUE: SPH-KRN-030
+- TYPE: Parent
+  VALUE: SPH-KRN-031
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Fault interrupts of the chip layer
+
+[REQUIREMENT]
+UID: SPH-SHIM-063
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The shim core enables the fault interrupts of the chip layer
+STATEMENT: >>>
+When the shim core boots, after the chip layer prepares the peripherals, it shall clear the pending
+state of each fault interrupt that the chip layer names and enable it. It shall enter the safe state
+before the first task runs when an interrupt record of the image table or the alarm names a fault
+interrupt.
+<<<
+RATIONALE: >>>
+A chip reports an uncorrectable memory error or a fault of its fault collection unit with a device
+interrupt (SPH-PORT-087). The interrupt controller is a processor part, so a chip layer cannot enable
+the interrupt (SPH-PORT-065). A fault interrupt that a task also owns would give the task an event of
+a hardware fault, or the fault reaction an event of a task, so the boot refuses it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-087
+- TYPE: Parent
+  VALUE: SPH-SHIM-025
+
+[REQUIREMENT]
+UID: SPH-SHIM-064
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The chip layer decides a fault interrupt
+STATEMENT: >>>
+On an interrupt that the chip layer names as a fault interrupt, the shim core shall ask the chip
+layer for the report of the interrupt, and shall give the kernel core no event. When the report is an
+uncorrectable fault, the shim core shall enter the safe state. Else the chip layer counts the
+corrected error, and the running task continues.
+<<<
+RATIONALE: >>>
+An uncorrectable memory error leaves no part of the state that the kernel can trust, so the safe
+state comes with no kernel decision, as for a fault in privileged code (SPH-SHIM-012). A corrected
+error is data for the self-test step of the corrected errors (SPH-PORT-087). The kernel core has no
+record of the interrupt, so an event would be a contract violation.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-087
+- TYPE: Parent
+  VALUE: SPH-SHIM-012
+
+[REQUIREMENT]
+UID: SPH-SHIM-081
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A double flash error in the data of a task does not stop the system
+STATEMENT: >>>
+On a trap of the non-maskable interrupt, the shim core shall ask the chip layer for the report of the
+interrupt (SPH-PORT-108), and shall give the kernel core no event. It shall let the running task
+continue only when the report gives the address of a double error of the flash ECC, and that address
+lies in a region of the running task, and outside the kernel image, each task image and the image
+table. In each other case it shall enter the safe state.
+<<<
+RATIONALE: >>>
+A power loss during a program of the flash leaves a word with a bad ECC. A task that stores data in
+the flash reads each record with its check value, rejects a bad record, and uses another copy. The
+safe state would stop each function of the system for a fault that the data format already detects.
+The image table gives the extent of each image (SPH-SHIM-058), so the shim core refuses an error in
+code or in the table with no other declaration. An error outside the regions of the running task
+was not caused by a read of that task. On the STM32L431, a reset during a program followed by a read
+of the same word can corrupt the recorded address (ES0318, section 2.2.11). That read is of data that
+a task programmed, so a wrong address then either commands the safe state or lets a task continue
+after an error in its own data, which its check value detects (SPH-AC-092). A read in handler mode,
+for example the copy of a system call, gives no trap of the non-maskable interrupt and halts; a task
+copies a record into its RAM before it names it in a system call (SPH-AC-092). The shim core makes
+the decision, so a host test reaches each case (SPH-SHIM-002).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-064
+- TYPE: Parent
+  VALUE: SPH-STK-021
+
+[REQUIREMENT]
+UID: SPH-SHIM-083
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The shim core refuses an incomplete list of hardware safety mechanisms
+STATEMENT: >>>
+When the shim core boots, it shall enter the safe state before the first task runs when a hardware
+safety mechanism that the chip layer states has an empty name, faults, reaction or test text, a time
+to the safe-state operation of zero, or a time to the fault signal of zero.
+<<<
+RATIONALE: >>>
+The integrator takes the faults, the reaction, the test and the times of each mechanism from the list
+of the chip layer (SPH-PORT-112, SPH-PORT-115). A test of a chip layer checks only the list of that
+chip layer, and the check of the shim core holds for each chip layer. The list is a constant of the
+chip layer, so the check gives the same result at each boot, and the first boot of a new chip layer
+shows an incomplete list.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-112
+- TYPE: Parent
+  VALUE: SPH-PORT-115
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Kernel memory
+
+[REQUIREMENT]
+UID: SPH-SHIM-082
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: SHIM-CORE
+ALLOCATION: SW
+VERIFICATION: Test, Analysis
+TITLE: The shim core boots in its own static memory
+STATEMENT: >>>
+The boot of the shim core shall build the state of the shim core in the static memory that holds
+it. It shall not build a copy of that state on the kernel stack.
+<<<
+RATIONALE: >>>
+The kernel stack holds the largest use of each exception handler, and the boot runs in the first
+trap. A boot that builds the state and returns it by value puts more than one copy of the state on
+the kernel stack. On a Cortex-M4 at a task capacity of 32, such a boot takes about 20 KB of kernel
+stack once, and the stack must still be sized for it. A part with 64 KB of SRAM then has little
+memory left for its tasks.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-002
+
+[[/SECTION]]

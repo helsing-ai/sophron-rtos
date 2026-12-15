@@ -1,0 +1,153 @@
+// SPDX-FileCopyrightText: 2026 Helsing GmbH
+// SPDX-License-Identifier: Apache-2.0
+views {
+
+  view context {
+    title 'Context — Sophron, its libraries, applications and demonstrations'
+    include integrator, app_tasks, function_crates, sophron, libraries, demos, broker
+    style element.tag = #qm {
+      color secondary
+    }
+  }
+
+  view containers of sophron {
+    title 'Containers — the elements of the Sophron RTOS'
+    include *
+    include sophron.kernel.*
+    include integrator, app_tasks, function_crates
+    style element.tag = #tool {
+      color amber
+    }
+    style element.tag = #qm {
+      color secondary
+    }
+    style element.tag = #undecided {
+      border dashed
+    }
+  }
+
+  view libraries of libraries {
+    title 'Libraries — generic crates outside the RTOS'
+    include *
+    include app_tasks, function_crates, sophron.io, sophron.safe_io, sophron.peripheral_drivers, sophron.bus_drivers, sophron.can_driver, sophron.kernel.shim_host
+    style element.tag = #qm {
+      color secondary
+    }
+  }
+
+  view demonstrations of demos {
+    title 'Demonstrations — systems on the host port, QEMU and the boards'
+    include *
+    style element.tag = #qm {
+      color secondary
+    }
+  }
+
+  view toolchain {
+    title 'Build — manifest, generator and static analysis'
+    include
+      integrator,
+      sophron.manifest,
+      sophron.boards,
+      sophron.build_tool,
+      sophron.image_table,
+      sophron.elf,
+      sophron.kernel.core,
+      sophron.kernel.chip_stm32h7,
+      sophron.ha_lint
+  }
+
+  view runtime {
+    title 'Runtime — task interface, task runtime, kernel core and shims'
+    include
+      app_tasks,
+      function_crates,
+      sophron.task_api,
+      sophron.task_rt,
+      sophron.cells,
+      sophron.port_crate,
+      sophron.kernel.core,
+      sophron.kernel.shim_core,
+      sophron.kernel.arch_armv7m,
+      sophron.kernel.shim_host,
+      sophron.supervisor,
+      sophron.watchdog,
+      sophron.health,
+      sophron.iwdg,
+      sophron.bus_drivers,
+      sophron.can_driver,
+      sophron.safe_io,
+      sophron.monitor,
+      sophron.image_table
+  }
+
+  view target {
+    title 'Target layer — shim core, architecture layers and chip layers'
+    include
+      sophron.kernel.core,
+      sophron.kernel.shim_core,
+      sophron.kernel.arch_armv7m,
+      sophron.kernel.arch_armv8m,
+      sophron.kernel.arch_rv32,
+      sophron.kernel.chip_qemu,
+      sophron.kernel.chip_stm32h7,
+      sophron.kernel.chip_stm32u5,
+      sophron.kernel.chip_stm32l4,
+      sophron.kernel.chip_rp2350,
+      sophron.kernel.chip_s32k3,
+      sophron.dma_isolation,
+      sophron.task_rt,
+      sophron.task_api
+    style element.tag = #undecided {
+      border dashed
+    }
+    // The support level of each layer (SPH-PROC-040): a dotted border for level 0 and 1.
+    style element.tag = #level0 {
+      color muted
+      border dotted
+    }
+    style element.tag = #level1 {
+      border dotted
+    }
+  }
+
+  view storage {
+    title 'Block storage — block driver tasks, block clients and the storage libraries'
+    include
+      app_tasks,
+      sophron.io,
+      sophron.peripheral_drivers,
+      sophron.task_api,
+      sophron.kernel.shim_host,
+      libraries.block_device,
+      libraries.storage,
+      libraries.sd,
+      libraries.usb_msc,
+      libraries.drivers,
+      demos.recorder_parts
+  }
+
+
+  view ethernet {
+    title 'Ethernet — the network task of the NUCLEO-H753ZI and the FRDM-A-S32K358, the MAC driver, the PHY core and smoltcp'
+    include
+      demos.nucleo_h753zi,
+      demos.s32k3,
+      sophron.kernel.chip_s32k3,
+      sophron.ethernet_driver,
+      sophron.task_rt,
+      sophron.kernel.chip_stm32h7,
+      sophron.io,
+      libraries.net,
+      libraries.drivers
+  }
+
+  dynamic view fault_path {
+    title 'A QM task fault'
+    sophron.kernel.shim_core -> sophron.kernel.core 'fault event (panic, MPU, overrun)'
+    sophron.kernel.core -> sophron.image_table 'band of the task: QM'
+    sophron.supervisor -> sophron.task_api 'recv: fault notification'
+    sophron.supervisor -> sophron.task_api 'fault query, restart(task)'
+    sophron.kernel.shim_core -> sophron.kernel.chip_stm32h7 'reset peripherals, restore held pins'
+  }
+}

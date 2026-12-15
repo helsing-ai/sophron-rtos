@@ -1,0 +1,320 @@
+[DOCUMENT]
+TITLE: Sophron — ST NUCLEO-H753ZI
+UID: BOARD-NUCLEO-H7-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: BOARD-NUCLEO-H7
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: NUCLEO-H753ZI
+
+[REQUIREMENT]
+UID: BOARD-NUCLEO-H7-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOARD-NUCLEO-H7
+ALLOCATION: HW+SW
+VERIFICATION: Test, Inspection
+TITLE: Image placement on the NUCLEO-H753ZI
+STATEMENT: >>>
+The board declaration of the ST NUCLEO-H753ZI shall be the only board of the family `nucleo-h7`. It
+shall name the architecture layer `armv7m-hf` and the chip layer `stm32h7x3`, and shall give these
+areas:
+
+- the kernel code from 0x08000000, the base of flash bank 1, with a size of 128 KiB;
+- the task code in flash bank 1, above the kernel code;
+- the kernel data in DTCM from 0x20010000, with a size of 64 KiB;
+- the task data in the AXI SRAM from 0x24000000, with a size of 512 KiB.
+
+It shall state support level 2.
+<<<
+RATIONALE: >>>
+BOOT_ADD0 has its factory value 0x0800 (RM0433, section 4.4.4, table 21), so the chip starts the
+image at 0x08000000 when BOOT0 is low. DTCM below 0x20010000 holds the request word of the safe
+state of a debug build (SPH-CHIP-H7-009). The task data of each task is in the AXI SRAM, which the
+bus masters of the chip reach (SPH-CHIP-H7-012). Level 2 means that the full check builds the board
+and that a release runs on it (SPH-PROC-040).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+- TYPE: Parent
+  VALUE: SPH-PROC-040
+
+[REQUIREMENT]
+UID: BOARD-NUCLEO-H7-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOARD-NUCLEO-H7
+ALLOCATION: HW+SW
+VERIFICATION: Test, Inspection
+TITLE: The HSE input of the NUCLEO-H753ZI
+STATEMENT: >>>
+The board declaration shall state an external clock of 8 MHz as the oscillator of the board, in the
+`[oscillator]` table with `frequency_hz = 8000000` and `mode = "external"`.
+<<<
+RATIONALE: >>>
+The board fits no HSE crystal. The MCO output of the debug probe gives an 8 MHz clock to PH0-OSC_IN
+through solder bridge SB45 (UM2407, section 7.5.1). The chip layer then sets the bypass mode of HSE
+(SPH-CHIP-H7-018) and computes PLL1 from 8 MHz (SPH-CHIP-H7-019). The firmware of the debug probe
+can change the MCO frequency, so the bench measures the time base (DEMO-NUCLEO-H7-004).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-075
+- TYPE: Parent
+  VALUE: SPH-CHIP-H7-019
+
+[REQUIREMENT]
+UID: BOARD-NUCLEO-H7-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOARD-NUCLEO-H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The console of the NUCLEO-H753ZI
+STATEMENT: >>>
+The board declaration shall give USART3, with its registers at 0x40004800, a size of 1 KiB and
+interrupt 39, as the console port, with the pins TX PD8 and RX PD9, alternate function 7 and
+push-pull outputs.
+<<<
+RATIONALE: >>>
+Solder bridges SB12 and SB19 connect USART3 TX PD8 and RX PD9 to the virtual COM port of the debug
+probe (UM2407, section 7.6.5). The host then reads the console on the USB cable of the debug probe,
+with no other adapter.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-070
+- TYPE: Parent
+  VALUE: SPH-CHIP-H7-020
+
+[REQUIREMENT]
+UID: BOARD-NUCLEO-H7-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOARD-NUCLEO-H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The user LEDs of the NUCLEO-H753ZI
+STATEMENT: >>>
+The board declaration shall give GPIOB as a peripheral that a task can own. Its comment shall state
+that pin 0 drives the green LED LD1 and pin 14 drives the red LED LD3, and that each LED is on when
+its pin is high.
+<<<
+RATIONALE: >>>
+UM2407, section 7.6.1, connects LD1 to PB0 through SB39 and LD3 to PB14. The yellow LED LD2 on PE1
+is a controlled pin (BOARD-NUCLEO-H7-005), so no task owns its port.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+- TYPE: Parent
+  VALUE: SPH-CHIP-H7-021
+
+[REQUIREMENT]
+UID: BOARD-NUCLEO-H7-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOARD-NUCLEO-H7
+ALLOCATION: HW+SW
+VERIFICATION: Test, Inspection
+TITLE: The bench controlled pin of the NUCLEO-H753ZI
+STATEMENT: >>>
+The board declaration shall name PE1, the yellow LED LD2, as a controlled pin, inactive low with the
+pull-down. It shall name no peripheral that the safe state stops. It shall not give GPIOE as a
+peripheral that a task can own.
+<<<
+RATIONALE: >>>
+The board carries no actuator. A controlled pin on an LED shows the reset state and the safe state
+to the eye and to a register read over SWD (DEMO-NUCLEO-H7-003). A task that owns the port of a
+controlled pin can drive it, so no task owns GPIOE. The board has no CAN transceiver and no output
+of TIM1, so the safe state has nothing to stop.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-054
+- TYPE: Parent
+  VALUE: DEMO-NUCLEO-H7-003
+
+[REQUIREMENT]
+UID: BOARD-NUCLEO-H7-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOARD-NUCLEO-H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The debug port of the NUCLEO-H753ZI
+STATEMENT: >>>
+A debug build of the board shall keep the SWD port open. The safe state of a debug build shall halt:
+the board declaration shall not state the ROM bootloader as its end. The board declaration shall
+state, in a comment, the chip name `STM32H753ZI` that `probe-rs` uses for the board.
+<<<
+RATIONALE: >>>
+The on-board debug probe connects to PA13 and PA14 over SWD (UM2407, section 7.3). It is the bench
+interface for the flash write and for the hardware tests. `probe-rs` cannot identify the chip
+without its name. The bench reads the halted state of the safe state over SWD, and a reset into the
+ROM bootloader would remove it (SPH-PORT-071). A fielded unit that uses this board locks the port
+(SPH-AC-030).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-071
+- TYPE: Parent
+  VALUE: SPH-DBG-001
+
+[REQUIREMENT]
+UID: BOARD-NUCLEO-H7-007
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOARD-NUCLEO-H7
+ALLOCATION: HW+SW
+VERIFICATION: Test, Inspection
+TITLE: Peripherals that the NUCLEO-H753ZI does not have
+STATEMENT: >>>
+The board declaration shall not give SPI2, SDMMC1, FDCAN1 or FDCAN2, shall give no pin of FDCAN, and
+shall not name a pin of port I, J or K.
+<<<
+RATIONALE: >>>
+The LQFP144 package has no port I, J or K (DS12117, section 5), and the pins of SPI2 in the chip
+layer are on port I. The board has no card slot and no CAN transceiver (UM2407, section 1). A
+declaration of a peripheral that the board does not connect gives a task a resource that does
+nothing.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+
+[REQUIREMENT]
+UID: BOARD-NUCLEO-H7-008
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: BOARD-NUCLEO-H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The user button of the NUCLEO-H753ZI
+STATEMENT: >>>
+The board declaration shall give GPIOC as a peripheral that a task can own, and an interrupt line
+`button` on PC13 with both edges and interrupt 40. Its comment shall state that the blue button B1
+drives PC13.
+<<<
+RATIONALE: >>>
+Solder bridge SB51 connects B1 to PC13 (UM2407, section 7.6.2). A task that owns GPIOC reads the
+level, and a task that owns the line wakes on each press and each release. EXTI lines 10 to 15 share
+interrupt 40 (RM0433, section 19). ES0392, erratum 2.2.30, states that a toggle of PC13 can disturb
+the LSE crystal of an LQFP package, so no task uses the LSE while B1 changes.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+- TYPE: Parent
+  VALUE: SPH-PORT-029
+
+[REQUIREMENT]
+UID: BOARD-NUCLEO-H7-009
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: BOARD-NUCLEO-H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The Ethernet MAC of the NUCLEO-H753ZI
+STATEMENT: >>>
+The board declaration shall declare `eth` at 0x4002_8000 with 0x2000 bytes, interrupt 61 and its own
+bus master, and its RMII pins PA1, PA2, PA7, PB13, PC1, PC4, PC5, PG11 and PG13, each on AF11 with
+push-pull output.
+<<<
+RATIONALE: >>>
+The board connects these pins to the LAN8742A PHY through RMII (UM2407, section 7.6.7). The register
+block of the MAC has 0x1400 bytes (RM0433, table 8). A region of the memory protection unit is a
+power of two on its own alignment, so the declaration gives 0x2000 bytes; the rest are reserved
+addresses.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-070
+- TYPE: Parent
+  VALUE: SPH-PORT-045
+
+[REQUIREMENT]
+UID: BOARD-NUCLEO-H7-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: BOARD-NUCLEO-H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The PHY of the NUCLEO-H753ZI
+STATEMENT: >>>
+The board shall connect a LAN8742A at MDIO address 0, which gives the 50 MHz RMII reference clock to
+PA1.
+<<<
+RATIONALE: >>>
+The schematic of the MB1364 connects the `nINT/REFCLKO` pin of the PHY to PA1 and pulls the
+`RXER/PHYAD0` strap to ground. The PHY interrupt does not reach the processor, so the network task
+reads the link state over MDIO.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+
+[REQUIREMENT]
+UID: BOARD-NUCLEO-H7-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: BOARD-NUCLEO-H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The link of the NUCLEO-H753ZI
+STATEMENT: >>>
+The board declaration shall state the link of `eth` as 100 Mbit/s, full duplex.
+<<<
+RATIONALE: >>>
+ES0392, erratum 2.26.20: at 10 Mbit/s on RMII, false dribble and CRC errors make the MAC of the
+STM32H7 drop frames. Full duplex has no collisions on the direct link and on a switch port.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-084
+
+[REQUIREMENT]
+UID: BOARD-NUCLEO-H7-012
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: BOARD-NUCLEO-H7
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The FDCAN block of the NUCLEO-H753ZI
+STATEMENT: >>>
+The board declaration shall give `fdcan` at 0x4000_A000 with 0x1000 bytes, and no pin of it.
+<<<
+RATIONALE: >>>
+The region covers the registers of FDCAN1 and FDCAN2, the clock calibration unit, and the first
+1 KiB of the message RAM (RM0433, table 8), in one region of the memory protection unit. The board
+has no CAN transceiver (UM2407, section 1), so only the internal loopback of the controller runs on
+it, which needs no pin.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-021
+- TYPE: Parent
+  VALUE: SPH-CHIP-H7-040
+
+[[/SECTION]]

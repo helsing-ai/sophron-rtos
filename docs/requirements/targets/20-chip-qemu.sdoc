@@ -1,0 +1,180 @@
+[DOCUMENT]
+TITLE: Sophron — QEMU chip layers
+UID: SPH-CHIP-QEMU-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-CHIP
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: MPS2 machines mps2-an386 and mps2-an500
+
+[REQUIREMENT]
+UID: SPH-CHIP-MPS2-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-QEMU
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Time base of the MPS2 machines
+STATEMENT: >>>
+The chip layer for mps2-an386 and mps2-an500 shall give the monotonic time from one counter of the
+CMSDK dual timer at address 0x40002000, extended to 64 bits in software, and shall give the alarm from
+the other counter of the same dual timer, on interrupt 10.
+<<<
+RATIONALE: >>>
+The dual timer counts at the 25 MHz system clock of the machine. A free-running counter for the time
+and a one-shot counter for the alarm give one clock for the kernel core (SPH-SHIM-013,
+SPH-SHIM-014). Both machines have the same CMSDK peripherals at the same addresses.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-013
+- TYPE: Parent
+  VALUE: SPH-SHIM-014
+
+[REQUIREMENT]
+UID: SPH-CHIP-MPS2-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-QEMU
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Safe state of the MPS2 machines
+STATEMENT: >>>
+The safe-state operation of the chip layer for mps2-an386 and mps2-an500 shall disable each
+interrupt, write a safe-state report through semihosting, and stop the emulator with a non-zero exit
+status.
+<<<
+RATIONALE: >>>
+The emulated machine has no actuator. The exit status lets the check recipe tell a safe state from a
+normal end of the demonstration. Semihosting is available to privileged code only, so a task cannot
+stop the emulator.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-025
+
+[REQUIREMENT]
+UID: SPH-CHIP-MPS2-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-QEMU
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Device ID of the MPS2 machines
+STATEMENT: >>>
+The chip layer for mps2-an386 and mps2-an500 shall give none as the device ID.
+<<<
+RATIONALE: >>>
+The emulated machines hold no unique ID. The SCC ID register holds one constant for each board model
+(QEMU, `hw/arm/mps2.c`), so two machines give the same value (SPH-PORT-078).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-078
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: MPS3 machine mps3-an524
+
+[REQUIREMENT]
+UID: SPH-CHIP-AN524-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-QEMU
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Time base of mps3-an524
+STATEMENT: >>>
+The chip layer for mps3-an524 shall give the monotonic time from one counter of the dual timer of the
+SSE-200 subsystem, extended to 64 bits in software, and shall give the alarm from the other counter
+of the same dual timer, on interrupt 5.
+<<<
+RATIONALE: >>>
+The dual timer counts at the 32 MHz system clock of the machine (SPH-SHIM-013, SPH-SHIM-014).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-013
+- TYPE: Parent
+  VALUE: SPH-SHIM-014
+
+[REQUIREMENT]
+UID: SPH-CHIP-AN524-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-QEMU
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Safe state of mps3-an524
+STATEMENT: >>>
+The safe-state operation of the chip layer for mps3-an524 shall disable each interrupt, write a
+safe-state report through semihosting, and stop the emulator with a non-zero exit status.
+<<<
+RATIONALE: >>>
+The emulated machine has no actuator. The exit status lets the check recipe tell a safe state from a
+normal end of the demonstration.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-025
+
+[REQUIREMENT]
+UID: SPH-CHIP-AN524-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-QEMU
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Peripheral access of the tasks on mps3-an524
+STATEMENT: >>>
+At boot, the chip layer for mps3-an524 shall permit unprivileged access, in the peripheral protection
+controllers of the SSE-200 subsystem, to each peripheral that a task of the image table owns, and
+to no other peripheral.
+<<<
+RATIONALE: >>>
+The peripheral protection controllers refuse each unprivileged access by default. The memory
+protection unit then decides which task reaches the peripheral; the controllers do not widen any
+grant.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-027
+- TYPE: Parent
+  VALUE: SPH-SHIM-022
+
+[REQUIREMENT]
+UID: SPH-CHIP-AN524-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-QEMU
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Device ID of mps3-an524
+STATEMENT: >>>
+The chip layer for mps3-an524 shall give none as the device ID.
+<<<
+RATIONALE: >>>
+The emulated machine holds no unique ID. The SCC ID register holds one constant for the board model
+(QEMU, `hw/arm/mps2-tz.c`), so two machines give the same value (SPH-PORT-078).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-078
+
+[[/SECTION]]

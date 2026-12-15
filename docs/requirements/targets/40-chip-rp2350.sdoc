@@ -1,0 +1,764 @@
+[DOCUMENT]
+TITLE: Sophron — RP2350 chip layer
+UID: SPH-CHIP-RP2350-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-CHIP-RP2350
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: RP2350 on its Arm cores
+
+[REQUIREMENT]
+UID: SPH-CHIP-RP2350-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test, Inspection
+TITLE: Chip variants of the RP2350 layer
+STATEMENT: >>>
+The chip layer for the RP2350 shall serve the RP2350A and the RP2350B, with core 0 an Arm core and
+core 1 an Arm or a RISC-V core, and shall state the number of GPIO pins of each variant: 30 for the
+RP2350A and 48 for the RP2350B. Core 0
+shall be the safety core. When the manifest gives no task to core 1, core 1 shall stay in the boot
+ROM.
+<<<
+RATIONALE: >>>
+The two variants differ only in the package and the number of pins (SPH-PORT-058). Core 0 runs the
+boot path of the boot ROM and starts core 1, so it is the core that can set the bus permissions of
+core 1 before core 1 runs (SPH-MC-022).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-058
+
+[REQUIREMENT]
+UID: SPH-CHIP-RP2350-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The boot block of the RP2350
+STATEMENT: >>>
+The chip layer shall give an IMAGE_DEF block for a Secure Arm executable for the RP2350, in the
+section `.sophron.boot_block`, as a block loop of one block (RP2350 datasheet, section 5.9).
+<<<
+RATIONALE: >>>
+The boot ROM enters an image only when it finds a valid IMAGE_DEF block in the first 4 KiB of flash
+(SPH-BLD-032).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-BLD-032
+- TYPE: Parent
+  VALUE: SPH-PORT-060
+
+[REQUIREMENT]
+UID: SPH-CHIP-RP2350-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Clocks of the RP2350
+STATEMENT: >>>
+Before the first task starts, the chip layer shall start the crystal oscillator at the frequency that
+the board declares, run clk_ref from it, and give TIMER0 a tick of 1 µs from clk_ref through the tick
+generator. It shall not depend on a clock setting that the boot ROM or an earlier boot left: before
+it writes a PLL, a clock multiplexer or a RESETS bit of a PLL, it shall run clk_sys and clk_ref from
+the crystal and stop clk_usb. It shall give clk_peri the crystal as its source at each boot. It
+shall not change the source of clk_sys before the PLL that it selects reports lock.
+<<<
+RATIONALE: >>>
+The datasheet does not promise that the boot ROM leaves clk_ref on the crystal for each boot path,
+for example a boot from USB (SPH-PORT-060). A switch of clk_sys to a PLL that does not run stops the
+processor and the debug port until a power-on reset. A reset of the processor by AIRCR.SYSRESETREQ
+resets neither CLOCKS nor RESETS (RP2350 datasheet, section 3.7.5), and the reset of a debugger can
+boot through BOOTSEL, which runs clk_sys from PLL_USB. The next boot then starts with clk_sys on a
+PLL, and a reset of that PLL stops clk_sys.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-060
+- TYPE: Parent
+  VALUE: SPH-SHIM-013
+
+[REQUIREMENT]
+UID: SPH-CHIP-RP2350-028
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Sleep clocks of the RP2350
+STATEMENT: >>>
+Before the chip layer changes a clock, it shall write the reset value of each clock enable register
+of CLOCKS: 0xFFFFFFFF to WAKE_EN0 and SLEEP_EN0, and 0x7FFFFFFF to WAKE_EN1 and SLEEP_EN1.
+<<<
+RATIONALE: >>>
+Each clock endpoint of the RP2350 has an enable for the wake state and an enable for the SLEEP
+state, which the chip enters when both processors wait in WFI or WFE and no DMA transfer is
+outstanding (RP2350 datasheet, sections 6.5.1 and 6.5.2). Each enable resets to 1 (section
+8.1.3.5), and bit 31 of WAKE_EN1 and SLEEP_EN1 is reserved. A reset of the processor through
+AIRCR.SYSRESETREQ does not reset CLOCKS (section 3.7.5), so earlier code can leave an enable clear.
+CLK_SYS_TIMER0 and CLK_REF_TICKS, the time base, then stop in the idle context, or a peripheral of a
+task has no clock. The chip layer gives no task the CLOCKS block, so no other code changes them.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-060
+- TYPE: Parent
+  VALUE: SPH-SHIM-013
+
+[REQUIREMENT]
+UID: SPH-CHIP-RP2350-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Time base of the RP2350
+STATEMENT: >>>
+The chip layer shall give the monotonic time from the 64-bit count of TIMER0 at 1 MHz, and the alarm
+from alarm 0 of TIMER0, on interrupt TIMER0_IRQ_0. It shall declare its alarm latency.
+<<<
+RATIONALE: >>>
+TIMER0 counts 64 bits, so the time needs no extension in software (SPH-SHIM-013, SPH-SHIM-014). The
+architecture layer enables the interrupt (SPH-SHIM-046).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-013
+- TYPE: Parent
+  VALUE: SPH-SHIM-014
+
+[REQUIREMENT]
+UID: SPH-CHIP-RP2350-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Bus permission of the RP2350
+STATEMENT: >>>
+Before the first task runs, the chip layer shall write the ACCESSCTRL register of each peripheral that
+a device region of the image table names so that Secure unprivileged code reaches it, and shall
+write each other peripheral register of ACCESSCTRL so that it does not. On core 0, it shall then set
+ACCESSCTRL_LOCK for core 1 and the DMA, after the domain setting of core 1 (SPH-CHIP-RP2350-013).
+<<<
+RATIONALE: >>>
+ACCESSCTRL refuses an access at the bus (RP2350 datasheet, section 10.6), so a task that the memory
+protection unit lets through still reaches only its own peripherals (SPH-PORT-064). The lock keeps
+code on core 1 or a DMA channel from widening the setting.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-064
+
+[REQUIREMENT]
+UID: SPH-CHIP-RP2350-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Peripherals of the tasks on the RP2350
+STATEMENT: >>>
+Before the first task starts, the chip layer shall release from reset each peripheral that the
+manifest gives to a task, and shall give each pin of such a peripheral its function in IO_BANK0 and
+its pad setting in PADS_BANK0, with the pad isolation removed. For a window of control registers that
+a task owns, it shall give each pin of the window the pull-up and remove its pad isolation, and shall
+not change its control register. It shall leave each other pin isolated.
+<<<
+RATIONALE: >>>
+After reset each peripheral is held in reset and each pad is isolated (SPH-PORT-063). The task that
+owns a window drives a pin through the output override of its control register, which reaches the
+pin only when the pad is not isolated. The pull-up holds a pin high until the task drives it, so a
+chip select starts inactive.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-063
+- TYPE: Parent
+  VALUE: SPH-PORT-027
+
+[REQUIREMENT]
+UID: SPH-CHIP-RP2350-007
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Peripheral reset on a restart on the RP2350
+STATEMENT: >>>
+When a task restarts, the chip layer shall reset each peripheral of the task that is not the GPIO
+bank with its own bit of the RESETS register, and with no other bit, and shall then set its pins
+again.
+<<<
+RATIONALE: >>>
+Each peripheral that a task can own has its own bit in RESETS (RP2350 datasheet, section 7.5).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SUP-011
+
+[REQUIREMENT]
+UID: SPH-CHIP-RP2350-008
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Controlled pins of the RP2350
+STATEMENT: >>>
+The reset handler shall drive each controlled pin of the board to its inactive level through the SIO,
+set its pull in PADS_BANK0, remove its pad isolation, and then select the SIO function in IO_BANK0, in
+this order.
+<<<
+RATIONALE: >>>
+The level and the pull are set before the pin becomes an output, so the pin never drives the other
+level (SPH-PORT-059).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-059
+
+[REQUIREMENT]
+UID: SPH-CHIP-RP2350-009
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Safe state of the RP2350
+STATEMENT: >>>
+The safe-state operation shall drive each controlled pin of the board to its inactive level, stop
+each peripheral that the board names for the safe state by its RESETS bit, and stop core 0 in a loop
+with interrupts disabled. It shall write a safe-state word to a fixed address of the kernel data, so
+that a debugger can read that the safe state was entered.
+<<<
+RATIONALE: >>>
+A peripheral held in reset generates no signal. The safe-state word gives a bench test over SWD the
+evidence with no other instrument (SPH-PORT-061).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-061
+
+[REQUIREMENT]
+UID: SPH-CHIP-RP2350-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test, Inspection
+TITLE: No DMA isolation on the RP2350
+STATEMENT: >>>
+The chip layer for the RP2350 shall claim no DMA isolation for any bus initiator.
+<<<
+RATIONALE: >>>
+ACCESSCTRL gives the DMA a permission for each peripheral, but not for each address of the SRAM, so a
+DMA channel that a task programs can write the memory of another task (SPH-PORT-062). A later version
+can confine the DMA with its memory protection unit.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-062
+
+[REQUIREMENT]
+UID: SPH-CHIP-RP2350-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Clocks of the USB controller of the RP2350
+STATEMENT: >>>
+When the manifest gives the USB controller to a task, the chip layer shall, before the first task
+starts:
+
+- start PLL_USB from the crystal with an output of 48 MHz, and run clk_usb from it;
+- start PLL_SYS from the crystal with an output of 150 MHz, and run clk_sys from it;
+- run clk_peri from PLL_USB at 48 MHz.
+
+It shall wait for the lock of each PLL with a bounded number of status reads, and shall not select
+a PLL before it reports lock. When a PLL does not report lock within the bound, the kernel shall
+enter the safe state before the first task starts. When no task owns the USB controller, the chip
+layer shall start neither PLL.
+<<<
+RATIONALE: >>>
+The USB controller needs a clock of 48 MHz, and clk_sys shall run at least 10 % faster than clk_usb
+while the controller is in use (RP2350 datasheet, section 12.7.3.1 and erratum RP2350-E12). The boot
+ROM leaves clk_sys on the ring oscillator at about 48 MHz, which breaks this rule. From a 12 MHz
+crystal, PLL_USB with a feedback divider of 100 and post dividers of 5 and 5 gives 48 MHz, and PLL_SYS
+with 125, 5 and 2 gives 150 MHz, the highest clk_sys at the default core voltage (RP2350 datasheet,
+section 8.6). The flash interface that the boot ROM set divides clk_sys by 3, so the flash clock is
+50 MHz at 150 MHz. A PLL that does not lock is a fault of the hardware, so the system does not start.
+A PLL that no task needs is a source of noise and power for no function. The PL022 runs its bus at
+up to half of clk_peri, so clk_peri at 48 MHz lets an SD card in SPI mode run at its limit of
+25 MHz in place of 6 MHz from the crystal.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-060
+- TYPE: Parent
+  VALUE: SPH-CHIP-RP2350-003
+
+[REQUIREMENT]
+UID: SPH-CHIP-RP2350-024
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Device ID of the RP2350
+STATEMENT: >>>
+The chip layer of core 0 of the RP2350 shall give as the device ID the 64 bits of the OTP rows
+CHIPID0 to CHIPID3, with CHIPID0 as bits 0 to 15 and CHIPID3 as bits 48 to 63.
+<<<
+RATIONALE: >>>
+The RP2350 datasheet, table 1481, states that rows 0x000 to 0x003 hold a 64-bit random identifier of
+the chip, which for practical purposes may be treated as unique. Page 0 is read-only for each access
+(section 13.5.5). ACCESSCTRL permits Secure privileged access to OTP from reset (table 987).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-077
+
+[REQUIREMENT]
+UID: SPH-CHIP-RP2350-026
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: A guarded read of the device ID of the RP2350
+STATEMENT: >>>
+The chip layer of core 0 of the RP2350 shall read the rows CHIPID0 to CHIPID3 through the guarded ECC
+alias OTP_DATA_GUARDED_BASE, as the two 32-bit words at 0x4013_8000 and 0x4013_8004.
+<<<
+RATIONALE: >>>
+Section 13.1.1 of the RP2350 datasheet recommends a guarded read in a Secure context: a read that
+fails gives a bus fault, never a wrong value. A fault in privileged code commands the safe state
+(SPH-SHIM-012). Through an ECC alias the rows are two bytes apart, so one word holds two rows, with
+the even row in bits 0 to 15 (section 13.10).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-RP2350-024
+
+[REQUIREMENT]
+UID: SPH-CHIP-RP2350-027
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Inspection
+TITLE: No memory error detection and no CRC-32C unit on the RP2350
+STATEMENT: >>>
+The chip layer shall state that the RP2350 has no RAM error detection, and shall give no memory
+error step and no CRC operation.
+<<<
+RATIONALE: >>>
+The SRAM of the RP2350 holds no ECC code (SPH-AC-046). The CRC of the DMA sniffer computes only the
+polynomial of IEEE 802.3 (RP2350 datasheet, section 12.6.8.2), so the shim core computes CRC-32C in
+software (SPH-SHIM-058).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-087
+- TYPE: Parent
+  VALUE: SPH-PORT-101
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Two kernels on the two Arm cores of the RP2350
+
+[REQUIREMENT]
+UID: SPH-CHIP-RP2350-012
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Memory domains of the RP2350
+STATEMENT: >>>
+The chip layer shall give core 0 SRAM0 to SRAM3, at 0x20000000 to 0x2003FFFF, and core 1 SRAM4 to
+SRAM7, at 0x20040000 to 0x2007FFFF. Memory that both cores use, for example a cell of two cores and a
+post mailbox, shall be in SRAM8, at 0x20080000 to 0x20080FFF.
+<<<
+RATIONALE: >>>
+ACCESSCTRL grants each SRAM bank to each core, and SRAM0 to SRAM3 and SRAM4 to SRAM7 interleave word
+by word, so a domain holds four banks or one of SRAM8 and SRAM9 (RP2350 datasheet, sections 2.2.3
+and 10.6). ACCESSCTRL has no read-only grant, so core 1 can write each byte of SRAM8, and core 0
+reads it as input from outside its domain (SPH-MC-013, SPH-MC-020).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-MC-020
+- TYPE: Parent
+  VALUE: SPH-MC-013
+
+[REQUIREMENT]
+UID: SPH-CHIP-RP2350-013
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The domain of core 1
+STATEMENT: >>>
+Before core 0 starts core 1, its chip layer shall write ACCESSCTRL so that core 1 reaches only the
+boot ROM, the flash memory, SRAM4 to SRAM8 and TIMER1, with Non-secure access to each of them. It
+shall set FORCE_CORE_NS for core 1, clear each bit of GPIO_NSMASK0 and GPIO_NSMASK1, and set
+ACCESSCTRL_LOCK for core 1 and the DMA. It shall then read each ACCESSCTRL register back and compare
+it with the value that it wrote. A difference shall command the safe state before core 1
+starts.
+<<<
+RATIONALE: >>>
+Core 1 then reaches no peripheral of core 0, no memory of core 0, no block that resets, clocks or
+powers the chip, and not the self-hosted debug window, through which it could drive the debug port
+of core 0. It therefore cannot undo the setting (RP2350 datasheet, section 10.6). With
+FORCE_CORE_NS, each access of core 1 is Non-secure, so a Secure-only grant refuses core 1 even when
+a core bit is wrong, and core 1 sees only the Non-secure bank of the SIO and no GPIO. The lock holds
+until a reset of the chip. The read-back shows a fault of the programming before it matters
+(SPH-MC-022). Core 0 keeps its own access to TIMER1, because a reset of core 0 alone does not reset
+ACCESSCTRL, and the next boot of core 0 sets TIMER1 again. A write of the kernel of core 1 to SRAM0
+gives a precise BusFault on core 1 and does not change the word.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-MC-020
+- TYPE: Parent
+  VALUE: SPH-MC-022
+
+[REQUIREMENT]
+UID: SPH-CHIP-RP2350-014
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The start of core 1
+STATEMENT: >>>
+After the domain setting of core 1, the chip layer of core 0 shall start core 1 at the vector table,
+the stack pointer and the entry of the kernel executable of core 1, with the launch sequence of the
+boot ROM through the Non-secure mailbox of the SIO. It shall stop the sequence after a bounded number
+of steps, and then command the safe state.
+<<<
+RATIONALE: >>>
+The boot ROM holds core 1 in a wait loop until it receives the sequence 0, 0, 1, VTOR, SP, PC
+(RP2350 datasheet, section 5.3). Under FORCE_CORE_NS, core 1 reads the Non-secure bank of the SIO, so
+core 0 writes the sequence through the mirror of that bank at 0xD0020000.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-MC-002
+- TYPE: Parent
+  VALUE: SPH-MC-022
+
+[REQUIREMENT]
+UID: SPH-CHIP-RP2350-015
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The doorbell between the cores of the RP2350
+STATEMENT: >>>
+The chip layer shall give a post between the cores the Non-secure doorbell of the SIO. The board
+declaration shall give each core the 32-byte window of the Non-secure doorbell registers as a
+peripheral that a sending task can own: 0xD0020180 for a task on core 0 and 0xD0000180 for a task on
+core 1. The doorbell interrupt of each core shall be SIO_IRQ_BELL_NS, 28. The chip layer of each core
+shall give each of the eight bits of DOORBELL_IN of its core as a source of line 28, with the source
+numbers 64 to 71 for bits 0 to 7 (SPH-PORT-066). It shall read and clear DOORBELL_IN when the shim
+core asks for the pending sources.
+<<<
+RATIONALE: >>>
+Core 1 reaches only the Non-secure bank of the SIO under FORCE_CORE_NS, and its doorbell write sets
+the Non-secure DOORBELL_IN of core 0. Core 0 reaches that bank through its mirror at 0xD0020000
+(RP2350 datasheet, sections 3.1.1 and 3.1.6). The Non-secure window at offset 0x180 holds only the
+four doorbell registers, so a region on it grants nothing else. The hardware spinlocks are not used
+(erratum RP2350-E2).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-MC-011
+
+[REQUIREMENT]
+UID: SPH-CHIP-RP2350-016
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The time base of core 1
+STATEMENT: >>>
+The chip layer of core 1 shall give the monotonic time from the 64-bit count of TIMER1 at 1 MHz, and
+the alarm from alarm 0 of TIMER1, on interrupt TIMER1_IRQ_0. Before core 1 starts, the chip layer of
+core 0 shall start the tick generator of TIMER1 from the same clock and with the same divider as
+TIMER0, and write the count of TIMER0 into TIMER1. It shall state the bound by which the two counts
+differ.
+<<<
+RATIONALE: >>>
+ACCESSCTRL has no read-only grant, so a core that reads a timer can also write it. Core 1 therefore
+has its own timer. Two tick generators from one clock with one divider count at the same rate, so
+the offset that the copy leaves stays fixed (SPH-MC-014). A write of core 1 to TIMER1 changes only
+the time of core 1, which core 0 reads as input from outside its domain.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-MC-014
+- TYPE: Parent
+  VALUE: SPH-SHIM-013
+
+[REQUIREMENT]
+UID: SPH-CHIP-RP2350-018
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The shared memory starts from zero
+STATEMENT: >>>
+Before core 0 starts core 1, its chip layer shall set each byte of SRAM8, the memory of both cores,
+to zero.
+<<<
+RATIONALE: >>>
+A reset of core 0 by the debugger or by AIRCR.SYSRESETREQ does not reset SRAM, so a ring of two
+cores keeps the push count of the last run. The kernel of core 1 sets a ring that a task of core 1
+writes to zero when it boots, and that can be after a reader on core 0 took the old push count. The
+reader then waits for a count that the writer reaches only after many values, so no value of core 1
+reaches core 0. With SRAM8 set to zero before core 1 starts, each reader and each writer start from
+zero. Without this step, the commands of core 1 reach core 0 only after a reset that clears SRAM8.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-MC-013
+- TYPE: Parent
+  VALUE: SPH-SHIM-004
+
+[REQUIREMENT]
+UID: SPH-CHIP-RP2350-017
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The safe state of two cores of the RP2350
+STATEMENT: >>>
+The safe-state operation of core 0 shall hold core 1 in reset with PSM_FRCE_OFF before it drives
+the controlled pins. The safe-state operation of core 1 shall stop core 1 in a loop with interrupts
+disabled (SPH-MC-005).
+<<<
+RATIONALE: >>>
+A reset of core 1 by the power-on state machine stops its code and its bus accesses at once (RP2350
+datasheet, section 7.4). Core 1 owns no output, so its own stop needs no other step.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-MC-032
+- TYPE: Parent
+  VALUE: SPH-MC-005
+- TYPE: Parent
+  VALUE: SPH-CHIP-RP2350-009
+
+[REQUIREMENT]
+UID: SPH-CHIP-RP2350-025
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Device ID of core 1 of the RP2350
+STATEMENT: >>>
+The chip layer of core 1 of the RP2350 shall give none as the device ID.
+<<<
+RATIONALE: >>>
+The domain of core 1 does not include OTP (SPH-CHIP-RP2350-013), and ACCESSCTRL refuses Non-secure
+access to OTP from reset (RP2350 datasheet, table 987). Core 1 thus cannot read the ID, and gives
+none (SPH-PORT-078). A task that needs the ID runs on core 0.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-078
+
+[REQUIREMENT]
+UID: SPH-CHIP-RP2350-019
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Inspection
+TITLE: Multicore claims that the RP2350 does not support
+STATEMENT: >>>
+The chip layer for the RP2350 shall claim no hardware fault detection of the safety core, no bound on
+the interference of core 1 with core 0, and no confinement of the DMA to the buffers of a task.
+<<<
+RATIONALE: >>>
+The RP2350 has no lockstep core (SPH-AC-046). Both cores execute from the one flash memory through the
+one XIP cache, so code of core 1 adds wait states to the code of core 0 (SPH-MC-024). The DMA
+confinement is the gap of SPH-CHIP-RP2350-010. The RP2350 serves the demonstration of two kernels
+and two architectures, not a safety function.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-MC-024
+- TYPE: Parent
+  VALUE: SPH-MC-021
+- TYPE: Parent
+  VALUE: SPH-AC-046
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: A RISC-V core 1 of the RP2350
+
+[REQUIREMENT]
+UID: SPH-CHIP-RP2350-020
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The architecture of core 1
+STATEMENT: >>>
+The chip layer of core 0 shall select in OTP ARCHSEL, while it holds core 1 in reset, the
+architecture that the board declaration gives core 1: RISC-V for a RISC-V architecture layer, else
+Arm. It shall check in ARCHSEL_STATUS after the release of core 1 that core 1 runs that architecture. A
+difference shall command the safe state before core 1 starts. Core 0 shall stay an Arm core.
+<<<
+RATIONALE: >>>
+ARCHSEL holds one bit for each core, and a core samples its bit when its reset ends, so core 0 can
+change the architecture of core 1 with a reset of core 1 alone (RP2350 datasheet, section 3.9). A part
+with secure boot enabled, or with RISC-V disabled in OTP, runs Arm on each core; the status check
+shows it. A reset of core 0 does not reset ARCHSEL, so the selection of an earlier image stays until
+core 0 changes it: an Arm image of core 1 that starts after a RISC-V image faults until core 0
+selects Arm. ARCHSEL_STATUS reads 2 after the release of a RISC-V core 1.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-067
+- TYPE: Parent
+  VALUE: SPH-MC-002
+
+[REQUIREMENT]
+UID: SPH-CHIP-RP2350-021
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The start of a RISC-V core 1
+STATEMENT: >>>
+To start a RISC-V core 1, the chip layer of core 0 shall clear FORCE_CORE_NS for core 1 while it holds
+core 1 in reset, release core 1, and wait a bounded time for the first word of core 1 on the Secure
+mailbox of the SIO. It shall then set the domain of core 1 with FORCE_CORE_NS and the lock, and read it
+back (SPH-CHIP-RP2350-013), and then give the launch sequence of the boot ROM through the Non-secure
+mailbox, with the trap vector of the kernel of core 1 in place of the vector table, within a bounded
+number of steps. A step that fails shall command the safe state.
+<<<
+RATIONALE: >>>
+The boot ROM of a RISC-V core writes boot RAM, which is Secure only, before it reaches its receive
+loop. Under FORCE_CORE_NS that write faults and core 1 stops in the boot ROM. A reset of core 0 does
+not reset ACCESSCTRL, so a FORCE_CORE_NS of an earlier run is cleared first. The first word on the
+Secure mailbox shows that core 1 passed the write. An Arm `sev` of core 0 wakes the RISC-V core 1 from
+its wait. This order starts the RISC-V code of core 1, and a store of core 1 to SRAM0 then faults on
+core 1.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-RP2350-014
+- TYPE: Parent
+  VALUE: SPH-MC-002
+- TYPE: Parent
+  VALUE: SPH-MC-022
+
+[REQUIREMENT]
+UID: SPH-CHIP-RP2350-022
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Inspection
+TITLE: The weaker start order of a RISC-V core 1
+STATEMENT: >>>
+The chip layer shall claim for a RISC-V core 1 that it runs the code of its boot ROM as Secure until
+core 0 sets FORCE_CORE_NS, and that it runs no instruction of the image of core 1 before the domain of
+core 1 is set and locked.
+<<<
+RATIONALE: >>>
+The Arm core 1 starts with its domain already set (SPH-CHIP-RP2350-013). The RISC-V core 1 cannot,
+because its boot ROM writes boot RAM first. The boot ROM is fixed code of the chip, and core 1 reaches
+the image only through the launch sequence that core 0 gives after the lock, so the gap is the boot ROM
+alone. The RP2350 serves the demonstration, not a safety function (SPH-CHIP-RP2350-019).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-RP2350-019
+- TYPE: Parent
+  VALUE: SPH-MC-021
+
+[REQUIREMENT]
+UID: SPH-CHIP-RP2350-023
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-RP2350
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The chip layer of a RISC-V core 1
+STATEMENT: >>>
+The chip layer of core 1 shall give the same time base, alarm, doorbell sources and safe state on a
+RISC-V core 1 as on an Arm core 1 (SPH-CHIP-RP2350-015, SPH-CHIP-RP2350-016, SPH-CHIP-RP2350-017),
+through the processor operations of the RISC-V architecture layer.
+<<<
+RATIONALE: >>>
+The chip layer holds no processor register (SPH-PORT-065), so one chip layer serves each architecture
+of the chip. The interrupt numbers of the Hazard3 core are the numbers of the chip, so TIMER1_IRQ_0 is
+4 and SIO_IRQ_BELL_NS is 28 on both architectures. The machine timer of the Hazard3 core is Secure
+only, so it gives no alarm under FORCE_CORE_NS, and TIMER1 stays the time base.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-065
+- TYPE: Parent
+  VALUE: SPH-MC-002
+
+[[/SECTION]]

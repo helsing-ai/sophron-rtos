@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-chip-s32k3"
+description = "Sophron chip layer for the NXP S32K358 on its CM7_0 lockstep pair: image header, RAM initialisation, PLL clocks, STM_0 time base, interrupt routing, XRDC domains of the DMA masters, controlled pins and the safe state"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.helsing]
+layer = "chip"
+profile = "safety"
+support = 2
+support_target = 3
+area = "layer"
+role = "Chip layer of the S32K358 (CM7_0)"
+kani = true
+mcdc = true
+metrics = true
+arithmetic = "total"
+unsafe_budget = 13
+
+[lints]
+workspace = true
+
+[dependencies]
+hs-sophron-register = { path = "../../../kernel/register" }
+hs-sophron-shim-core = { path = "../../../kernel/shim-core" }
+hs-sophron-task = { path = "../../../kernel/task" }
+hs-sophron-table = { path = "../../../kernel/table" }
+
+[build-dependencies]
+hs-ha-lint = { path = "../../../tools/ha-lint" }

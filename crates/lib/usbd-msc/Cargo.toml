@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-usbd-msc"
+description = "USB mass storage class (Bulk-Only Transport, SCSI transparent command set) for usb-device"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.helsing]
+layer = "library"
+profile = "qm"
+area = "usb"
+role = "USB mass storage class"
+
+[lints]
+workspace = true
+
+[dependencies]
+usb-device = { path = "../usb-device", package = "hs-sophron-usb-device" }

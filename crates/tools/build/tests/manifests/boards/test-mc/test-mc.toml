@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# The family of two cores of the build-tool tests (SPH-MC-043).
+instruction_set = "thumbv8m"
+float_abi = "soft"
+region_rules = "pmsav8"
+task_regions = 8
+
+[task_code]
+base = 0x10040000
+size = 0x00040000
+
+[task_data]
+base = 0x20010000
+size = 0x00030000
+
+[shared_data]
+base = 0x20080000
+size = 0x00001000
+
+[[core]]
+index = 1
+task_data_base = 0x20050000
+task_data_size = 0x00030000

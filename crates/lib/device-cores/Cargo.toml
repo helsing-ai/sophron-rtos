@@ -1,0 +1,308 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "hs-sophron-device-cores"
+description = "Portable protocol cores for devices: DroneCAN, CRSF, clock alignment, sector encryption, sensors on a bus"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish.workspace = true
+
+[package.metadata.helsing]
+layer = "library"
+profile = "qm"
+support = { icm45686 = 0, bmm350 = 0, bmm150 = 0, icp201xx = 0, crsf = 2, fde = 2, dronecan = 2, dronecan_node = 0, clocksync = 2, synth = 2, phy = 2, icm42688p = 0, icm42670p = 0, icp10125 = 0, dps310 = 0, bmp388 = 0, ilps22qs = 0, ak09918c = 0, mmc5616wa = 0, hmc5883l = 0, qmc5883l = 0, ms4525do = 0, ina2xx = 0, adxl345 = 0, mcp2518fd = 0, i2c_scan = 0, rm3100 = 0, auav = 0, sdm15 = 0, ism330dhcx = 0, iis2mdc = 0, lps22hh = 0, hts221 = 0 }
+area = "driver"
+role = "Device protocol cores and sector encryption"
+kani = true
+
+# The facts of each device core for the support matrix: its class, what it is, and for a sensor, a
+# protocol or a controller its part and its transport (SPH-PROC-048).
+[package.metadata.helsing.devices.icm45686]
+class = "sensor"
+part = "TDK ICM-45686"
+kind = "6-axis IMU, FIFO with watermark"
+transport = "SPI"
+
+[package.metadata.helsing.devices.bmm350]
+class = "sensor"
+part = "Bosch BMM350"
+kind = "3-axis magnetometer, factory compensation"
+transport = "I2C"
+
+[package.metadata.helsing.devices.bmm150]
+class = "sensor"
+part = "Bosch BMM150"
+kind = "3-axis magnetometer, factory compensation"
+transport = "I2C"
+
+[package.metadata.helsing.devices.icp201xx]
+class = "sensor"
+part = "TDK ICP-201xx"
+kind = "Barometer, pressure and temperature"
+transport = "SPI"
+
+[package.metadata.helsing.devices.dronecan]
+class = "protocol"
+part = "DroneCAN (UAVCAN v0)"
+kind = "Rangefinder, air data, magnetometer and GNSS fix in; ESC command, arming, parameters and node status out"
+transport = "CAN"
+
+[package.metadata.helsing.devices.dronecan_node]
+class = "feature"
+kind = "The node side of DroneCAN: node status, air data, magnetic field and range out; node information, parameter, restart and firmware update services"
+
+[package.metadata.helsing.devices.crsf]
+class = "protocol"
+part = "CRSF"
+kind = "Radio-control receiver, 16 channels and link statistics in; telemetry out"
+transport = "serial"
+
+[package.metadata.helsing.devices.phy]
+class = "controller"
+part = "Microchip LAN8742A"
+kind = "10/100 Ethernet PHY, Clause 22 bring-up and link state"
+transport = "MDIO"
+
+[package.metadata.helsing.devices.icm42688p]
+class = "sensor"
+part = "TDK ICM-42688-P, IIM-42652, IIM-42653"
+kind = "6-axis IMU, FIFO"
+transport = "SPI"
+
+[package.metadata.helsing.devices.icm42670p]
+class = "sensor"
+part = "TDK ICM-42670-P"
+kind = "6-axis IMU, FIFO"
+transport = "SPI"
+
+[package.metadata.helsing.devices.icp10125]
+class = "sensor"
+part = "TDK ICP-10125"
+kind = "Barometer, pressure and temperature, factory calibration"
+transport = "I2C"
+
+[package.metadata.helsing.devices.dps310]
+class = "sensor"
+part = "Infineon DPS310"
+kind = "Barometer, pressure and temperature, calibration coefficients"
+transport = "I2C"
+
+[package.metadata.helsing.devices.bmp388]
+class = "sensor"
+part = "Bosch BMP388, BMP390"
+kind = "Barometer, pressure and temperature, factory trimming coefficients"
+transport = "I2C"
+
+[package.metadata.helsing.devices.ilps22qs]
+class = "sensor"
+part = "ST ILPS22QS"
+kind = "Barometer, pressure and temperature"
+transport = "I2C"
+
+[package.metadata.helsing.devices.ak09918c]
+class = "sensor"
+part = "AKM AK09918C"
+kind = "3-axis magnetometer"
+transport = "I2C"
+
+[package.metadata.helsing.devices.mmc5616wa]
+class = "sensor"
+part = "MEMSIC MMC5616WA"
+kind = "3-axis magnetometer"
+transport = "I2C"
+
+[package.metadata.helsing.devices.hmc5883l]
+class = "sensor"
+part = "Honeywell HMC5883L"
+kind = "3-axis magnetometer"
+transport = "I2C"
+
+[package.metadata.helsing.devices.qmc5883l]
+class = "sensor"
+part = "QST QMC5883L"
+kind = "3-axis magnetometer"
+transport = "I2C"
+
+[package.metadata.helsing.devices.rm3100]
+class = "sensor"
+part = "PNI RM3100"
+kind = "3-axis magneto-inductive magnetometer, self-test"
+transport = "I2C"
+
+[package.metadata.helsing.devices.ms4525do]
+class = "sensor"
+part = "TE MS4525DO"
+kind = "Differential pressure for airspeed, with stale and fault status"
+transport = "I2C"
+
+[package.metadata.helsing.devices.auav]
+class = "sensor"
+part = "Amphenol All Sensors AUAV"
+kind = "Differential and absolute pressure, two channels, factory compensation"
+transport = "I2C"
+
+[package.metadata.helsing.devices.sdm15]
+class = "sensor"
+part = "YDLIDAR SDM15"
+kind = "Single-point LIDAR, distance with start sequence and self-test"
+transport = "serial"
+
+[package.metadata.helsing.devices.ina2xx]
+class = "sensor"
+part = "TI INA226, INA228, INA237, INA238"
+kind = "Power monitor, bus voltage, current and power"
+transport = "I2C"
+
+[package.metadata.helsing.devices.adxl345]
+class = "sensor"
+part = "Analog Devices ADXL345"
+kind = "3-axis accelerometer"
+transport = "SPI"
+
+[package.metadata.helsing.devices.mcp2518fd]
+class = "controller"
+part = "Microchip MCP2518FD"
+kind = "CAN FD controller, classic CAN and CAN FD frames"
+transport = "SPI"
+
+[package.metadata.helsing.devices.clocksync]
+class = "feature"
+kind = "Alignment of a remote clock to the local clock"
+
+[package.metadata.helsing.devices.fde]
+class = "feature"
+kind = "AES-256-XTS encryption of a block device"
+
+[package.metadata.helsing.devices.ism330dhcx]
+class = "sensor"
+part = "ST ISM330DHCX"
+kind = "6-axis IMU, self-test, pulsed data-ready"
+transport = "I2C"
+
+[package.metadata.helsing.devices.iis2mdc]
+class = "sensor"
+part = "ST IIS2MDC"
+kind = "3-axis magnetometer, temperature compensation, self-test"
+transport = "I2C"
+
+[package.metadata.helsing.devices.lps22hh]
+class = "sensor"
+part = "ST LPS22HH"
+kind = "Barometer, pressure and temperature"
+transport = "I2C"
+
+[package.metadata.helsing.devices.hts221]
+class = "sensor"
+part = "ST HTS221"
+kind = "Relative humidity and temperature, calibration of the part"
+transport = "I2C"
+
+[package.metadata.helsing.devices.i2c_scan]
+class = "feature"
+kind = "Scan of an I2C bus for bring-up, compared with the declared devices"
+
+[package.metadata.helsing.devices.synth]
+class = "feature"
+kind = "Synthesis of DroneCAN broadcasts and faults for the bench; never in a flight build"
+
+# Each module is behind a feature (SPH-LIB-DEV-002), so the proofs take every module.
+[package.metadata.kani]
+flags = { features = ["all"] }
+
+[lints]
+workspace = true
+
+[features]
+# No module is in the default build: a system takes only the drivers that it has (SPH-LIB-DEV-002).
+default = []
+# Every module, for the tests and the documentation of this crate.
+all = ["clocksync", "crsf", "dronecan", "dronecan_node", "fde", "synth", "health", "sensor", "icm45686", "bmm150", "bmm350", "icp201xx", "phy", "icm42688p", "icm42670p", "icp10125", "dps310", "bmp388", "ilps22qs", "ak09918c", "mmc5616wa", "hmc5883l", "qmc5883l", "rm3100", "ms4525do", "auav", "sdm15", "ina2xx", "adxl345", "mcp2518fd", "i2c_scan", "ism330dhcx", "iis2mdc", "lps22hh", "hts221"]
+# Clock alignment (SPH-LIB-DEV-009).
+clocksync = []
+# CRSF radio-control receiver and telemetry (SPH-LIB-DEV-007).
+crsf = []
+# DroneCAN transfer layer and messages (SPH-LIB-DEV-003).
+dronecan = []
+# The node side of DroneCAN: the broadcasts, requests and responses of a node (SPH-LIB-DEV-086).
+dronecan_node = ["dronecan"]
+# AES-256-XTS sector encryption, as a wrapper block device (SPH-LIB-XTS-001). The aes crate comes in only
+# with this feature.
+fde = ["dep:aes", "dep:zeroize", "aes/zeroize", "dep:hs-sophron-block-device"]
+# Synthesis of the DroneCAN broadcasts, for bench injection (SPH-LIB-DEV-006). A build that flies does
+# not enable it.
+synth = ["dronecan"]
+# The continuous built-in test of a driver of a configured part (SPH-LIB-DEV-033).
+health = []
+# The bring-up contract of the sensor drivers, with the waits from the caller (SPH-LIB-DEV-014).
+sensor = ["dep:embedded-hal", "health"]
+# The ICM-45686 IMU on an SPI device (SPH-LIB-DEV-010).
+icm45686 = ["sensor"]
+# The BMM150 magnetometer on an I2C bus (SPH-LIB-DEV-047).
+bmm150 = ["sensor"]
+# The BMM350 magnetometer on an I2C bus (SPH-LIB-DEV-012).
+bmm350 = ["sensor"]
+# The ICP-201xx barometer on an SPI device (SPH-LIB-DEV-013).
+icp201xx = ["sensor"]
+# The ICM-42688-P, IIM-42652 and IIM-42653 IMUs on an SPI device (SPH-LIB-DEV-018, SPH-LIB-DEV-045).
+icm42688p = ["sensor"]
+# The ICM-42670-P IMU on an SPI device (SPH-LIB-DEV-019).
+icm42670p = ["sensor"]
+# The ICP-10125 barometer on an I2C bus (SPH-LIB-DEV-020).
+icp10125 = ["sensor"]
+# The DPS310 barometer on an I2C bus (SPH-LIB-DEV-021).
+dps310 = ["sensor"]
+# The BMP388 and BMP390 barometers on an I2C bus (SPH-LIB-DEV-046).
+bmp388 = ["sensor"]
+# The ILPS22QS barometer on an I2C bus (SPH-LIB-DEV-022).
+ilps22qs = ["sensor"]
+# The AK09918C magnetometer on an I2C bus (SPH-LIB-DEV-023).
+ak09918c = ["sensor"]
+# The MMC5616WA magnetometer on an I2C bus (SPH-LIB-DEV-024).
+mmc5616wa = ["sensor"]
+# The HMC5883L magnetometer on an I2C bus (SPH-LIB-DEV-025).
+hmc5883l = ["sensor"]
+# The QMC5883L magnetometer on an I2C bus (SPH-LIB-DEV-026).
+qmc5883l = ["sensor"]
+# The RM3100 magnetometer on an I2C bus (SPH-LIB-DEV-077).
+rm3100 = ["sensor"]
+# The MS4525DO differential pressure sensor on an I2C bus (SPH-LIB-DEV-027).
+ms4525do = ["sensor"]
+# The AUAV dual pressure sensor, both channels, on an I2C bus (SPH-LIB-DEV-070).
+auav = ["sensor"]
+# The SDM15 single-point LIDAR on a serial link (SPH-LIB-DEV-081).
+sdm15 = ["sensor"]
+# The INA226, INA228, INA237 and INA238 power monitors on an I2C bus (SPH-LIB-DEV-028).
+ina2xx = ["sensor"]
+# The ADXL345 accelerometer on an SPI device (SPH-LIB-DEV-029).
+adxl345 = ["sensor"]
+# The MCP2518FD CAN FD controller on an SPI device (SPH-LIB-DEV-030).
+mcp2518fd = ["dep:embedded-hal", "health"]
+# A scan of an I2C bus for bring-up, and its comparison with the declared addresses
+# (SPH-LIB-DEV-056, SPH-LIB-DEV-057).
+i2c_scan = ["dep:embedded-hal"]
+# The ISM330DHCX IMU on an I2C bus (SPH-LIB-DEV-049).
+ism330dhcx = ["sensor"]
+# The IIS2MDC magnetometer on an I2C bus (SPH-LIB-DEV-050).
+iis2mdc = ["sensor"]
+# The LPS22HH barometer on an I2C bus (SPH-LIB-DEV-052).
+lps22hh = ["sensor"]
+# The HTS221 humidity and temperature sensor on an I2C bus (SPH-LIB-DEV-053).
+hts221 = ["sensor"]
+# An Ethernet PHY through the Clause 22 registers on MDIO, with the LAN8742A identity
+# (SPH-LIB-DEV-015, SPH-LIB-DEV-016).
+phy = []
+
+[dependencies]
+embedded-hal = { version = "1.0", optional = true }
+aes = { version = "0.8", default-features = false, optional = true }
+# Overwrites each copy of the disk key (SPH-LIB-XTS-003). It is in the tree through ed25519-dalek.
+zeroize = { version = "1.9", default-features = false, optional = true }
+hs-sophron-block-device = { path = "../block-device", optional = true }
+
+[dev-dependencies]
+# Host tests drive the sensor drivers through mock SpiDevice and I2c values.
+embedded-hal-mock = { version = "0.11", default-features = false, features = ["eh1"] }
+# XTS reference implementation, used only as a test oracle for the sector encryption.
+xts-mode = "0.5"
+aes = { version = "0.8", default-features = false }

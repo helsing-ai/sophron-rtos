@@ -1,0 +1,1384 @@
+[DOCUMENT]
+TITLE: Sophron — S32K3 chip layer
+UID: SPH-CHIP-S32K3-DOC
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-CHIP-S32K3
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: S32K358
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-001
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test, Inspection
+TITLE: Chip variants of the S32K3 layer
+STATEMENT: >>>
+The chip layer for the S32K3 shall serve the S32K358, and shall run core 0 of the system on the
+lockstep pair CM7_0 and CM7_1.
+<<<
+RATIONALE: >>>
+The S32K358 has a lockstep pair, CM7_0 with its checker CM7_1, and a third core CM7_2 that runs on
+its own (S32K3 reference manual, chapter 2). The boot ROM starts CM7_0 from the image header, so it
+is core 0 (SPH-PORT-058).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-058
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-002
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The image header of the S32K3
+STATEMENT: >>>
+The chip layer shall give an image header in the section `.sophron.boot_block`: the marker
+0x5AA55AA5 at offset 0, a boot configuration word that enables CM7_0 and selects the non-secure
+boot at offset 4, and the address of the vector table of the kernel image at offset 12.
+Each other word of the 256-byte header shall be 0xFFFFFFFF, and the header shall hold no lifecycle
+configuration word.
+<<<
+RATIONALE: >>>
+The boot ROM starts an image only through a valid header at the start of a flash block (S32K3
+reference manual, section 32.5). A lifecycle configuration word can advance the lifecycle of the
+chip, and that change is not reversible.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-BLD-032
+- TYPE: Parent
+  VALUE: SPH-PORT-060
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-003
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: RAM initialisation on the S32K3
+STATEMENT: >>>
+The reset handler shall write each word of the SRAM with 64-bit writes before the first task runs.
+No code shall read a word of the SRAM before the reset handler writes it. SPH-CHIP-S32K3-023 states
+the initialisation of the DTCM.
+<<<
+RATIONALE: >>>
+The SRAM and the TCM hold an ECC code. A read of a word that no write initialised gives an
+uncorrectable error, and a 32-bit write to the SRAM is a read-modify-write (S32K3 reference manual,
+sections 20.7, 23.1.2 and 23.5). The DTCM takes 32-bit writes (section 20.6), so the kernel data and
+the stack of the reset handler are there.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-060
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-004
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Clocks of the S32K3
+STATEMENT: >>>
+Before the first task starts, the chip layer shall set the processor clock to 240 MHz through the
+PLL from the external oscillator that the board declaration states, with AIPS_PLAT_CLK at 120 MHz,
+AIPS_SLOW_CLK at 60 MHz and the flash wait states for that clock. It shall refuse at build time an
+oscillator frequency that it does not serve.
+<<<
+RATIONALE: >>>
+The boot ROM leaves the chip on the 48 MHz internal oscillator (S32K3 reference manual, section
+24.7). The settings are the 240 MHz settings of the reference manual, Table 155.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-060
+- TYPE: Parent
+  VALUE: SPH-SHIM-013
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-005
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Time base of the S32K3
+STATEMENT: >>>
+The chip layer shall give the monotonic time from STM_0, a 32-bit timer that counts at 1 MHz from
+the internal oscillator, extended to 64 bits in software, and shall give the alarm from compare
+channel 0 of STM_0. It shall declare its alarm latency.
+<<<
+RATIONALE: >>>
+The internal oscillator divided by 48 gives exactly 1 MHz, and does not depend on the PLL (S32K3
+reference manual, chapter 67).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-SHIM-013
+- TYPE: Parent
+  VALUE: SPH-SHIM-014
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-006
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Interrupt routing on the S32K3
+STATEMENT: >>>
+Before the first trap, the chip layer shall route each interrupt that the image table names to
+core 0 only, through MSCM_IRSPRCn, and shall lock each of those routings.
+<<<
+RATIONALE: >>>
+After reset, each interrupt goes to each core (S32K3 reference manual, section 7.6.3.44). A
+routing that the kernel does not set lets another core take an interrupt of a task.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-060
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-007
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Peripheral clocks of the S32K3
+STATEMENT: >>>
+The chip layer shall enable, through MC_ME, the clock of each peripheral that the kernel uses or
+that a device region of the image table names, and of no other peripheral that the boot ROM left
+off.
+<<<
+RATIONALE: >>>
+An access to a peripheral with no clock gives a bus fault (S32K3 reference manual, section 46.1.5).
+A clock that runs for no reason gives another task an effect on the system (SPH-PORT-027).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-027
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-008
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Controlled pins of the S32K3
+STATEMENT: >>>
+The reset handler shall set the inactive level of each controlled pin in SIUL2_GPDO, its pull in
+SIUL2_MSCR, and then enable its output buffer in SIUL2_MSCR.
+<<<
+RATIONALE: >>>
+The level is set before the pin becomes an output, so the pin never drives the other level
+(SPH-PORT-059).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-059
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-009
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Safe state of the S32K3
+STATEMENT: >>>
+The safe-state operation shall drive each controlled pin of the board to its inactive level and
+stop core 0 in a loop with interrupts disabled. It shall write a safe-state word to a fixed address
+of the kernel data, so that a debugger can read that the safe state was entered.
+<<<
+RATIONALE: >>>
+The safe-state word gives a bench test the evidence through the debug port with no other
+instrument (SPH-PORT-061).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-061
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-010
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Inspection
+TITLE: The reset count of the S32K3 boot ROM
+STATEMENT: >>>
+The chip layer shall not command a reset as part of the safe state.
+<<<
+RATIONALE: >>>
+After more than eight functional or destructive resets in sequence, the boot ROM stops to start
+the image and enters its recovery sequence (S32K3 reference manual, sections 32.2 and 32.12). A safe
+state that resets could bring the board to that state.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-061
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-011
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Domains of the bus masters on the S32K3
+STATEMENT: >>>
+The chip layer shall assign the cores to XRDC domain 0, the eDMA to domain 1, and the Ethernet MAC
+and the SD host controller to domain 2. The bus master names of the family are `edma`, `eth` and
+`usdhc`. It shall leave domain 3 to the security engine.
+<<<
+RATIONALE: >>>
+The S32K358 has four domains, and the boot ROM gives domain 3 to the security engine when its
+firmware is installed (S32K3 reference manual, section 32.13.1). Each DMA master has its own domain
+assignment controller (section 19.1.1), so the assignment is static. The Ethernet MAC and the SD
+host controller each belong whole to one driver task (SPH-PORT-045), and share one domain because
+no fifth domain is free.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-076
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-012
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Memory regions of the XRDC on the S32K3
+STATEMENT: >>>
+The chip layer shall give domain 0 read and write access to the SRAM, the TCM through its backdoor
+and the program and data flash, and shall give domains 1 and 2 read and write access to each DMA
+buffer of a bus master of that domain (SPH-BLD-042), in descriptors of 32-byte granularity, and to
+no other memory. The build shall fail when the DMA buffers need more descriptors than a memory
+region controller holds.
+<<<
+RATIONALE: >>>
+A memory region controller has 16 descriptors for the program flash, 16 for SRAM0 and SRAM1, and 16
+for SRAM2 and the TCM backdoor (S32K3 reference manual, section 19.1.2). XRDC grants an access that
+any matching descriptor permits (section 19.5.6.9), so the descriptors of domain 0 do not widen the
+access of a DMA domain.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-076
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-013
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Peripheral access of the XRDC on the S32K3
+STATEMENT: >>>
+The chip layer shall give domain 0 access to each peripheral that the kernel uses or that a device
+region of the image table names, and shall give domains 1 and 2 access to no peripheral.
+<<<
+RATIONALE: >>>
+A DMA master that can write a peripheral register can reconfigure a clock, a pin or the XRDC
+itself. Each peripheral has its own access control slot (S32K3 reference manual, section 19.1.3).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-076
+- TYPE: Parent
+  VALUE: SPH-PORT-064
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-014
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Lock and enable of the XRDC on the S32K3
+STATEMENT: >>>
+After it writes each domain assignment, memory region and peripheral slot, the chip layer shall
+lock each of them, read each back, set XRDC_CR[GVLD], and lock XRDC_CR, before the first task runs.
+A value that does not read back shall command the safe state.
+<<<
+RATIONALE: >>>
+Each lock holds until the next reset (S32K3 reference manual, section 19.8), so no later code can
+widen the access. The read-back shows that the hardware holds the configuration that the build
+decided.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-076
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-015
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Device ID of the S32K3
+STATEMENT: >>>
+The chip layer of the S32K358 shall give as the device ID the 64 bits of the Unique Chip Identifier
+in the UTEST area, with the 32-bit word at 0x1B00_0040 as bits 0 to 31 and the word at 0x1B00_0044
+as bits 32 to 63.
+<<<
+RATIONALE: >>>
+The S32K3 reference manual, table 202 (section 32.4.2), places the 8-byte UID that NXP programs at
+0x1B00_0040 to 0x1B00_0047, and section 35 states that each core can read it. The manual gives no
+bit order inside the 8 bytes, so the chip layer gives the words in address order. MRC0 of the XRDC
+protects the UTEST area, and the plan of the chip layer opens no region for it
+(SPH-CHIP-S32K3-012), so the read comes before the XRDC is enabled (SPH-SHIM-050, section
+19.5.6.5). The UTEST area can be read in the read state of the flash memory, which is the state
+from reset (section 21.5.1.1).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-077
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-024
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: FCCU reactions of the S32K3
+STATEMENT: >>>
+The chip layer shall enable the non-critical faults NCF[0] to NCF[4] and NCF[7] of the FCCU with the
+ALARM state, the alarm interrupt and the EOUT signal, and shall command the safe state on the
+interrupt.
+<<<
+RATIONALE: >>>
+NCF[0] to NCF[3] collect the faults of the lockstep pair, of the interconnect, of the ECC of the
+memories and of the flash. NCF[4] collects the voltage faults of the supplies, and NCF[7] the
+software notification (S32K3 reference manual, Table 296). An interrupt and EOUT, not a functional
+reset, keep the reaction in the safe state of Sophron. NCF[5] stays disabled: it reports a fault when
+the debug port powers up or down while a core is halted (Table 296), so each bench session with a
+debugger would enter the safe state. NCF[6] reports the interrupt monitor, which Sophron does not
+use.
+<<<
+COMMENT: >>>
+Open: whether NXP accepts the interrupt reaction in place of the reset for the claimed diagnostic
+coverage (BIT decision D10).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-054
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-025
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: ERM of the S32K3
+STATEMENT: >>>
+The chip layer shall enable ERM_0 and ERM_1 after the RAM initialisation, clear each flag that the
+initialisation set, command the safe state on a non-correctable error, and give the corrected
+counts to a self-test step.
+<<<
+RATIONALE: >>>
+The S32K3 reference manual, section 51.4: the ERM reports the ECC events of the memories.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-087
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-026
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: FCCU path test of the S32K3
+STATEMENT: >>>
+Before the first task runs, the chip layer shall inject a fake fault with `NCFF` on each enabled
+NCF, confirm its status, and command the safe state when one does not arrive.
+<<<
+RATIONALE: >>>
+A fault path that does not work hides each fault of its source. The fake fault tests the path from
+the FCCU to the reaction.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-024
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-027
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: FCCU lock of the S32K3
+STATEMENT: >>>
+After its configuration, the chip layer shall set `PERMNT_LOCK` of the FCCU.
+<<<
+RATIONALE: >>>
+The lock stops a later change of the FCCU reactions until the next reset (IEC 62443-4-2 CR 3.3).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-024
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-028
+STATUS: Draft
+PRIORITY: Should
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: STCU of the S32K3
+STATEMENT: >>>
+When the board declares it, the chip layer should run LBIST and MBIST before the RAM test of
+SPH-PORT-085, and shall command the safe state when the end flag or the status reports a failure.
+<<<
+RATIONALE: >>>
+The STCU tests the logic and the memories with hardware patterns. It is a board option, off by
+default, until the NXP sequences are in the document set (BIT decision D11).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-054
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-029
+STATUS: Draft
+PRIORITY: Should
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: CRC-32C with the CRC unit of the S32K3
+STATEMENT: >>>
+The chip layer should give the CRC operation of SPH-PORT-101 with the CRC module, set to a 32-bit
+CRC with the polynomial 0x1EDC6F41 in GPOLY, the seed 0xFFFFFFFF, a reflected input, a reflected
+output and a final XOR.
+<<<
+RATIONALE: >>>
+The S32K3 reference manual, chapter 58: the CRC module takes a programmable polynomial and seed, and
+transposes and complements the result, so it computes CRC-32C.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-101
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-031
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Lockstep mode of the S32K3
+STATEMENT: >>>
+Before the first task runs, the chip layer shall read DCMROF19 of DCM_GPR, and shall command the safe
+state when LOCKSTEP_EN is not 1.
+<<<
+RATIONALE: >>>
+A record of the device configuration in the UTEST area selects lockstep or decoupled operation of
+CM7_0 and CM7_1, and DCMROF19[LOCKSTEP_EN] gives the mode that the chip runs in (S32K3 reference
+manual, section 38.2.27). In decoupled operation no checker core compares the results of CM7_0, so a
+wrong result of CM7_0 gives no report to FCCU NCF[0]. The image cannot set the mode, so the chip
+layer reads it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-001
+- TYPE: Parent
+  VALUE: SPH-PORT-114
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-040
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: FCCU monitoring of the TCM of the S32K3
+STATEMENT: >>>
+After the memory preparation writes the ITCM and the DTCM, and before the first task runs, the chip
+layer shall set CM7_0_ITCM_ECC_ERR_EN, CM7_0_DTCM0_ECC_ERR_EN and CM7_0_DTCM1_ECC_ERR_EN of DCMRWD4
+in DCM_GPR, and shall read them back. A bit that does not read back shall command the safe state.
+<<<
+RATIONALE: >>>
+Each of these bits lets an uncorrectable ECC error of a TCM of CM7_0 reach FCCU NCF[2] (S32K3
+reference manual, section 38.2.34). Their reset value is 1, but on the FRDM-A-S32K358 they read 0
+when the image starts, so an uncorrectable error of a TCM then reaches the ERM and not the FCCU or
+EOUT. The TCMs hold no valid ECC code before the memory preparation (SPH-CHIP-S32K3-023,
+SPH-CHIP-S32K3-030), so the bits come after it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-024
+- TYPE: Parent
+  VALUE: SPH-PORT-114
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-032
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Configuration read-back of the FCCU of the S32K3
+STATEMENT: >>>
+After it sets `PERMNT_LOCK` of the FCCU and before the first task runs, the chip layer shall read
+CFG, NCF_CFG0, NCFS_CFG0, NCF_E0, NCF_TOE0, NCF_TO, IRQ_ALARM_EN0, NMI_EN0 and EOUT_SIG_EN0, and shall
+command the safe state when a value differs from the value that it wrote.
+<<<
+RATIONALE: >>>
+CTRL.OPS shows that an operation of the FCCU completed, not that each configuration register holds
+its value (S32K3 reference manual, section 52.7.1.2). A channel that is not enabled, or a reaction
+that is not set, gives no reaction to a fault of its source. The read comes after the lock
+(SPH-CHIP-S32K3-027), so it checks the configuration that the tasks run with.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-024
+- TYPE: Parent
+  VALUE: SPH-PORT-114
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-033
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Configuration read-back of the ERM of the S32K3
+STATEMENT: >>>
+After it enables the reports of ERM_0 and ERM_1 and before the first task runs, the chip layer shall
+read each CRn register that it wrote, and shall command the safe state when a value differs from the
+value that it wrote.
+<<<
+RATIONALE: >>>
+A report enable bit that does not hold its value removes the report of each non-correctable error of
+its memory with no other effect (S32K3 reference manual, section 51.5.2; SPH-CHIP-S32K3-025).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-025
+- TYPE: Parent
+  VALUE: SPH-PORT-114
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-034
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Lockstep comparator test of the S32K3
+STATEMENT: >>>
+Before the first task runs, the chip layer shall inject an error into the lockstep comparator of
+CM7_0 and CM7_1 through EIM_0 channel 16, and shall confirm that the FCCU then reads the ALARM state
+with the status of NCF[0]. It shall then disable the injection and clear the status. It shall command
+the safe state when the status does not arrive or does not clear.
+<<<
+RATIONALE: >>>
+The comparator of the lockstep pair is the mechanism that detects a wrong result of CM7_0
+(SPH-CHIP-S32K3-001). A comparator with a fault of its own hides each such result. EIM_0 channel 16
+inverts the signals that go into the comparator, not the state of a core (S32K3 reference manual,
+Table 275 and section 50.4), so the cores stay in step. The fake fault of SPH-CHIP-S32K3-026 tests
+only the path from the input of NCF[0] to its reaction.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-113
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-024
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-035
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: SRAM ECC test of the S32K3
+STATEMENT: >>>
+Before the first task runs, the chip layer shall test the ECC of SRAM0, SRAM1 and SRAM2 with EIM_2
+channels 0, 1 and 2. For each SRAM it shall:
+
+- inject a single-bit error into a read of a test word, and confirm that the read gives the written
+  value and that the ERM channel of that SRAM counts one corrected error;
+- inject a double-bit error into a read of the test word, and confirm the non-correctable status of
+  that ERM channel and the status of FCCU NCF[2];
+- clear each count and status that the test set.
+
+It shall command the safe state when a result differs.
+<<<
+RATIONALE: >>>
+The ECC of the SRAM gives the run-time coverage of the RAM (SPH-PORT-087). The start-up RAM test
+finds faults of the memory cells, not faults of the ECC logic (SPH-PORT-085). A decoder that does
+not correct, or does not report, hides each soft error. EIM_2 channels 0 to 2 invert the selected
+bits of each read of SRAM0 to SRAM2 while the channel is enabled (S32K3 reference manual, Table 277
+and section 50.4). An inversion of more than two bits is not defined, so the test inverts one bit and
+then two bits.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-113
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-025
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-036
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: TCM ECC test of the S32K3
+STATEMENT: >>>
+Before the first task runs, the chip layer shall test the ECC of the ITCM, the D0TCM and the D1TCM of
+CM7_0 with EIM_0 channels 10, 11 and 12. For each TCM it shall:
+
+- inject a single-bit error into a read of a test word, and confirm that the read gives the value of
+  the test word and that ERM_0 counts one corrected error on the channel of that TCM;
+- inject a double-bit error into a read of the test word, and confirm the non-correctable status of
+  that ERM_0 channel and the status of FCCU NCF[2];
+- clear each count and status that the test set.
+
+It shall make no other read of a TCM while a channel injects, and shall command the safe state when a
+result differs.
+<<<
+RATIONALE: >>>
+The ECC of the TCM gives the run-time coverage of the kernel data and the stacks
+(SPH-CHIP-S32K3-023). EIM_0 channels 10 to 12 invert the selected bits of each read of the TCMs of
+CM7_0 while the channel is enabled (S32K3 reference manual, Table 275). Each read gets the inversion,
+also a read of the stack, so a stack read during the injection of a double-bit error gives an
+uncorrectable error outside the test. Only a 64-bit store of the core writes a word of the ITCM with a
+valid ECC code (section 3.5), so the test word of the ITCM keeps the zero of the memory preparation
+(SPH-CHIP-S32K3-030), and the test does not write it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-113
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-025
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-037
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Interconnect error detection of the S32K3
+STATEMENT: >>>
+Before the first task runs, the chip layer shall set each field of MSCM ENEDC and ENEDC1 that enables
+a check of a path that the S32K358 has, and shall read both registers back. A value that differs
+shall command the safe state.
+<<<
+RATIONALE: >>>
+The address, write data and read data checks of the end-to-end EDC of the interconnect are disabled
+after a reset (S32K3 reference manual, sections 7.6.3.41 and 7.6.3.42). A check that is not enabled
+gives no report of a fault of its path to FCCU NCF[1].
+<<<
+COMMENT: >>>
+The fields that apply to the S32K358 come from the fault map attached to the reference manual. The
+enable gives no report when no fault is present.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-024
+- TYPE: Parent
+  VALUE: SPH-PORT-114
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-038
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Interconnect check test of the S32K3
+STATEMENT: >>>
+Before the first task runs, the chip layer shall inject an error into each gasket monitor of EIM_2
+that a transfer of core 0 passes, during such a transfer, and into the transfers of core 0 to one
+target port of each XBIC instance that core 0 reaches, through XBIC EIR. For each injection it shall
+confirm the status of FCCU NCF[1], then end the injection and clear the status. After each XBIC
+injection it shall clear ESR.VLD of the XBIC instance and confirm that it reads zero. It shall command
+the safe state when a status does not arrive or ESR.VLD does not clear.
+<<<
+RATIONALE: >>>
+An injection into a gasket monitor changes only the compared value, not the data of the transfer
+(S32K3 reference manual, section 50.1.4). An XBIC injection changes only the EDC syndrome of the
+targeted transfers (section 18.3). Each of them tests the checker of a path with no change to the
+data of the system. Each raises an alarm only during a transfer on its path, so the gaskets and the
+XBIC instance of the eDMA, the HSE, the GMAC, the uSDHC and the other cores stay untested: no such
+bus master runs before the first task. The chip layer states them as untested (SPH-PORT-112). An
+XBIC instance records the injected error in ESR and EAR, and keeps ESR.VLD set until software writes
+1 to it (sections 18.1.3 and 18.6.4). A set VLD after the start would show an error that did not
+happen to a reader of the registers after a failure.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-113
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-037
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-039
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test, Analysis
+TITLE: Alarm timeout of the FCCU of the S32K3
+STATEMENT: >>>
+The chip layer shall set NCF_TO of the FCCU to 0x0003_A980, 240 000 periods of FIRC. It shall state
+5 264 µs, the time of 240 000 periods at the lowest frequency of FIRC, as the longest time from the
+ALARM state of an enabled channel to the EOUT signal.
+<<<
+RATIONALE: >>>
+The FCCU leaves the ALARM state for the FAULT state, and drives EOUT, when the alarm timeout expires
+(S32K3 reference manual, section 52.7.1.11). The timeout counts the safe clock of the FCCU, which is
+FIRC (section 52.1.3). FIRC is at least 45.6 MHz, 48 MHz less 5 % (S32K3 data sheet, Table 42), so
+the timeout ends at most 5 263.2 µs after the ALARM state. The safe state does not clear the status
+of a fault, so EOUT signals each fault of an enabled channel within this time, also when the
+processor does not run the safe-state operation.
+The timeout is shorter than the FOSU interval of 0x0006_9780 periods, 9 ms (section 52.1.4), as
+section 52.7.1.11 requires.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-024
+- TYPE: Parent
+  VALUE: SPH-PORT-115
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-041
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Non-maskable interrupt of the FCCU of the S32K3
+STATEMENT: >>>
+The chip layer shall enable the non-maskable interrupt as a reaction of the FAULT state for NCF[0] to
+NCF[4] of the FCCU, but not for NCF[7], and shall command the safe state on that interrupt, also when
+the interrupt preempts the safe-state operation.
+<<<
+RATIONALE: >>>
+The alarm interrupt commands the safe state only when the processor takes it. A fault that stops the
+alarm interrupt, for example interrupts that stay disabled, leaves the FCCU in the ALARM state until
+the alarm timeout ends (SPH-CHIP-S32K3-039). The FCCU then enters the FAULT state. For each channel
+with NMIEN set, it asserts the non-maskable interrupt to each core until the FAULT state ends (S32K3
+reference manual, sections 52.3.2 and 52.7.1.26). The architecture layer gives that interrupt to the
+shim core or to the halt operation, and each of them commands the safe state (SPH-ARCH-V7M-020).
+
+After each fault of NCF[0] to NCF[4] that the alarm interrupt reports, the safe state does not clear
+the status, so the interrupt follows when the alarm timeout ends. The halt operation then runs the
+safe-state operation again, nested in the first, which does not resume. Each step writes a fixed
+value: the inactive level of each controlled pin, FCCU_SW_NCF0, and zero to each byte of each secret
+region. So the second operation completes the safe state, also when it preempts the first in the
+clear of the secret regions. A guard that stopped the second operation would leave that clear
+incomplete.
+
+Only the safe state raises NCF[7] (SPH-CHIP-S32K3-043), so NCF[7] has no non-maskable interrupt.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-024
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-042
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: FCCU monitoring of the supplies and of the software notification of the S32K3
+STATEMENT: >>>
+Before the first task runs, the chip layer shall set VDD2P5_GNG_ERR_EN and VDD1P1_GNG_ERR_EN of
+DCMRWD4, VDD2P5_GNG2_ERR_EN and VDD1P1_GNG2_ERR_EN of DCMRWD15, and SW_NCF_0_EN of DCMRWD5 in
+DCM_GPR, and shall read them back. A bit that does not read back shall command the safe state.
+<<<
+RATIONALE: >>>
+The go/no-go indicators of the 1.1 V and 2.5 V supplies of the PLL and of FXOSC reach FCCU NCF[4]
+only through the first four bits. The software notification FCCU_SW_NCF0 reaches NCF[7] only through
+SW_NCF_0_EN (S32K3 reference manual, sections 38.2.34, 38.2.35 and 38.2.43). The reset value of each
+bit is 1, but the TCM bits of DCMRWD4 read 0 when the image starts on the FRDM-A-S32K358
+(SPH-CHIP-S32K3-040). So the chip layer does not depend on the reset value.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-024
+- TYPE: Parent
+  VALUE: SPH-PORT-114
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-043
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: EOUT signal of the safe state of the S32K3
+STATEMENT: >>>
+After it drives the controlled pins to their inactive level, the safe-state operation shall set
+FCCU_SW_NCF0 of DCMRWF1 in DCM_GPR, and shall keep each other bit of DCMRWF1.
+<<<
+RATIONALE: >>>
+FCCU_SW_NCF0 raises NCF[7], the software notification of the FCCU (S32K3 reference manual, Table 296
+and section 38.2.48). The safe state does not clear NCF[7], so EOUT signals the FAULT state when the
+alarm timeout ends (SPH-CHIP-S32K3-039). EOUT then signals each safe state after the configuration of
+the FCCU, also one that a fault of a task commands. The pins come first, because they are the safe
+state. DCMRWF1 also holds the interface select of the GMAC (SPH-CHIP-S32K3-018).
+
+NCF[7] reaches EOUT only when SW_NCF_0_EN is set and the configuration of the FCCU has activated EOUT
+(SPH-CHIP-S32K3-042, SPH-CHIP-S32K3-052). EOUT does not signal these safe states, and the external
+watchdog covers them (SPH-AC-011):
+
+- a safe state of the reset handler or of the start-up RAM test;
+- a safe state of the boot checks of the shim core, which come before the preparation of the
+  peripherals;
+- a safe state after an enable of SW_NCF_0_EN or a configuration of the FCCU that fails.
+
+In the FAULT state, the chip puts each pad with MSCR.SMC clear at high impedance (S32K3 reference
+manual, section 4.5.7). The controlled pins keep SMC clear, so after the alarm timeout they float as
+at reset, also when the processor runs no code, and the board holds them inactive (SPH-AC-050).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-009
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-024
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-044
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Software notification test of the S32K3
+STATEMENT: >>>
+Before the first task runs, the chip layer shall set FCCU_SW_NCF0, and shall confirm that the FCCU
+then reads the ALARM state with the status of NCF[7]. It shall then clear FCCU_SW_NCF0, and then the
+status. It shall command the safe state when the status does not arrive or does not clear.
+<<<
+RATIONALE: >>>
+The safe state signals on EOUT through this path (SPH-CHIP-S32K3-043). The fake fault of
+SPH-CHIP-S32K3-026 tests NCF[7] from the input of the FCCU. This test also tests the bit of DCMRWF1
+and its enable in DCMRWD5 (SPH-CHIP-S32K3-042). The status clears within the alarm timeout, so the
+test does not drive EOUT (SPH-CHIP-S32K3-039).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-113
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-043
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-045
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Clock monitors of the S32K3
+STATEMENT: >>>
+Before the first task runs, the chip layer shall start CMU_0, which checks FXOSC against FIRC, CMU_3,
+which checks CORE_CLK against FXOSC, and CMU_4, which checks AIPS_PLAT_CLK against FIRC. It shall
+enable the synchronous interrupts of CMU_0 and no asynchronous event of a monitor, and shall command
+the safe state on the interrupt of CMU_0.
+<<<
+RATIONALE: >>>
+A monitor sets FHH or FLL when the frequency of its clock leaves the range of its thresholds (S32K3
+reference manual, sections 24.8 and 56.3.2). FXOSC is the reference of the PLL, so a fault of FXOSC
+changes each clock of the processor and of the buses (SPH-CHIP-S32K3-004). CMU_3 finds a fault of the
+PLL. CMU_4 compares the PLL with FIRC, the clock of the time base and of the FCCU
+(SPH-CHIP-S32K3-005), so it finds a frequency fault of either.
+
+A monitor counts its window in periods of its reference clock, and the reference manual states a
+report only for the loss of the monitored clock (section 56.3.2.1). So no monitor reports a stop of
+FIRC, the reference of CMU_0 and CMU_4. That fault also stops the time base and the alarm timeout of
+the FCCU, and the external watchdog covers it (SPH-AC-011).
+
+An asynchronous event gives a destructive reset. Only the loss of PLL lock can change to an
+interrupt (section 31.3.3, Table 189). A reset is not part of the safe state (SPH-CHIP-S32K3-010).
+Only CMU_0 gives a synchronous interrupt (section 56.6.7). CMU_5 belongs to the HSE (section 56.1.1).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-004
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-046
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Self-test step of the clock monitors of the S32K3
+STATEMENT: >>>
+The chip layer shall give a self-test step that reads the status of CMU_0, CMU_3 and CMU_4, and fails
+when FHH or FLL is set.
+<<<
+RATIONALE: >>>
+CMU_3 and CMU_4 run with no event enabled (SPH-CHIP-S32K3-045), so only a read of their status
+reports a fault of their clock. The self-test interval then bounds the time to find it (SPH-AC-054).
+The external watchdog covers a clock fault that stops the processor (SPH-AC-011).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-091
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-045
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-047
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test, Analysis
+TITLE: Thresholds of the clock monitors of the S32K3
+STATEMENT: >>>
+The chip layer shall set the thresholds of each clock monitor from the nominal ratio of its clock to
+its reference clock, widened by the variation of each of the two clocks and by three counts of the
+monitored clock.
+<<<
+RATIONALE: >>>
+A threshold that is too narrow gives a report with no clock fault, and a threshold that is too wide
+hides a fault. The S32K3 reference manual, section 56.5.2, gives the method and the three counts of
+the module. The S32K3 data sheet gives the variation of FIRC. CORE_CLK comes from FXOSC through the
+PLL, so CMU_3 sees no variation of the crystal.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-045
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-048
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Clock monitor test of the S32K3
+STATEMENT: >>>
+Before the first task runs, the chip layer shall run each of CMU_0, CMU_3 and CMU_4 once with a high
+threshold below the count of its clock and once with a low threshold above it, with no interrupt and
+no event enabled, and shall confirm that FHH and then FLL sets. It shall then clear each event. It
+shall command the safe state when an event does not arrive.
+<<<
+RATIONALE: >>>
+A monitor whose counter or comparator has a fault does not report a fault of its clock (S32K3
+reference manual, section 56.2.1). With thresholds that the healthy clock is outside of, the monitor
+reports with no fault of the clock, so the test changes no clock. No asynchronous event is enabled
+during the test, so it gives no reset. The test does not check the interrupt line of CMU_0: the
+self-test step reads the status of CMU_0 too (SPH-CHIP-S32K3-046), so a lost interrupt still gives
+a report within the self-test interval.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-113
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-045
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-049
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: BIST results of the S32K3
+STATEMENT: >>>
+Before the first task runs, the chip layer shall read LBESW0, LBSSW0, MBESW0, MBSSW0 and ERR_STAT of
+STCU2. It shall command the safe state when a BIST whose end flag is set has the status of a failed
+execution, or when ERR_STAT holds an error flag.
+<<<
+RATIONALE: >>>
+A run of LBIST or MBIST before the image ends with a functional reset, and its end flags and status
+stay over that reset (S32K3 reference manual, sections 54.1.2 and 54.1.17). A failed BIST shows a
+permanent fault of the logic or of a memory. The status is valid only for a BIST whose end flag is set
+(section 54.1.17). ERR_STAT records a run that the BIST watchdog or a loss of PLL lock stopped
+(section 54.9.6). After a reset with no run, each of these registers holds zero, and the check passes.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-054
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-050
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: EOUT pads of the S32K3
+STATEMENT: >>>
+Before it configures the FCCU, the chip layer shall select the FCCU_ERR0 and FCCU_ERR1 functions, with
+the output buffer, the input buffer and MSCR.SMC set, on the pads that the board declaration names for
+EOUT0 and EOUT1. It shall refuse at build time a board declaration that names no pad for one of them.
+<<<
+RATIONALE: >>>
+EOUT leaves the chip only on a pad that selects FCCU_ERR0 or FCCU_ERR1, and these pads are high
+impedance after reset (S32K3 reference manual, section 4.5.2, and the IO signal table attached to it).
+Without them, the time to EOUT that the chip layer states (SPH-PORT-115) has no pin. The input buffer
+lets the chip layer read the level of each pad (SPH-CHIP-S32K3-051).
+
+In the FAULT state of the FCCU, the chip puts each pad with SMC clear at high impedance, and only a
+pad that the one-time programmable configuration dedicates to EOUT ignores SMC (section 4.5.7). With
+SMC set, a pad of FCCU_ERR keeps its function and shows the FAULT state. On the FRDM-A-S32K358, pads
+with SMC clear read the non-faulty levels in the FAULT state, which the inputs of the FS26 hold.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-024
+- TYPE: Parent
+  VALUE: SPH-PORT-115
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-051
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: EOUT pad check of the S32K3
+STATEMENT: >>>
+After it locks the FCCU and prepares the peripherals of the tasks, the chip layer shall read the MSCR
+and the level of each EOUT pad, and STAT.PhysicErrorPin of the FCCU. It shall command the safe state
+when an MSCR does not hold the value of SPH-CHIP-S32K3-050, when PhysicErrorPin is not 01b, when EOUT0
+is not high or when EOUT1 is not low.
+<<<
+RATIONALE: >>>
+In the Bi-Stable protocol with CFG[PS] = 0, EOUT[1:0] is 01 when the FCCU is not faulty, and 10 when
+it is faulty (S32K3 reference manual, Table 300). The FCCU drives opposite levels only after
+CFG[FCCU_SET_AFTER_RESET] changes from 0 to 1 (section 52.3.5), and the read-back of CFG shows that
+bit (SPH-CHIP-S32K3-032). PhysicErrorPin gives the levels that the FCCU drives while EOUT is active
+(section 52.7.1.14). The read of MSCR finds a pad that lost its function, a buffer or SMC, also to a
+write of the preparation of a peripheral. Together they show that the pad drives the non-faulty
+levels.
+
+The level of the pad finds a pad that the board holds at the other level. A pad that drives nothing
+reads the level that the board holds. On the FRDM-A-S32K358 the inputs of the FS26 hold the
+non-faulty levels, so there the level alone does not find a pad that drives nothing.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-050
+- TYPE: Parent
+  VALUE: SPH-PORT-114
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-052
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: FCCU configuration after a failed start-up check of the S32K3
+STATEMENT: >>>
+When the check of the BIST results, of the lockstep mode, of the ERM or of the TCM monitoring fails,
+the chip layer shall still set the enables of SPH-CHIP-S32K3-042, select the EOUT pads and configure
+the FCCU, before it commands the safe state.
+<<<
+RATIONALE: >>>
+The safe state signals on EOUT only through the FCCU. FCCU_SW_NCF0 reaches NCF[7] only with
+SW_NCF_0_EN set, and EOUT leaves the chip only after the configuration activates it on the pads
+(SPH-CHIP-S32K3-043, SPH-CHIP-S32K3-050). A failed BIST or a lockstep pair that runs decoupled is a
+fault that the element outside the chip must see (SPH-AC-094). The chip layer records the number of
+the first check that fails, so the steps that follow do not hide it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-CHIP-S32K3-043
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Ethernet MAC of the S32K3
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-016
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The GMAC of the S32K358
+STATEMENT: >>>
+The chip layer shall support `eth` as a peripheral that a task can own, with the clock gate
+`PRTN2_COFB1_CLKEN[REQ33]` of MC_ME.
+<<<
+RATIONALE: >>>
+S32K3 reference manual, table 263: the GMAC is block 33 of partition 2, and its clock is off after
+reset.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-026
+- TYPE: Parent
+  VALUE: SPH-PORT-027
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-017
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The RMII signals of the GMAC
+STATEMENT: >>>
+The chip layer shall give the RMII signals of `eth` these functions: `MDC` on PTD17, `MDIO` on
+PTD16, `TXD0` on PTC18, `TXD1` on PTB29 and `TX_EN` on PTE9 as outputs, and `REF_CLK` on PTC19,
+`RXD0` on PTC14, `RXD1` on PTB24, `CRS_DV` on PTC15 and `MDIO` as inputs through their input
+multiplexers. It shall set `DSE` on each output pad that has it.
+<<<
+RATIONALE: >>>
+The S32K358 IO signal table gives the source of each pin and its pad type. The pads of PTD16 and
+PTD17 are GPIO-STANDARD pads, which have no `DSE`. The data sheet states the RMII timing with
+`DSE` = 1 and `SRE` = 0 (S32K3xx data sheet, table 58). The GMAC does not use `RX_ER` in RMII mode.
+UM12541 table 14 swaps the names of MDC and MDIO. The IO signal table is correct: a read over MDIO
+with MDC on PTD17 succeeds.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-026
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-018
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: RMII selection on the S32K3
+STATEMENT: >>>
+When a task owns `eth`, the chip layer shall set `DCM_GPR.DCMRWF1.MAC_CONF_SEL` to 0b10 before the
+first task starts, and shall keep each other bit of `DCMRWF1`.
+<<<
+RATIONALE: >>>
+The GMAC samples its interface select at each reset, which includes its software reset (S32K3
+reference manual, section 76.4). The register also holds the software fault bits of the FCCU and
+the CAN timestamp enable.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-027
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-019
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The RMII clocks of the GMAC
+STATEMENT: >>>
+When a task owns `eth`, the chip layer shall, after it gives the pins their functions, switch
+MC_CGM mux 7 and mux 8 to source 24, the RMII clock of the `REF_CLK` pin, each with a divider of 2
+for a link of 100 Mbit/s and of 20 for a link of 10 Mbit/s. It shall set the divider of mux 9 to 1
+on its reset source.
+<<<
+RATIONALE: >>>
+In RMII mode the receive clock and the transmit clock of the GMAC are 25 MHz at 100 Mbit/s and
+2.5 MHz at 10 Mbit/s, derived from the 50 MHz reference clock (S32K3 reference manual, sections
+76.4 and 24.6, table 173). A mux switches only to a clock that runs, so the pins come first. Mux 9
+gives the PTP clock, which Sophron does not use; the software reset of the GMAC ends with this
+setting of mux 9.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-027
+- TYPE: Parent
+  VALUE: SPH-PORT-084
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-020
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-S32K3
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A missing RMII clock
+STATEMENT: >>>
+When the switch of mux 7 or mux 8 to the RMII clock does not succeed, the chip layer shall leave
+the mux on its reset source and shall continue the start of the system.
+<<<
+RATIONALE: >>>
+The network task is QM. A missing reference clock must not stop the safety tasks. The software
+reset of the driver does not end without the clock, and the driver reports it (SPH-DRV-EQOS-006).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-027
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-021
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-S32K3
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The bus clock of the GMAC
+STATEMENT: >>>
+The chip layer shall give the frequency of `AIPS_PLAT_CLK` as a constant.
+<<<
+RATIONALE: >>>
+`AIPS_PLAT_CLK` is the bus clock of the GMAC, 120 MHz in clock option A+ (S32K3 reference manual,
+section 24.6.1.1.3, figure 80). The driver computes the MDC divider from it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-026
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-022
+STATUS: Draft
+PRIORITY: Must
+SCOPE: QM
+COMPONENT: CHIP-S32K3
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The link of the GMAC
+STATEMENT: >>>
+The chip layer shall accept for `eth` a link of 10 Mbit/s or 100 Mbit/s with full or half duplex,
+and shall refuse at build time an `eth` with no link and a link on another peripheral.
+<<<
+RATIONALE: >>>
+The chip layer sets the dividers of the RMII clocks from the speed (SPH-CHIP-S32K3-019), so it
+needs the link of the board.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-084
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-023
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: DTCM initialisation on the S32K3
+STATEMENT: >>>
+The memory preparation of the chip layer (SPH-PORT-095) shall write each word of the DTCM, from
+0x20000000 to 0x2001FFFF, with 32-bit writes before the first write to the stack, and before the
+kernel data is copied. The system shall start after a power-on reset, after a pin reset and after a
+reset by a debug probe that does not write the DTCM.
+<<<
+RATIONALE: >>>
+The DTCM holds an ECC code, and no reset initialises it. A byte or halfword write to a word that no
+32-bit write initialised is a read-modify-write, and gives an uncorrectable error (S32K3 reference
+manual, sections 20.6 and 20.7). The stack of the reset handler and of the kernel is in the DTCM, and
+the first byte store to it gives an imprecise BusFault. On the FRDM-A-S32K358 the kernel then entered
+the safe state at its first table parse (CFSR 0x00000400). A SEGGER J-Link hides the defect, because
+its device script writes the DTCM at each connection. The PEmicro GDB server, the reset switch and a
+power cycle do not write it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-060
+- TYPE: Parent
+  VALUE: SPH-PORT-095
+
+[REQUIREMENT]
+UID: SPH-CHIP-S32K3-030
+STATUS: Draft
+PRIORITY: Must
+SCOPE: SAFETY
+COMPONENT: CHIP-S32K3
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: ITCM initialisation on the S32K3
+STATEMENT: >>>
+The memory preparation of the chip layer (SPH-PORT-095) shall write each doubleword of the ITCM of
+CM7_0, from 0x00000000 to 0x0000FFFF, with 64-bit writes, before the reset handler enables the error
+interrupts of the ERM. The system shall start after a power-on reset, after a pin reset and after a
+reset by a debug probe that does not write the ITCM.
+<<<
+RATIONALE: >>>
+The ITCM holds an ECC code, and no reset initialises it. Only a 64-bit write by a core initialises
+it, and a read before that write gives an uncorrectable error (S32K3 reference manual, sections 3.5,
+20.6 and 20.7). The Cortex-M7 reads a TCM speculatively, so the ITCM gives the error with no
+instruction that reads it. The chip layer enables the non-correctable interrupt of the ITCM channel
+of ERM_0 (SPH-CHIP-S32K3-025), and the error commands the safe state. On the FRDM-A-S32K358, after a
+power cycle with no debug probe attached, the system entered the safe state after its first task
+started, with ERM_0 channel 10, the ITCM of CM7_0, holding a non-correctable error at offset 0. A
+SEGGER J-Link hides the defect, because its device script writes the TCMs at each connection.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-PORT-060
+- TYPE: Parent
+  VALUE: SPH-PORT-095
+
+[[/SECTION]]

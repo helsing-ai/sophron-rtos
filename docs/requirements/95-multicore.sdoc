@@ -1,0 +1,584 @@
+[DOCUMENT]
+TITLE: Sophron — Multicore Extension
+UID: SPH-MULTICORE
+VERSION: 0.1
+CLASSIFICATION: Public
+PREFIX: SPH-MC
+OPTIONS:
+  MARKUP: Markdown
+  AUTO_LEVELS: On
+  NODE_IN_TOC: True
+
+[GRAMMAR]
+IMPORT_FROM_FILE: grammar.sgra
+
+[[SECTION]]
+TITLE: Scope and structure
+
+[REQUIREMENT]
+UID: SPH-MC-001
+STATUS: Draft
+PRIORITY: May
+SCOPE: SAFETY
+COMPONENT: METHOD
+ALLOCATION: PROC
+VERIFICATION: Review
+TITLE: The multicore extension is optional
+STATEMENT: >>>
+The requirements of this document shall apply only to a system whose manifest declares more than one
+processor core. A system with one core shall obey the other documents of the specification and no
+requirement of this document.
+<<<
+RATIONALE: >>>
+Most target platforms have one core for the application. A system on a part with more cores obeys
+this document as well, so that the single-core design does not close it off.
+<<<
+
+[REQUIREMENT]
+UID: SPH-MC-002
+STATUS: Draft
+PRIORITY: May
+SCOPE: SAFETY
+COMPONENT: MULTICORE
+ALLOCATION: SW
+VERIFICATION: Review, Test
+TITLE: One kernel instance for each core
+STATEMENT: >>>
+Each core shall run its own instance of the kernel core, with its own state and its own part of the
+image table. The manifest shall assign each task to one core. No task shall run on a core other
+than the core that the manifest assigns to it.
+<<<
+RATIONALE: >>>
+A kernel instance for each core keeps each kernel decision a deterministic function of one core's
+state and events (SPH-KRN-001). The proofs, tests and coverage of the single-core kernel then apply
+to each instance with no change.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-041
+- TYPE: Parent
+  VALUE: SPH-STK-001
+
+[REQUIREMENT]
+UID: SPH-MC-003
+STATUS: Draft
+PRIORITY: May
+SCOPE: SAFETY
+COMPONENT: MULTICORE
+ALLOCATION: HW+SW
+VERIFICATION: Review, Analysis, Test
+TITLE: The safety core owns all hardware
+STATEMENT: >>>
+The manifest shall name one core as the safety core. Every safety function, and every peripheral and
+every interrupt of a task, shall belong to tasks on the safety core, with one exception: a task on
+another core may own the doorbell of a core and the doorbell interrupt of its own core
+(SPH-MC-011).
+<<<
+RATIONALE: >>>
+With all outputs on the safety core, the safe state does not depend on another core. A core with no
+hardware of its own cannot block or corrupt an output. The safety tasks keep the strict priority
+argument of SPH-STK-012 on the safety core, unchanged by the other cores. The hardware fault
+detection that the safety core needs depends on the safety integrity level of the product, so an
+application condition states it (SPH-AC-046).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-012
+- TYPE: Parent
+  VALUE: SPH-STK-022
+
+[REQUIREMENT]
+UID: SPH-MC-004
+STATUS: Draft
+PRIORITY: May
+SCOPE: SAFETY
+COMPONENT: MULTICORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A supervisor and a safety band on each core
+STATEMENT: >>>
+Each kernel instance shall have its own supervisor task on its core, in the safety band of that
+instance. On a core other than the safety core, no task shall be part of a safety function.
+<<<
+RATIONALE: >>>
+The kernel posts the faults of a task to the supervisor of its instance (SPH-KRN-061), and a kernel
+instance does not reach the tasks of another core (SPH-MC-002). Each instance then runs the
+single-core kernel with no change. The safety function stays on the safety core (SPH-MC-003), so a
+safety band of another core protects only that core.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-MC-002
+- TYPE: Parent
+  VALUE: SPH-STK-021
+
+[REQUIREMENT]
+UID: SPH-MC-005
+STATUS: Draft
+PRIORITY: May
+SCOPE: SAFETY
+COMPONENT: MULTICORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: A fault of another core stops only that core
+STATEMENT: >>>
+The safe-state operation of the chip layer of a core other than the safety core shall stop that
+core, and shall not command the safe state of the system.
+<<<
+RATIONALE: >>>
+The kernel of that core enters its safe state for a fault of its supervisor, as on one core. That
+core owns no output (SPH-MC-003), so its stop drives no output to an unsafe level. The safety core
+detects the stop and answers it as its chip layer states (SPH-MC-030).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-MC-003
+- TYPE: Parent
+  VALUE: SPH-STK-021
+
+[REQUIREMENT]
+UID: SPH-MC-006
+STATUS: Draft
+PRIORITY: May
+SCOPE: SAFETY
+COMPONENT: MULTICORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The image table part names its core
+STATEMENT: >>>
+The image table part of each core shall state the index of its core. The shim core shall refuse an
+image table part whose core index is not the index of the core that runs it, and its kernel shall
+then not start a task.
+<<<
+RATIONALE: >>>
+A kernel executable that is loaded for the wrong core would run the tasks of another core with the
+permissions of this one. The core index makes this fault visible before the first task runs.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-MC-002
+- TYPE: Parent
+  VALUE: SPH-STK-001
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Communication between cores
+
+[REQUIREMENT]
+UID: SPH-MC-010
+STATUS: Draft
+PRIORITY: May
+SCOPE: SAFETY
+COMPONENT: MULTICORE
+ALLOCATION: SW
+VERIFICATION: Test, Analysis
+TITLE: No blocking between cores
+STATEMENT: >>>
+Tasks on different cores shall exchange data only through cells, rings and doorbell posts. A send
+from a task on one core to a task on another core shall be a system call violation (SPH-KRN-070).
+<<<
+RATIONALE: >>>
+The priority rule for sends (SPH-KRN-004) has no meaning between cores. A blocking request between
+cores would let a failure on one core stop a task on another, which is what the rule exists to
+prevent.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-013
+
+[REQUIREMENT]
+UID: SPH-MC-011
+STATUS: Draft
+PRIORITY: May
+SCOPE: SAFETY
+COMPONENT: MULTICORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Doorbell post
+STATEMENT: >>>
+A post from a task on one core to a task on another core shall be a write of the sender to the
+doorbell of the receiving core, through a device region that the image table part of the sender
+grants. The doorbell shall be an interrupt of the receiving core, or a source of an interrupt line
+of the receiving core (SPH-PORT-066), that the image table part of the receiving core gives to the
+receiving task, with its notification bits. The write shall not block the sender.
+<<<
+RATIONALE: >>>
+A doorbell wakes a task that waits for data in a cell or a ring from another core. Each kernel
+handles it as a device region and an interrupt, so the kernel core holds no rule for a second core,
+and its proofs and tests apply with no change. The kernel of the receiver masks the interrupt until
+the receiver unmasks it (SPH-KRN-030), so a fault on the other core cannot load the receiving core
+with interrupts.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-030
+
+[REQUIREMENT]
+UID: SPH-MC-012
+STATUS: Draft
+PRIORITY: May
+SCOPE: SAFETY
+COMPONENT: MULTICORE
+ALLOCATION: SW
+VERIFICATION: Test, Review
+TITLE: Requests to hardware go through a checking server
+STATEMENT: >>>
+A task on another core shall reach a peripheral only through a ring that a declared server task on
+the safety core reads. The server shall read the ring without blocking, and shall check each field
+of each entry before it acts on it. A server shall be the only kind of safety task that may read a
+cell or a ring that a task outside the safety band writes.
+<<<
+RATIONALE: >>>
+This is the multicore form of the QM path to a safety CAN driver. The server
+never waits for the other core, and trusts nothing that the ring holds. The exception to the rule of
+SPH-BLD-002 is limited to declared servers so that it stays a reviewable property of named tasks.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-013
+- TYPE: Parent
+  VALUE: SPH-STK-014
+
+[REQUIREMENT]
+UID: SPH-MC-013
+STATUS: Draft
+PRIORITY: May
+SCOPE: SAFETY
+COMPONENT: MULTICORE
+ALLOCATION: HW+SW
+VERIFICATION: Analysis, Test
+TITLE: Shared cells are coherent between cores
+STATEMENT: >>>
+Each cell and ring that tasks on more than one core use shall be in memory that is not cached by any
+core that uses it, or in memory that the hardware keeps coherent between those cores.
+<<<
+RATIONALE: >>>
+A memory fence orders the accesses of one core. It does not make a write in one core's data cache
+visible to another core. The cell library is correct across cores only on memory that every user
+sees in the same state.
+<<<
+COMMENT: >>>
+Open: whether the selected part keeps any memory coherent between its cores.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-032
+- TYPE: Parent
+  VALUE: SPH-STK-033
+
+[REQUIREMENT]
+UID: SPH-MC-014
+STATUS: Draft
+PRIORITY: May
+SCOPE: SAFETY
+COMPONENT: MULTICORE
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: One time base for all cores
+STATEMENT: >>>
+The monotonic time bases of the kernel instances shall count microseconds at the same rate, with no
+drift between them, and shall differ by no more than a bound that the chip layer states.
+<<<
+RATIONALE: >>>
+Budgets, timer deadlines and the time values in shared cells are compared between cores. Two time
+bases that drift would make those comparisons wrong by the drift. A chip can deny another core the
+write access to the counter of the safety core only by a counter of its own, so the two counts can
+differ by a fixed offset, which the chip layer states.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-030
+
+[REQUIREMENT]
+UID: SPH-MC-015
+STATUS: Draft
+PRIORITY: May
+SCOPE: SAFETY
+COMPONENT: MULTICORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The receiver decides the bits of a post
+STATEMENT: >>>
+The notification bits that a post from another core sets shall come only from the image table part
+of the receiving core.
+<<<
+RATIONALE: >>>
+The doorbell carries no bits that the receiver uses, so a fault on the other core cannot set a bit
+of the receiving task that its own image table part does not give.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-MC-011
+- TYPE: Parent
+  VALUE: SPH-STK-013
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Isolation between cores
+
+[REQUIREMENT]
+UID: SPH-MC-020
+STATUS: Draft
+PRIORITY: May
+SCOPE: SAFETY
+COMPONENT: MULTICORE
+ALLOCATION: HW+SW
+VERIFICATION: Analysis, Test
+TITLE: Domain isolation at the bus
+STATEMENT: >>>
+A bus-level access controller shall assign each bus initiator, each core and each DMA-capable
+peripheral, to a domain. It shall prevent each domain other than the safety core's domain from
+writing the memory of the safety core and from accessing any peripheral. Only the safety core shall
+program the controller.
+<<<
+RATIONALE: >>>
+The memory protection unit of a core is programmed by the kernel of that core. A core that is not
+developed to the integrity of the safety function cannot be trusted to protect the safety core with
+its own protection unit. A controller at the bus, which only the safety core programs, isolates the
+safety core from every other initiator.
+<<<
+COMMENT: >>>
+Baseline candidate: the cross-domain resource controller (XRDC) of the S32K3 series, with its master
+domain assignment, memory region and peripheral access controllers (example; any controller meeting
+the above is acceptable).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-010
+- TYPE: Parent
+  VALUE: SPH-STK-011
+
+[REQUIREMENT]
+UID: SPH-MC-021
+STATUS: Draft
+PRIORITY: May
+SCOPE: SAFETY
+COMPONENT: MULTICORE
+ALLOCATION: HW+SW
+VERIFICATION: Analysis, Test
+TITLE: DMA initiators are confined to their buffers
+STATEMENT: >>>
+The domain of each DMA-capable initiator shall permit writes only to the buffers that the manifest
+declares for it.
+<<<
+RATIONALE: >>>
+This gives SPH-STK-011 a mechanism: a defective DMA descriptor faults at the bus, and does not write
+memory that the initiator does not own.
+<<<
+COMMENT: >>>
+Open: whether the channels of a DMA engine can carry the domain of the master that programmed them,
+or the whole engine shares one domain.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-011
+
+[REQUIREMENT]
+UID: SPH-MC-022
+STATUS: Draft
+PRIORITY: May
+SCOPE: SAFETY
+COMPONENT: MULTICORE
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The domain configuration is locked before other cores run
+STATEMENT: >>>
+At boot, the safety core shall validate the image table of each core, program the domain
+controller from the image table, lock its configuration so that only a system reset can change it,
+read the configuration back and compare it with the image table, and only then release the other
+cores. A difference in the read-back shall command the safe state.
+<<<
+RATIONALE: >>>
+A configuration that is locked before any other initiator runs is static for the life of the boot,
+as SPH-STK-001 requires of the rest of the system. The read-back detects a programming fault before
+it can matter.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-001
+- TYPE: Parent
+  VALUE: SPH-STK-010
+
+[REQUIREMENT]
+UID: SPH-MC-023
+STATUS: Draft
+PRIORITY: May
+SCOPE: SAFETY
+COMPONENT: MULTICORE
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: Periodic read-back of the domain configuration
+STATEMENT: >>>
+A safety task shall read the domain configuration back and compare it with the image table at the
+interval that the manifest gives. A difference shall command the safe state.
+<<<
+RATIONALE: >>>
+A corruption of the controller registers after boot removes the isolation without a visible fault.
+A periodic comparison is a diagnostic for that failure, and the hardware analysis can credit it.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-010
+
+[REQUIREMENT]
+UID: SPH-MC-024
+STATUS: Draft
+PRIORITY: May
+SCOPE: SAFETY
+COMPONENT: MULTICORE
+ALLOCATION: HW+SW
+VERIFICATION: Test, Analysis
+TITLE: Interference from other cores is bounded
+STATEMENT: >>>
+The budget of each safety task shall hold while each other core runs a load that makes the most
+use of shared memory, shared flash and the bus that it can.
+<<<
+RATIONALE: >>>
+The domain controller limits which memory a core can reach, not when it gets access. Cores that use
+separate regions still share the bus, and can share a memory bank and the flash controller, so a
+busy core adds wait states to the accesses of another core. The budgets of the safety tasks are
+valid on a multicore part only when they include this interference. Safety code and data in memory
+that is local to the safety core, such as its tightly-coupled memory, are not on the shared bus; the
+requirement is then met by showing that the safety path makes no access to shared memory.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-012
+- TYPE: Parent
+  VALUE: SPH-STK-020
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Faults
+
+[REQUIREMENT]
+UID: SPH-MC-030
+STATUS: Draft
+PRIORITY: May
+SCOPE: SAFETY
+COMPONENT: MULTICORE
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: Each multicore chip layer states its supervision of the other cores
+STATEMENT: >>>
+The chip layer of each chip family with more than one core shall state how the safety core detects
+that another core stops, the longest time from the stop to the detection, and what the safety core
+does when it detects the stop.
+<<<
+RATIONALE: >>>
+A core with no hardware is one more contained element. Its failure is handled like a QM task fault:
+detected, reported and answered, with no effect on the safety core. The means differ between chip
+families: the number of watchdogs, the reset control of each core and the shared memory. One method
+for every family would fit some of them badly, so each chip layer states its own method, as it states
+its DMA isolation claim (SPH-PORT-062).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-021
+
+[REQUIREMENT]
+UID: SPH-MC-032
+STATUS: Draft
+PRIORITY: May
+SCOPE: SAFETY
+COMPONENT: MULTICORE
+ALLOCATION: HW+SW
+VERIFICATION: Test
+TITLE: The safe state stops each other core
+STATEMENT: >>>
+When the safety core commands the safe state, its chip layer shall stop each other core before it
+stops the safety core.
+<<<
+RATIONALE: >>>
+A core that runs on in the safe state can still write shared memory and post to the safety core.
+The safe state then holds no code that Sophron does not control.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-022
+- TYPE: Parent
+  VALUE: SPH-SHIM-025
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Build tool and host port
+
+[REQUIREMENT]
+UID: SPH-MC-040
+STATUS: Draft
+PRIORITY: May
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The build tool generates a plan for each core and the domain plan
+STATEMENT: >>>
+For a manifest with more than one core, the build tool shall write an image table part, a region
+plan and a linker script part for each core, and a domain plan: the domain of each initiator, the
+memory regions of each domain with their access rights, and the peripheral access of each domain.
+It shall refuse a manifest whose domain plan needs more region descriptors than the controller has.
+<<<
+RATIONALE: >>>
+The domain plan is generated from the manifest alongside the region plan so each initiator domain
+is statically fixed from the same source of truth.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-001
+
+[REQUIREMENT]
+UID: SPH-MC-043
+STATUS: Draft
+PRIORITY: May
+SCOPE: SAFETY
+COMPONENT: BUILD-TOOL
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The board declares the memory of each core
+STATEMENT: >>>
+For a system of more than one core, the family declaration shall state the task data area of each
+core and one shared area for the memory that more than one core uses, and the board declaration
+shall state the kernel code area and the kernel data area of each core, and the doorbell of each
+core. The build tool shall place the data of each task in the task data area of its
+core, each cell or ring that tasks of more than one core use in the shared area, and each other cell
+or ring in the task data area of the core of its tasks. It shall refuse a board whose areas of two
+cores overlap.
+<<<
+RATIONALE: >>>
+The bus-level controller grants memory to a core in units that the chip fixes (SPH-MC-020). Areas that
+the declarations state in those units let the domain plan grant each core its own memory and the
+shared area, and nothing else. The task data areas are in the family, as for one core, because a
+task executable holds the addresses of its regions (SPH-PORT-020).
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-MC-040
+- TYPE: Parent
+  VALUE: SPH-MC-013
+
+[REQUIREMENT]
+UID: SPH-MC-042
+STATUS: Draft
+PRIORITY: May
+SCOPE: QM
+COMPONENT: HOST
+ALLOCATION: SW
+VERIFICATION: Test
+TITLE: The host port runs one virtual processor for each core
+STATEMENT: >>>
+The host port shall run one virtual processor and one kernel instance for each core that the
+manifest declares, and shall deliver doorbell posts between them as interrupts.
+<<<
+RATIONALE: >>>
+Experiments with the placement of tasks and the traffic between cores need a fast loop on a laptop,
+as for one core (SPH-STK-043). The host port does not model the domain controller or caches.
+<<<
+RELATIONS:
+- TYPE: Parent
+  VALUE: SPH-STK-043
+
+[[/SECTION]]

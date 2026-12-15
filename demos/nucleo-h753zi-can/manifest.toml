@@ -1,0 +1,69 @@
+# SPDX-FileCopyrightText: 2026 Helsing GmbH
+# SPDX-License-Identifier: Apache-2.0
+# The CAN self-test system on the ST NUCLEO-H753ZI (DEMO-NUCLEO-H7-014).
+#
+# The supervisor restarts the console and the CAN task. The console task owns USART3, the virtual COM
+# port of the ST-LINK. The CAN task owns the FDCAN block, runs the internal loopback self-test of the
+# FDCAN driver in classic CAN and in CAN FD, and writes each result to the console. The board has no
+# CAN transceiver, so the internal loopback is the only path.
+supervisor = "supervisor"
+fault_bit = 31
+family = "nucleo-h7"
+boards = ["nucleo-h753zi"]
+
+[image]
+name = "demo-nucleo-h753zi-can"
+version = "0.1.0"
+revision = "0000000000000000000000000000000000000000"
+security_version = 0
+
+[[task]]
+name = "supervisor"
+entry = "crate::image::Supervisor"
+band = "safety"
+priority = 0
+budget_us = 50000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 8192
+data_bytes = 1024
+
+[[task]]
+name = "console"
+entry = "crate::image::Console"
+band = "qm"
+restart_times = 3
+restart_within_s = 10
+priority = 1
+budget_us = 50000
+period_us = 200000
+period_budget_us = 200000
+stack_bytes = 2048
+data_bytes = 1024
+
+# The CAN task runs the tests once at its start. The budget covers the longest operation of the
+# driver at its poll bound: start, then the self-test, each with a few hundred thousand reads.
+# The release code of the task is more than 16 KiB. A PMSAv7 region has a size that is a power of
+# two, so the next region size is 32 KiB.
+[[task]]
+name = "can"
+entry = "crate::image::Can"
+band = "qm"
+restart_times = 1
+restart_within = "forever"
+priority = 2
+budget_us = 200000
+period_us = 1000000
+period_budget_us = 500000
+stack_bytes = 8192
+data_bytes = 1024
+code_bytes = 32768
+sends_to = ["console"]
+
+[[peripheral]]
+name = "usart3"
+owner = "console"
+
+[[peripheral]]
+name = "fdcan"
+owner = "can"
